@@ -45,6 +45,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Two groups of tests at the same time. More would need too much memory on a small laptop.
+        unitTests.all { it.maxParallelForks = 2 }
     }
 
     compileOptions {
@@ -68,6 +70,10 @@ dependencies {
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.pose)
     implementation(libs.mlkit.labels)
+    implementation(libs.mlkit.objects)
+    implementation(libs.mlkit.selfie)
+    implementation(libs.mlkit.subject)
+    implementation(libs.document.scanner)
     implementation(libs.c2pa)
     implementation(libs.bouncycastle)
     implementation(libs.billing)

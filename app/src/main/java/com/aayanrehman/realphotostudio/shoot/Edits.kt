@@ -7,8 +7,13 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** Shapes for the crop. [ratio] is width divided by height. Null keeps the shape of the photo. */
 enum class Crop(val title: Txt, val ratio: Float?) {
@@ -46,7 +51,7 @@ enum class Look(val title: Txt, val brightness: Float, val contrast: Float, val 
 }
 
 /**
- * Honest edits only: light, color, crop, text and drawing. No edit changes the face or the body.
+ * Light, color, crop, text, drawing, style and background. No edit changes the face or the body.
  * Each color value goes from -1 to 1. Zero means no change.
  */
 data class Edits(
@@ -57,10 +62,22 @@ data class Edits(
     val quarterTurns: Int = 0,
     val crop: Crop = Crop.ORIGINAL,
     val layers: List<Layer> = emptyList(),
+    /** Corrects a horizon that is not level, in degrees. */
+    val straighten: Float = 0f,
+    val mirror: Boolean = false,
+    /** Dark corners, from 0 to 1. */
+    val vignette: Float = 0f,
+    val sharpness: Float = 0f,
+    val style: Style = Style.NONE,
+    /** Null keeps the real background. */
+    val backdrop: Backdrop? = null,
 ) {
+    /** The changes that need all pixels. The others use only a color matrix, so the preview is immediate. */
+    val slow: Boolean get() = backdrop != null || style != Style.NONE || sharpness > 0f
+
     fun with(look: Look) = copy(brightness = look.brightness, contrast = look.contrast, warmth = look.warmth, color = look.color)
 
-    fun has(look: Look) = this == with(look)
+    fun has(look: Look) = brightness == look.brightness && contrast == look.contrast && warmth == look.warmth && color == look.color
 
     /** The 4 x 5 color matrix. The preview and the saved photo use the same one. */
     fun matrix(): FloatArray {
@@ -135,19 +152,56 @@ fun cropArea(width: Int, height: Int, ratio: Float?): IntArray {
     return intArrayOf((width - w) / 2, (height - h) / 2, w, h)
 }
 
-/** Rotates, then crops. The colors do not change here. */
+/** The new background, the style and the sharpness. [mask] and [scene] are necessary only for a new background. */
+fun Bitmap.repaint(edits: Edits, mask: Mask? = null, scene: (Int) -> Bitmap = { this }): Bitmap {
+    val behind = edits.backdrop?.takeIf { mask != null }?.let { changeBackground(this, mask!!, it, scene) } ?: this
+    return behind.sharpened(edits.sharpness).withStyle(edits.style)
+}
+
+/** How much larger a picture must be, so that a turn of [degrees] leaves no empty corners. */
+fun fillScale(width: Int, height: Int, degrees: Float): Float {
+    val angle = Math.toRadians(abs(degrees).toDouble())
+    val long = maxOf(width, height).toFloat() / minOf(width, height)
+    return (cos(angle) + long * sin(angle)).toFloat()
+}
+
+/** Dark corners. The preview and the saved photo use this same code. */
+fun Canvas.drawVignette(amount: Float, width: Float, height: Float) {
+    if (amount <= 0f) return
+    val shade = RadialGradient(
+        width / 2, height / 2, hypot(width, height) / 2,
+        intArrayOf(0, 0, ((amount * 200).toInt().coerceIn(0, 255)) shl 24), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP,
+    )
+    drawRect(0f, 0f, width, height, Paint().apply { shader = shade })
+}
+
+/** Rotates, straightens, then crops. The colors do not change here. */
 fun Bitmap.reshape(edits: Edits): Bitmap {
-    val turn = Matrix().apply { postRotate(edits.quarterTurns * 90f) }
-    val turned = Bitmap.createBitmap(this, 0, 0, width, height, turn, true)
+    val turn = Matrix().apply {
+        if (edits.mirror) postScale(-1f, 1f)
+        postRotate(edits.quarterTurns * 90f)
+    }
+    var turned = Bitmap.createBitmap(this, 0, 0, width, height, turn, true)
+    if (edits.straighten != 0f) {
+        val source = turned
+        val scale = fillScale(source.width, source.height, edits.straighten)
+        turned = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        Canvas(turned).apply {
+            rotate(edits.straighten, source.width / 2f, source.height / 2f)
+            scale(scale, scale, source.width / 2f, source.height / 2f)
+            drawBitmap(source, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+    }
     val (left, top, w, h) = cropArea(turned.width, turned.height, edits.crop.ratio)
     return Bitmap.createBitmap(turned, left, top, w, h)
 }
 
-fun Bitmap.applyEdits(edits: Edits, font: Typeface = Typeface.DEFAULT_BOLD): Bitmap {
-    val shaped = reshape(edits)
+fun Bitmap.applyEdits(edits: Edits, font: Typeface = Typeface.DEFAULT_BOLD, mask: Mask? = null, scene: (Int) -> Bitmap = { this }): Bitmap {
+    val shaped = repaint(edits, mask, scene).reshape(edits)
     val result = Bitmap.createBitmap(shaped.width, shaped.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(result)
     canvas.drawBitmap(shaped, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(edits.matrix()) })
+    canvas.drawVignette(edits.vignette, result.width.toFloat(), result.height.toFloat())
     canvas.drawLayers(edits.layers, result.width.toFloat(), result.height.toFloat(), font)
     return result
 }

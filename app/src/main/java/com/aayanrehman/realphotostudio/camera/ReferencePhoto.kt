@@ -53,12 +53,15 @@ internal fun loadSmall(file: File, longSide: Int = 1_280): Bitmap = ImageDecoder
 }
 
 /** The largest face in a photo. */
-internal suspend fun findFace(photo: Bitmap): Face? = FaceDetection.getClient(
+internal suspend fun findFace(photo: Bitmap): Face? = findFaces(photo).firstOrNull()
+
+/** All faces, the largest first. */
+internal suspend fun findFaces(photo: Bitmap): List<Face> = FaceDetection.getClient(
     FaceDetectorOptions.Builder()
         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
         .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
         .build(),
-).use { it.process(InputImage.fromBitmap(photo, 0)).result() }.maxByOrNull { it.boundingBox.height() }
+).use { it.process(InputImage.fromBitmap(photo, 0)).result() }.sortedByDescending { it.boundingBox.height() }
 
 internal suspend fun <T> Task<T>.result(): T = suspendCancellableCoroutine { next ->
     addOnSuccessListener { next.resume(it) }

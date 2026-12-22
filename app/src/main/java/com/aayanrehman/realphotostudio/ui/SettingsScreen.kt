@@ -43,6 +43,7 @@ fun SettingsScreen(
     canExport: Boolean,
     onSettings: (AppSettings) -> Unit,
     onAlert: (SkyAlert, Boolean) -> Unit = { _, _ -> },
+    onPlaceTag: (Boolean) -> Unit = {},
     /** True when the app kept a report of a crash. */
     crash: Boolean = false,
     onCrash: () -> Unit = {},
@@ -81,6 +82,42 @@ fun SettingsScreen(
             language.pick("Sign each photo. Anyone can check that nobody changed it.", "हर फ़ोटो पर साइन करें। कोई भी जाँच सकता है कि बदलाव नहीं हुआ।"),
             settings.proof,
         ) { onSettings(settings.copy(proof = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_flip_horizontal_2,
+            language.pick("Mirror selfies", "सेल्फ़ी शीशे जैसी"),
+            language.pick("Save a selfie as you see it on the screen.", "सेल्फ़ी वैसी सेव हो, जैसी स्क्रीन पर दिखती है।"),
+            settings.mirrorSelfie,
+        ) { onSettings(settings.copy(mirrorSelfie = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_bell,
+            language.pick("Shutter sound", "शटर की आवाज़"),
+            language.pick("A click with each photo.", "हर फ़ोटो पर क्लिक की आवाज़।"),
+            settings.sound,
+        ) { onSettings(settings.copy(sound = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_ruler,
+            language.pick("Level line", "सीधी रेखा"),
+            language.pick("Shows if the phone is level.", "बताती है कि फ़ोन सीधा है या नहीं।"),
+            settings.level,
+        ) { onSettings(settings.copy(level = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_images,
+            language.pick("Hold for many photos", "दबाए रखें, कई फ़ोटो लें"),
+            if (settings.holdBurst) language.pick("A long press takes up to 30 photos.", "देर तक दबाने पर 30 तक फ़ोटो।") else language.pick("Now a long press records a video.", "अभी देर तक दबाने पर वीडियो बनता है।"),
+            settings.holdBurst,
+        ) { onSettings(settings.copy(holdBurst = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_file_down,
+            language.pick("Smaller files", "छोटी फ़ाइलें"),
+            language.pick("Each photo uses less storage, with a little less detail.", "हर फ़ोटो कम जगह लेगी, बारीकी थोड़ी कम होगी।"),
+            settings.smallFiles,
+        ) { onSettings(settings.copy(smallFiles = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_map_pin,
+            language.pick("Save the area in the photo", "फ़ोटो में जगह सेव करें"),
+            language.pick("People who get the file can see it.", "जिसे फ़ाइल मिलेगी, वह इसे देख सकता है।"),
+            settings.placeTag,
+        ) { onPlaceTag(it) }
         Setting(
             Lucide.drawable.lucide_ic_moon_star,
             language.pick("Full moon alert", "पूरे चाँद की सूचना"),

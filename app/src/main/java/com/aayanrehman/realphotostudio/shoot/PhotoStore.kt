@@ -3,6 +3,7 @@ package com.aayanrehman.realphotostudio.shoot
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -74,6 +75,14 @@ class PhotoStore(private val context: Context) {
             file.copyTo(target)
             file.delete()
         }
+    }
+
+    /** Copies a picture from the phone into the library, so that the user can edit it. */
+    fun bringIn(uri: Uri, shotId: String): PhotoItem {
+        val target = newFile(shotId, "jpg")
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open the picture")
+        input.use { from -> target.outputStream().use { from.copyTo(it) } }
+        return PhotoItem(target)
     }
 
     /** Saves an edit as a new photo. The original does not change. */

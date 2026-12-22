@@ -4,6 +4,13 @@ Date: 2026-12-22
 
 ## The app can
 
+**What is in the photo?**
+- 8 types: one person, two people, group, child, pet, food, product, view. Each type has its own rules and words.
+- Group: "Someone is cut off on the left", "2 people look away", "6 people in one row. Make two rows".
+- Pet and child: go down to the eyes. The photo is quick, because they do not wait.
+- Food: the angle of the phone, and the light. Product: distance and background. View: a level horizon, and the sky.
+- The app sees two people or a group, and it changes the rules alone.
+
 **Guide**
 - **Scan this place**: turn once in a circle. The app maps the light, the background, the colors and the things. Then it gives a plan for that place: light, background, clothes, pose. It shows you where to turn.
 - Say what is wrong here, not general words: "Bright light behind you, on the left. Turn it off". A ring shows that light.
@@ -25,25 +32,34 @@ Date: 2026-12-22
 
 **Camera**
 - Night mode: it turns on alone in a dark place. It joins 6 photos. One tap turns it off.
-- Photo: flash, timer, grid, zoom, focus, brightness, 4:3 or 9:16, QR and UPI codes.
-- Video: pause, light, microphone, and a camera change while it records.
+- Photo: flash (also with the screen, for a selfie), timer, grid, level line, zoom, brightness, 4:3, 9:16 or 1:1, QR and UPI codes.
+- Filters on the live picture.
+- Tap to focus. Hold to lock the focus and the light.
+- Hold the button for a video, or for up to 30 photos.
+- Video: pause, light, microphone, and a camera change while it records. Take a photo during a video.
+- Video in HD, Full HD or 4K, 60 fps, and steady video. The app shows only what the phone can do.
+- Photos are the correct side up when you hold the phone sideways.
+- Settings: mirror selfies, shutter sound, smaller files, area in the photo.
+- Scan a paper as a photo or PDF.
 - Pro: ISO, shutter, focus, color, RAW, and settings for the place.
 - Moon: find the moon, set zoom and light, take 20 photos, join the sharpest 8.
 
 **Captured Real**
 - Sign each photo with a key in the phone (C2PA standard).
-- Light, color and crop changes keep the badge. Stickers, text and strong looks remove it.
+- Light, color and crop changes keep the badge. Text, stickers, filters, styles and a new background remove it.
 - [Check page](https://aayanrehman.github.io/real-photo-studio/verify/): anyone can check a photo. The photo stays on the device.
 
 **More**
-- Edit: looks, text, stickers, drawing, light, color, crop. It does not change the face.
+- **New background** for any photo: blur, 5 scenes, 3 colors, or your own picture. The phone does this work. The photo does not go to a server.
+- Styles: sketch, comic, poster.
+- Edit: auto fix, looks, text, stickers, drawing, light, color, sharp, corners, crop, tilt, mirror. It does not change the face.
 - Share directly to Instagram, WhatsApp, Facebook, Snapchat, Telegram or X.
 - Alerts for the full moon and for golden light on weekends.
 - Keep a crash report on the phone. Only you can send it.
 
 ## Not tested
 
-- **We did not test the app on a real phone.** Tests on the laptop check the rules and draw the screens. They do not run the camera, the scan, night mode, the signature on the phone, RAW, the moon photos, or payments.
+- **We did not test the app on a real phone.** Tests on the laptop check the rules and draw the screens. They do not run the camera, the rules for real groups, pets or food, the paper scanner, the background cut on the phone, the scan, night mode, the signature on the phone, RAW, the moon photos, or payments.
 - The limits for light, pose, clothes and place are estimates. No person measured them with real photos.
 - The clothes check sees patterns and color. It does not know if a shirt is formal.
 
@@ -51,7 +67,9 @@ Date: 2026-12-22
 
 - The app knows about 25 types of things, such as a shelf, laundry, plants or stairs. It can miss one. It does not know a window: it sees strong light, and the hour tells if it is a window or a lamp.
 - Night mode needs a phone that you hold still for some seconds.
-
+- The background cut is not perfect at hair and at objects near the person.
+- For pets and things, the cut needs Google Play. The phone downloads the model one time.
+- Google ML Kit reads the pictures on the phone. It sends use data, but no pictures, to Google. The privacy text in Google Play must say this.
 - The signature proves that a photo did not change. It does not prove who made it. For that, we need a certificate from a trusted company, and a server.
 - Chat apps remove the signature from usual photos. Use "Send as a file".
 - Payments are ready in the code, but off. Nothing is locked. They start when the products exist in Google Play.
@@ -59,14 +77,17 @@ Date: 2026-12-22
 ## Not in the app
 
 - Direct Instagram and Facebook **Stories**. They need a Facebook App ID.
+- Slow motion, time-lapse, panorama, and video with two cameras at the same time.
 - Face filters (AR lenses), and video edit.
+- Ultra HDR, and the special camera modes of each phone company.
+- AI that **makes** new pictures: a scene from your words, a moving photo, removal of an object. This needs a paid server.
 - Friends, chat and a feed. They need a server.
 - More languages, and packs for festivals.
 - Three ideas have no example picture: evening light, noon shade, lamp.
 
 ## Next
 
-1. Test on your phone.
+1. Test on your phone. Start with a group, a pet, food, and a new background.
 2. Take about 200 photos of 10 to 20 people with different skin tones. Then correct the limits.
 3. Choose the name.
 

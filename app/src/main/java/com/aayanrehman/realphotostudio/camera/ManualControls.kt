@@ -14,9 +14,14 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfo
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.DynamicRange
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
+import androidx.camera.video.Quality
+import androidx.camera.video.Recorder
 import com.aayanrehman.realphotostudio.shoot.Txt
+import com.aayanrehman.realphotostudio.shoot.VideoSize
 import kotlin.math.abs
 import kotlin.math.log2
 
@@ -31,7 +36,13 @@ data class CameraLimits(
     val nearestFocus: Float = 0f,
     /** True when the phone can also save the RAW data of the sensor. */
     val raw: Boolean = false,
+    /** The front camera has no flash on most phones. The screen becomes white instead. */
+    val screenFlash: Boolean = false,
+    val videoSizes: Set<VideoSize> = setOf(VideoSize.HD, VideoSize.FULL),
+    val smooth60: Boolean = false,
+    val steadyVideo: Boolean = false,
 ) {
+    val anyFlash: Boolean get() = hasFlash || screenFlash
     val manual: Boolean get() = iso != null && shutter != null
 }
 
@@ -173,6 +184,8 @@ fun readLimits(camera: Camera): CameraLimits {
     val iso = camera2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
     val shutter = camera2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
     val exposure = info.exposureState
+    val video = Recorder.getVideoCapabilities(info)
+    val sizes = video.getSupportedQualities(DynamicRange.SDR)
     return CameraLimits(
         zoom = if (zoom == null) 1f..1f else zoom.minZoomRatio..zoom.maxZoomRatio,
         exposure = if (exposure.isExposureCompensationSupported) {
@@ -184,13 +197,25 @@ fun readLimits(camera: Camera): CameraLimits {
         iso = if (manual && iso != null) iso.lower..iso.upper else null,
         shutter = if (manual && shutter != null) shutter.lower..shutter.upper else null,
         raw = canSaveRaw(info),
+        screenFlash = !info.hasFlashUnit() && info.lensFacing == CameraSelector.LENS_FACING_FRONT,
+        videoSizes = buildSet {
+            if (Quality.HD in sizes) add(VideoSize.HD)
+            if (Quality.FHD in sizes) add(VideoSize.FULL)
+            if (Quality.UHD in sizes) add(VideoSize.UHD)
+        },
+        smooth60 = info.supportedFrameRateRanges.any { it.upper >= 60 },
+        steadyVideo = video.isStabilizationSupported,
         nearestFocus = camera2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
     )
 }
 
 @OptIn(ExperimentalCamera2Interop::class)
-fun applySettings(camera: Camera, pro: ProSettings, limits: CameraLimits) {
+fun applySettings(camera: Camera, pro: ProSettings, limits: CameraLimits, locked: Boolean = false) {
     val options = CaptureRequestOptions.Builder()
+    if (locked) {
+        options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+        options.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+    }
     if (limits.manual && (pro.iso != null || pro.shutter != null)) {
         // Android sets ISO and shutter together or not at all. A usual value fills the one that is missing.
         options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)

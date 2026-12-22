@@ -9,6 +9,7 @@ import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
+import com.aayanrehman.realphotostudio.director.MainThing
 import com.aayanrehman.realphotostudio.director.SceneReading
 import com.aayanrehman.realphotostudio.director.Spot
 import com.aayanrehman.realphotostudio.director.Thing
@@ -17,6 +18,9 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.objects.DetectedObject
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseLandmark
@@ -37,7 +41,8 @@ class FrameAnalyzer(
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .setMinFaceSize(0.08f)
+            // In a group each face is small.
+            .setMinFaceSize(0.06f)
             .build(),
     )
     private val poses = if (withBody) {
@@ -46,6 +51,14 @@ class FrameAnalyzer(
         null
     }
     private val finder = if (withBody) ThingFinder() else null
+    private val objects = if (withBody) {
+        ObjectDetection.getClient(ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.STREAM_MODE).build())
+    } else {
+        null
+    }
+    private var main: MainThing? = null
+    /** The last frame had a face. Then the app does not look for an object. */
+    private var person = false
     private var frame = 0
     private var body: BodyReading? = null
     /** The things in the last two looks. One look can miss a thing. */
@@ -62,15 +75,21 @@ class FrameAnalyzer(
 
         val faceTask = faces.process(input)
         // A body moves slowly, and this model is the slow one. One of three frames is enough.
-        val poseTask = if (frame % 3 == 0) poses?.process(input) else null
+        val poseTask = if (person && frame % 3 == 0) poses?.process(input) else null
         // The place changes slowly. A look every two seconds is enough.
         val thingTask = if (frame % 40 == 1) finder?.find(input) else null
+        val objectTask = if (!person && frame % 3 == 2) objects?.process(input) else null
         frame++
         // The listener runs on the main thread. The frame stays open until it finishes.
-        Tasks.whenAllComplete(listOfNotNull(faceTask, poseTask, thingTask)).addOnCompleteListener {
+        Tasks.whenAllComplete(listOfNotNull(faceTask, poseTask, thingTask, objectTask)).addOnCompleteListener {
             proxy.use {
                 if (poseTask?.isSuccessful == true) body = poseTask.result.toReading(width, height)
                 if (thingTask?.isSuccessful == true) things = things.second to thingTask.result.toThings()
+                if (objectTask?.isSuccessful == true) main = objectTask.result.map { it.toThing(width, height) }.maxByOrNull { it.width * it.height }
+                if (faceTask.isSuccessful) {
+                    person = faceTask.result.isNotEmpty()
+                    if (person) main = null else body = null
+                }
                 if (faceTask.isSuccessful) onReading(read(proxy, faceTask.result, width, height, rotation))
             }
         }
@@ -79,15 +98,17 @@ class FrameAnalyzer(
     private fun read(proxy: ImageProxy, found: List<Face>, width: Int, height: Int, rotation: Int): FrameReading {
         val plane = proxy.planes[0]
         val grid = LumaGrid.from(plane.buffer, proxy.width, proxy.height, plane.rowStride, rotation)
-        val box = found.singleOrNull()?.boundingBox?.let {
+        val boxes = found.sortedByDescending { it.boundingBox.height() }.map { it.boundingBox }.map {
             Region(it.left.toFloat() / width, it.top.toFloat() / height, it.right.toFloat() / width, it.bottom.toFloat() / height)
         }
+        val box = boxes.firstOrNull()
         return FrameReading(
             faces = found.map { it.toReading(width, height) },
-            light = lightOf(grid, box, ev()),
+            light = lightOf(grid, box, ev(), boxes),
             body = body,
             scene = sceneOf(grid, box) { a, b -> proxy.colorDifference(a.toBuffer(rotation), b.toBuffer(rotation)) },
             around = Around(things = things.first + things.second),
+            main = main,
         )
     }
 
@@ -95,6 +116,7 @@ class FrameAnalyzer(
         faces.close()
         poses?.close()
         finder?.close()
+        objects?.close()
     }
 }
 
@@ -111,7 +133,7 @@ private fun Region.person(): Region {
     return Region(left - w * 0.9f, top - (bottom - top) * 0.4f, right + w * 0.9f, 1f)
 }
 
-internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?): LightReading {
+internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?, people: List<Region> = listOfNotNull(face)): LightReading {
     if (face == null) return LightReading(grid.mean(), null, ev, grid.blown(Region.FULL))
     return LightReading(
         frame = grid.mean(),
@@ -120,7 +142,8 @@ internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?): LightReading {
         blownBackground = grid.blown(Region(0f, 0f, 1f, face.bottom), face.head()),
         blownFace = grid.blown(face),
         side = grid.side(face),
-        spot = grid.brightSpot(face.person()),
+        // White clothes of the other people are also not a light.
+        spot = grid.brightSpot(people.map { it.person() }.reduce { a, b -> Region(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), 1f) }),
     )
 }
 
@@ -163,6 +186,10 @@ class SharedAnalyzer(private vararg val parts: FrameReader) : FrameReader {
     override fun close() = parts.forEach { it.close() }
 }
 
+private fun DetectedObject.toThing(width: Int, height: Int) = MainThing(
+    boundingBox.exactCenterX() / width, boundingBox.exactCenterY() / height, boundingBox.width().toFloat() / width, boundingBox.height().toFloat() / height,
+)
+
 internal fun Face.toReading(width: Int, height: Int): FaceReading {
     val left = leftEyeOpenProbability
     val right = rightEyeOpenProbability
@@ -175,6 +202,7 @@ internal fun Face.toReading(width: Int, height: Int): FaceReading {
         roll = headEulerAngleZ,
         smile = smilingProbability,
         eyesOpen = if (left != null && right != null) minOf(left, right) else null,
+        width = boundingBox.width().toFloat() / width,
     )
 }
 

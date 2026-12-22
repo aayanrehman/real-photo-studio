@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | AndroidX, CameraX, Jetpack Compose | Camera and screens | Apache-2.0 |
 | Google ML Kit face, pose (beta), image labels and barcode | Face, head angle, smile, eyes, body, things in the room, QR codes | Google ML Kit terms (free, not open source) |
+| Google ML Kit object detection, selfie segmentation (beta), subject segmentation (beta), document scanner | The main thing in the picture, the new background, the paper scanner | Google ML Kit terms (free, not open source) |
 | [contentauth/c2pa-android](https://github.com/contentauth/c2pa-android) 0.1.2 | "Captured Real" signature | Apache-2.0 or MIT |
 | [Bouncy Castle](https://www.bouncycastle.org) | The certificate of the phone | Bouncy Castle License (MIT type) |
 | Google Play Billing | Payments (off now) | Android SDK terms (free, not open source) |
@@ -37,4 +38,6 @@ The check page loads [@contentauth/c2pa-web](https://github.com/contentauth/c2pa
 
 shadcn/ui is for the web. We wrote its component style again in `ui/Components.kt`. No shadcn/ui code is in the app.
 
-The `agy` agent (Gemini) made the color, font and motion direction, and the example people and the moon in `res/drawable-nodpi`. The people are not real.
+The `agy` agent (Gemini) made the color, font and motion direction, and the example people and the moon in `res/drawable-nodpi`. The people are not real. We drew the background scenes `bg_*` with code.
+
+The masks in `app/src/test/resources/masks` are from the [MediaPipe](https://github.com/google-ai-edge/mediapipe) selfie model (Apache-2.0). Only the tests use them.

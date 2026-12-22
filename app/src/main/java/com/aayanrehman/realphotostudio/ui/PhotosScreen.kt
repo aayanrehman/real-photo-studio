@@ -68,7 +68,11 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** The file name part of a scanned paper. */
+const val DOCUMENT_ID = "document"
+
 fun PhotoItem.title(language: Language): String = Shots.byId(shotId)?.title?.of(language) ?: when (shotId) {
+    DOCUMENT_ID -> language.pick("Paper", "कागज़")
     COPY_SHOT_ID -> language.pick("Copied pose", "फ़ोटो जैसा पोज़")
     CameraMode.MOON.photoId -> language.pick("Moon", "चाँद")
     CameraMode.VIDEO.photoId -> language.pick("Video", "वीडियो")

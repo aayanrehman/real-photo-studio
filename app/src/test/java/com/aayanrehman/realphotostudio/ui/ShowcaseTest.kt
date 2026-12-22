@@ -37,6 +37,12 @@ import com.aayanrehman.realphotostudio.director.LightReading
 import com.aayanrehman.realphotostudio.director.RoomLook
 import com.aayanrehman.realphotostudio.director.RoomScan
 import com.aayanrehman.realphotostudio.director.Thing
+import com.aayanrehman.realphotostudio.director.Tilt
+import com.aayanrehman.realphotostudio.R
+import com.aayanrehman.realphotostudio.shoot.Backdrop
+import com.aayanrehman.realphotostudio.shoot.Style
+import com.aayanrehman.realphotostudio.shoot.VideoSize
+import com.aayanrehman.realphotostudio.shoot.exampleMask
 import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
@@ -118,6 +124,7 @@ class ShowcaseTest {
         suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, tip: Tip? = null, tipDone: Boolean = false,
         friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY,
         cueText: String? = null, autoPhoto: Boolean = true, dark: Boolean = false, mark: Offset? = null, scan: ScanView? = null,
+        app: AppSettings = AppSettings(), tilt: Tilt? = null, more: Boolean = false, onApp: (AppSettings) -> Unit = {}, onSnapshot: () -> Unit = {},
         onAutoPhoto: (Boolean) -> Unit = {}, onScan: (ScanAction) -> Unit = {}, onSettings: (CameraSettings) -> Unit = {}, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
     ) {
         compose.setContent {
@@ -127,6 +134,7 @@ class ShowcaseTest {
                     idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
                     suggestions = suggestions, recording = recording, code = code, tip = tip, tipDone = tipDone,
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
+                    app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
                     onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop, colorFilter = if (dark) ColorFilter.tint(Color(0xFF5A5650), BlendMode.Modulate) else null) }
             }
@@ -192,6 +200,36 @@ class ShowcaseTest {
         camera("video-recording", CameraMode.VIDEO, "a_candid", recording = RecordingState(14))
         compose.onNode(hasContentDescription("Change the camera")).assertExists()
         compose.onNodeWithText("0:14").assertExists()
+    }
+    @Test fun couple() = camera("couple", CameraMode.GUIDED, "c_couple", Shots.couple, Cue.SMILE)
+    @Test fun group() = camera("group", CameraMode.GUIDED, "c_group", Shots.group, Cue.HOLD, 0.6f, cueText = "Perfect. All hold still")
+    @Test fun pet() = camera("pet", CameraMode.GUIDED, "c_pet", Shots.pet, Cue.EYE_LEVEL, cueText = "You look down at it. Go down to its eyes")
+    @Test fun food() = camera("food", CameraMode.GUIDED, "c_food", Shots.food, Cue.HOLD, cueText = "Perfect. Hold the phone still")
+    @Test fun moreSettings() {
+        var settings = CameraSettings()
+        var app = AppSettings()
+        camera("more", CameraMode.PHOTO, "a_casual", more = true, app = AppSettings(level = true), tilt = Tilt(4f, 0f), settings = CameraSettings(grid = true), onSettings = { settings = it }, onApp = { app = it })
+        compose.onNodeWithText("1:1").performClick()
+        assertEquals(true, settings.square)
+        compose.onNodeWithText("Warm").performScrollTo().performClick()
+        assertEquals(Look.WARM, settings.look)
+        compose.onNodeWithText("Many photos").performClick()
+        assertEquals(true, app.holdBurst)
+    }
+    @Test fun moreVideoSettings() {
+        var app = AppSettings()
+        camera("more-video", CameraMode.VIDEO, "a_candid", more = true, able = limits.copy(videoSizes = VideoSize.entries.toSet(), smooth60 = true, steadyVideo = true), onApp = { app = it })
+        compose.onNodeWithText("4K").performClick()
+        assertEquals(VideoSize.UHD, app.videoSize)
+    }
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallMore() = camera("small-more", CameraMode.PHOTO, "a_portrait", more = true, language = Language.HINDI)
+    @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "a_portrait", settings = CameraSettings(square = true, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
+    @Test fun photoDuringVideo() {
+        var count = 0
+        camera("video-photo", CameraMode.VIDEO, "a_candid", recording = RecordingState(8), onSnapshot = { count++ })
+        compose.onNode(hasContentDescription("Take a photo too")).performClick()
+        assertEquals(1, count)
     }
     @Test fun videoFlipped() = camera("video-flipped", CameraMode.VIDEO, "b_portrait", recording = RecordingState(19))
     @Config(qualifiers = "w360dp-h640dp-320dpi")
@@ -344,10 +382,21 @@ class ShowcaseTest {
             }
         }
         shoot("edit")
-        compose.onNodeWithText("Crop").performClick()
-        compose.onNodeWithText("Square").performClick()
+        compose.onNodeWithText("Crop").performScrollTo().performClick()
+        compose.onNodeWithText("Square").performScrollTo().performClick()
         shoot("edit-crop")
     }
+
+    private fun background(name: String, picture: String, edits: Edits, tool: EditTool) {
+        val mask = exampleMask(picture)
+        compose.setContent { CameraTheme { EditScreen(BitmapFactory.decodeFile(art(picture).path), false, en, {}, {}, edits, tool, onMask = { mask }) } }
+        // The new background comes from a different thread.
+        compose.waitForIdle()
+        Thread.sleep(2_500)
+        shoot(name)
+    }
+    @Test fun editorBackground() = background("edit-background", "a_casual", Edits(backdrop = Backdrop.Scene(R.drawable.bg_festive)), EditTool.BACKGROUND)
+    @Test fun editorStyle() = background("edit-style", "a_casual", Edits(style = Style.COMIC), EditTool.STYLE)
 
     @Test fun editorStory() {
         val ink = android.graphics.Color.WHITE

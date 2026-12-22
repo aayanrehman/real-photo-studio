@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** What matters when the app compares photos of the same moment. */
-data class ShotCheck(val face: FaceReading?, val sharpness: Double)
+data class ShotCheck(val face: FaceReading?, val sharpness: Double, /** The other people in a group. */ val others: List<FaceReading> = emptyList())
 
 /** The index of the best photo: open eyes first, then the smile, then sharpness. */
 fun bestShot(checks: List<ShotCheck>, wantsSmile: Boolean): Int {
@@ -17,8 +17,10 @@ fun bestShot(checks: List<ShotCheck>, wantsSmile: Boolean): Int {
     fun score(check: ShotCheck): Double {
         val face = check.face ?: return check.sharpness / sharpest - 10
         // Eyes above 0.8 are open. A larger value does not make a better photo.
-        val eyes = (face.eyesOpen ?: 0.5f).coerceAtMost(0.8f) * 4.0
-        val smile = if (wantsSmile) (face.smile ?: 0f) * 1.0 else 0.0
+        // In a group, one person with closed eyes spoils the photo.
+        val all = check.others + face
+        val eyes = all.minOf { (it.eyesOpen ?: 0.5f).coerceAtMost(0.8f) } * 4.0
+        val smile = if (wantsSmile) all.map { it.smile ?: 0f }.average() else 0.0
         return eyes + smile + check.sharpness / sharpest * 1.5
     }
     return checks.indices.maxByOrNull { score(checks[it]) } ?: 0
@@ -28,8 +30,10 @@ suspend fun pickBest(files: List<File>, wantsSmile: Boolean): Int = try {
     bestShot(
         files.map { file ->
             val photo = withContext(Dispatchers.IO) { loadSmall(file) }
-            val face = findFace(photo)
-            withContext(Dispatchers.Default) { ShotCheck(face?.toReading(photo.width, photo.height), sharpness(photo, face?.boundingBox)) }
+            val faces = findFaces(photo)
+            val face = faces.firstOrNull()
+            val people = faces.map { it.toReading(photo.width, photo.height) }.filter { it.height >= 0.4f * faces[0].boundingBox.height() / photo.height }
+            withContext(Dispatchers.Default) { ShotCheck(people.firstOrNull(), sharpness(photo, face?.boundingBox), people.drop(1)) }
         },
         wantsSmile,
     )

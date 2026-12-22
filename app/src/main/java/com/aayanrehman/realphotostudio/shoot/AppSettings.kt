@@ -6,6 +6,9 @@ import com.aayanrehman.realphotostudio.director.Language
 /** How the app gives its suggestions. */
 enum class TipMode { OFF, ASK, AUTO }
 
+/** The size of a video. */
+enum class VideoSize(val title: String) { HD("HD"), FULL("Full HD"), UHD("4K") }
+
 /** The choices that the app remembers. */
 data class AppSettings(
     val language: Language = Language.ENGLISH,
@@ -22,6 +25,20 @@ data class AppSettings(
     val proof: Boolean = true,
     val moonAlert: Boolean = false,
     val goldenAlert: Boolean = false,
+    val grid: Boolean = false,
+    /** A line that shows if the phone is level. */
+    val level: Boolean = false,
+    /** Saves a selfie as the user sees it on the screen. */
+    val mirrorSelfie: Boolean = true,
+    val sound: Boolean = true,
+    /** A long press on the shutter takes many photos. Off: it records a video. */
+    val holdBurst: Boolean = false,
+    val smallFiles: Boolean = false,
+    /** Writes the area in the photo file. */
+    val placeTag: Boolean = false,
+    val videoSize: VideoSize = VideoSize.FULL,
+    val smooth60: Boolean = false,
+    val steadyVideo: Boolean = true,
 ) {
     /** Ideas and the Guided mode. Off gives a usual camera. */
     val suggestions: Boolean get() = tips != TipMode.OFF
@@ -42,6 +59,16 @@ fun SharedPreferences.readSettings(): AppSettings {
         proof = getBoolean("proof", usual.proof),
         moonAlert = getBoolean("moonAlert", usual.moonAlert),
         goldenAlert = getBoolean("goldenAlert", usual.goldenAlert),
+        grid = getBoolean("grid", usual.grid),
+        level = getBoolean("level", usual.level),
+        mirrorSelfie = getBoolean("mirrorSelfie", usual.mirrorSelfie),
+        sound = getBoolean("sound", usual.sound),
+        holdBurst = getBoolean("holdBurst", usual.holdBurst),
+        smallFiles = getBoolean("smallFiles", usual.smallFiles),
+        placeTag = getBoolean("placeTag", usual.placeTag),
+        videoSize = VideoSize.entries.find { it.name == getString("videoSize", null) } ?: usual.videoSize,
+        smooth60 = getBoolean("smooth60", usual.smooth60),
+        steadyVideo = getBoolean("steadyVideo", usual.steadyVideo),
     )
 }
 
@@ -56,6 +83,16 @@ fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putBoolean("proof", settings.proof)
     .putBoolean("moonAlert", settings.moonAlert)
     .putBoolean("goldenAlert", settings.goldenAlert)
+    .putBoolean("grid", settings.grid)
+    .putBoolean("level", settings.level)
+    .putBoolean("mirrorSelfie", settings.mirrorSelfie)
+    .putBoolean("sound", settings.sound)
+    .putBoolean("holdBurst", settings.holdBurst)
+    .putBoolean("smallFiles", settings.smallFiles)
+    .putBoolean("placeTag", settings.placeTag)
+    .putString("videoSize", settings.videoSize.name)
+    .putBoolean("smooth60", settings.smooth60)
+    .putBoolean("steadyVideo", settings.steadyVideo)
     .apply()
 
 /** Learns which tips the user does not want. Three refusals, with no "yes" between them, stop a tip. */

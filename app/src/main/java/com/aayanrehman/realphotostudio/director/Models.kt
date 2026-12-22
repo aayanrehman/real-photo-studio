@@ -14,6 +14,7 @@ data class FaceReading(
     /** 0 to 1, or null when the detector cannot tell. */
     val smile: Float?,
     val eyesOpen: Float?,
+    val width: Float = height,
 )
 
 /** A small area of pure white light in the background. The position and the size are fractions of the picture. */
@@ -53,6 +54,8 @@ data class FrameReading(
     val body: BodyReading? = null,
     val scene: SceneReading = SceneReading(),
     val around: Around = Around(),
+    /** The largest object. The app uses it when there is no person. */
+    val main: MainThing? = null,
 )
 
 /** The target for one photo in the set. */
@@ -70,6 +73,7 @@ data class ShotSpec(
     /** The arms and the light of a photo that the user copies. */
     val pose: ArmPose? = null,
     val lightSide: Float? = null,
+    val subject: Subject = Subject.PERSON,
 )
 
 enum class Language { ENGLISH, HINDI }
@@ -77,6 +81,8 @@ enum class Language { ENGLISH, HINDI }
 enum class Cue(private val english: String, private val hindi: String) {
     FIND_FACE("Step into the frame", "फ़्रेम में आइए"),
     ONE_PERSON("One person only, please", "फ़्रेम में सिर्फ़ एक व्यक्ति रहे"),
+    FIND_PEOPLE("Bring everyone into the picture", "सबको फ़्रेम में लाइए"),
+    FIND_THING("Point the camera at it", "कैमरा उसकी तरफ़ कीजिए"),
     MORE_LIGHT("Move closer to a window", "खिड़की के पास आइए"),
     LESS_LIGHT("Too bright. Find some shade", "रोशनी ज़्यादा है। छाँव में आइए"),
     FACE_THE_LIGHT("Turn around to face the light", "घूमकर रोशनी की तरफ़ मुँह कीजिए"),
@@ -85,6 +91,14 @@ enum class Cue(private val english: String, private val hindi: String) {
     CENTER("Move to the middle", "बीच में आइए"),
     RAISE_CAMERA("Raise the phone a little", "फ़ोन थोड़ा ऊपर कीजिए"),
     LOWER_CAMERA("Lower the phone a little", "फ़ोन थोड़ा नीचे कीजिए"),
+    EVERYONE_IN("Someone is cut off. Move together", "कोई कट रहा है। पास-पास आइए"),
+    TWO_ROWS("Make two rows", "दो लाइन बनाइए"),
+    CLOSE_GAP("Stand closer together", "पास-पास खड़े होइए"),
+    SAME_DISTANCE("Stand at the same distance", "सब बराबर दूरी पर खड़े होइए"),
+    EYE_LEVEL("Lower the phone to eye level", "फ़ोन आँखों की ऊँचाई तक लाइए"),
+    FOOD_ANGLE("Hold the phone flat over the plate", "फ़ोन प्लेट के ठीक ऊपर रखिए"),
+    LEVEL_PHONE("Hold the phone level", "फ़ोन सीधा रखिए"),
+    BRIGHT_SKY("The sky is too bright. Show less of it", "आसमान बहुत चमकीला है। उसे कम दिखाइए"),
     SHOW_FEET("Show your feet too. Step back", "पैर भी दिखें। थोड़ा पीछे जाइए"),
     REMOVE_LIGHT("Bright light behind you. Turn it off", "पीछे तेज़ लाइट है। उसे बंद कीजिए"),
     USE_LIGHT("Turn on a light in front of you", "अपने सामने एक लाइट जलाइए"),
@@ -102,6 +116,7 @@ enum class Cue(private val english: String, private val hindi: String) {
     CHIN_UP("Chin up a little", "ठुड्डी थोड़ी ऊपर"),
     LOOK_AT_CAMERA("Look at the camera", "कैमरे की तरफ़ देखिए"),
     TURN_SLIGHTLY("Turn your face a little to one side", "चेहरा थोड़ा एक तरफ़ घुमाइए"),
+    EVERYONE_LOOKS("Everyone, look at the camera", "सब कैमरे की तरफ़ देखिए"),
     OPEN_EYES("Open your eyes", "आँखें खोलिए"),
     SMILE("Now a gentle smile", "अब हल्की मुस्कान"),
     HOLD("Perfect. Hold still", "बहुत बढ़िया। ऐसे ही रहिए");
@@ -109,6 +124,7 @@ enum class Cue(private val english: String, private val hindi: String) {
     /** A question of taste, not a fault. The user can skip it, and it never stops the photo for long. */
     val advice: Boolean
         get() = when (this) {
+            TWO_ROWS, CLOSE_GAP, SAME_DISTANCE, EYE_LEVEL, FOOD_ANGLE, BRIGHT_SKY,
             REMOVE_LIGHT, USE_LIGHT, SHOW_FEET, EVEN_LIGHT, MATCH_LIGHT, PLAIN_BACKGROUND, PLAIN_CLOTHES, OTHER_COLOR, LEVEL_SHOULDERS, HANDS_DOWN, LEFT_ARM, RIGHT_ARM -> true
             else -> false
         }
@@ -138,12 +154,13 @@ enum class Stage { LIGHT, POSITION, POSE, EXPRESSION }
 /** The step that this cue corrects, or null when all steps are correct. */
 val Cue.stage: Stage?
     get() = when (this) {
-        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT,
+        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.FIND_PEOPLE, Cue.FIND_THING, Cue.BRIGHT_SKY, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT,
         Cue.REMOVE_LIGHT, Cue.USE_LIGHT, Cue.EVEN_LIGHT, Cue.MATCH_LIGHT -> Stage.LIGHT
         Cue.COME_CLOSER, Cue.STEP_BACK, Cue.CENTER, Cue.RAISE_CAMERA, Cue.LOWER_CAMERA, Cue.SHOW_FEET,
+        Cue.EVERYONE_IN, Cue.TWO_ROWS, Cue.CLOSE_GAP, Cue.SAME_DISTANCE, Cue.EYE_LEVEL, Cue.FOOD_ANGLE, Cue.LEVEL_PHONE,
         Cue.PLAIN_BACKGROUND, Cue.PLAIN_CLOTHES, Cue.OTHER_COLOR -> Stage.POSITION
         Cue.LEVEL_HEAD, Cue.CHIN_DOWN, Cue.CHIN_UP, Cue.LOOK_AT_CAMERA, Cue.TURN_SLIGHTLY,
-        Cue.LEVEL_SHOULDERS, Cue.HANDS_DOWN, Cue.LEFT_ARM, Cue.RIGHT_ARM -> Stage.POSE
+        Cue.LEVEL_SHOULDERS, Cue.HANDS_DOWN, Cue.LEFT_ARM, Cue.RIGHT_ARM, Cue.EVERYONE_LOOKS -> Stage.POSE
         Cue.OPEN_EYES, Cue.SMILE -> Stage.EXPRESSION
         Cue.HOLD -> null
     }

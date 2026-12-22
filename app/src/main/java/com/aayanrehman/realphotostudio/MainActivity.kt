@@ -75,7 +75,19 @@ import com.aayanrehman.realphotostudio.ui.BarSpace
 import com.aayanrehman.realphotostudio.ui.CameraMode
 import com.aayanrehman.realphotostudio.ui.CameraScreen
 import com.aayanrehman.realphotostudio.ui.CameraTheme
+import com.aayanrehman.realphotostudio.ui.DOCUMENT_ID
 import com.aayanrehman.realphotostudio.ui.EditScreen
+import com.aayanrehman.realphotostudio.ui.EditTool
+import com.aayanrehman.realphotostudio.ui.loadScene
+import com.aayanrehman.realphotostudio.camera.findMask
+import com.aayanrehman.realphotostudio.shoot.Style
+import com.aayanrehman.realphotostudio.shoot.sharePdf
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.aayanrehman.realphotostudio.ui.GalleryTheme
 import com.aayanrehman.realphotostudio.ui.HomeScreen
 import com.aayanrehman.realphotostudio.ui.IdeaScreen
@@ -181,6 +193,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf<Shot?>(null) }
+    var editTool by remember { mutableStateOf(EditTool.LOOK) }
 
     fun say(english: String, hindi: String) {
         val text = language.pick(english, hindi)
@@ -279,6 +292,57 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         }
     }
 
+    val anyPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val photo = withContext(Dispatchers.IO) { store.bringIn(uri, "edit") }
+                store.reload()
+                editTool = EditTool.BACKGROUND
+                viewing = photo.file.name
+                editing = photo.file.name
+            } catch (_: IOException) {
+                say("The picture did not open.", "तस्वीर नहीं खुली।")
+            } catch (_: SecurityException) {
+                say("The picture did not open.", "तस्वीर नहीं खुली।")
+            }
+        }
+    }
+
+    // Google Play has the scanner. It finds the edges of the paper and makes it straight.
+    val paper = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { answer ->
+        val found = GmsDocumentScanningResult.fromActivityResultIntent(answer.data) ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val pages = found.pages.orEmpty().map { page -> withContext(Dispatchers.IO) { store.bringIn(page.imageUri, DOCUMENT_ID) } }
+                store.reload()
+                if (settings.autoSave && store.canExport) pages.forEach { export(it, tell = false) }
+                if (pages.isNotEmpty()) tab = Tab.PHOTOS
+                val pdf = found.pdf?.uri ?: return@launch
+                val text = language.pick("The pages are in your photos.", "पेज आपकी तस्वीरों में हैं।")
+                if (messages.showSnackbar(text, language.pick("Send as PDF", "PDF भेजें"), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) sharePdf(context, pdf)
+            } catch (_: IOException) {
+                say("The pages did not save. Try again.", "पेज सेव नहीं हुए। फिर कोशिश कीजिए।")
+            }
+        }
+    }
+
+    fun scanPaper() {
+        val options = GmsDocumentScannerOptions.Builder()
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .setGalleryImportAllowed(true)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG, GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .build()
+        GmsDocumentScanning.getClient(options).getStartScanIntent(activity ?: return)
+            .addOnSuccessListener { paper.launch(IntentSenderRequest.Builder(it).build()) }
+            .addOnFailureListener { say("This phone cannot open the scanner. It needs Google Play.", "यह फ़ोन स्कैनर नहीं खोल सकता। Google Play चाहिए।") }
+    }
+
+    val placeQuestion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        if (yes) change(settings.copy(placeTag = true))
+        else say("Android did not allow the location. You can allow it in the phone settings.", "Android ने लोकेशन की अनुमति नहीं दी। फ़ोन की सेटिंग्स में चालू कीजिए।")
+    }
+    fun setPlaceTag(on: Boolean) = if (on) placeQuestion.launch(Manifest.permission.ACCESS_COARSE_LOCATION) else change(settings.copy(placeTag = false))
+
     val idea = IDEAS.find { it.id == ideaId }
     val viewed = store.photos.find { it.file.name == viewing }
     val edited = store.photos.find { it.file.name == editing }
@@ -304,13 +368,22 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             edited != null -> CameraTheme {
                 val preview by produceState<Bitmap?>(null, edited) { value = loadBitmap(edited.file, 1_280) }
                 val real by produceState(false, edited, signed) { value = withContext(Dispatchers.IO) { hasProof(edited.file) } }
-                EditScreen(preview, saving, language, real = real, onCancel = { if (!saving) editing = null }, onSave = { edits ->
+                EditScreen(preview, saving, language, real = real, firstTool = editTool, onMask = { photo ->
+                    try {
+                        findMask(context, photo)
+                    } catch (_: MlKitException) {
+                        null
+                    }
+                }, onCancel = { if (!saving) editing = null }, onSave = { edits ->
                     saving = true
                     scope.launch {
                         try {
                             val result = withContext(Dispatchers.Default) {
-                                val full = loadBitmap(edited.file, 4_096) ?: throw IOException("Cannot read the photo")
-                                store.saveEdit(edited, full.applyEdits(edits, titleFont(context)))
+                                // These changes need much memory, so the photo is a little smaller.
+                                val side = if (edits.style != Style.NONE || edits.sharpness > 0f) 2_048 else if (edits.backdrop != null) 3_072 else 4_096
+                                val full = loadBitmap(edited.file, side) ?: throw IOException("Cannot read the photo")
+                                val mask = if (edits.backdrop != null) findMask(context, full) ?: throw IOException("No subject") else null
+                                store.saveEdit(edited, full.applyEdits(edits, titleFont(context), mask) { loadScene(context, it, side) })
                             }
                             store.reload()
                             // Only an honest edit of a signed photo keeps the proof.
@@ -318,6 +391,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             editing = null
                             viewing = result.file.name
                             say("Saved as a new photo.", "नई फ़ोटो के रूप में सेव हो गई।")
+                        } catch (_: MlKitException) {
+                            say("The background did not change. Try again.", "बैकग्राउंड नहीं बदला। फिर कोशिश कीजिए।")
                         } catch (_: IOException) {
                             say("The edit did not save. Try again.", "एडिट सेव नहीं हुआ। फिर कोशिश कीजिए।")
                         } finally {
@@ -335,6 +410,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                     onShare = { photo, app -> share(context, photo, app) },
                     onEdit = {
                         viewing = it.file.name
+                        editTool = EditTool.LOOK
                         editing = it.file.name
                     },
                     onSave = { scope.launch { export(it, tell = true) } },
@@ -389,7 +465,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             drafts = store.drafts,
                             app = settings,
                             memory = memory,
-                            startWithPlace = current.pack != null && current.pack.shots.none { store.latest(it.id) != null },
+                            fixedShot = current.pack != null || current.shotId == COPY_SHOT_ID,
+                            startWithPlace = current.pack != null && current.pack != Pack.SHOP && current.pack.shots.none { store.latest(it.id) != null },
                             onApp = change,
                             onMode = { job = job?.copy(mode = it) },
                             onShot = { job = current.copy(shotId = it.id) },
@@ -398,7 +475,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             onPhoto = { new ->
                                 if (new.mode != CameraMode.GUIDED) {
                                     val source = if (new.mode == CameraMode.MOON || new.joined) Source.JOINED else Source.CAPTURE
-                                    added(store.keep(new.files.first(), new.mode.photoId, new.raw), source)
+                                    added(store.keep(new.files.first(), new.mode.photoId, new.raw), source.takeIf { !new.filtered })
                                 } else if (job != null) {
                                     // A photo can finish after the user closes the camera. Ignore it then.
                                     taken = new
@@ -412,7 +489,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
 
             changing -> GalleryTheme { 
                 SettingsScreen(
-                    settings, store.canExport, change, ::setAlert, crash,
+                    settings, store.canExport, change, ::setAlert, ::setPlaceTag, crash,
                     onCrash = {
                         CrashLog.send(context)
                         crash = CrashLog.exists(context)
@@ -448,6 +525,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 onPro = { job = CameraJob(CameraMode.PRO) },
                                 onPhoto = open,
                                 onAllPhotos = { tab = Tab.PHOTOS },
+                                onSubject = { job = CameraJob(CameraMode.GUIDED, Shots.of(it).id) },
+                                onEditAny = { anyPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onScan = ::scanPaper,
                             )
 
                             Tab.IDEAS -> IdeasScreen(language) { ideaId = it.id }

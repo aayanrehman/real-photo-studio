@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class CapturedRealTest {
-    /** Also writes the parts to build/proof, so that the official c2patool can check them (see docs/PROOF.md). */
+    /** Also writes the parts to build/proof, so that the official c2patool can check them. */
     @Test fun certificatesFollowTheRulesOfC2pa() {
         val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val pem = issueCertificates(keys.public, "Real Photo Studio")

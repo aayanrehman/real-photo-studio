@@ -2,7 +2,7 @@ package com.aayanrehman.realphotostudio.director
 
 import com.aayanrehman.realphotostudio.shoot.Txt
 
-enum class ThingType { MESS, SCENERY, SEAT, LIGHT, PLAIN, OTHER }
+enum class ThingType { MESS, SCENERY, SEAT, LIGHT, PLAIN, SUBJECT, OTHER }
 
 /** Things that the camera can recognize and that matter for a photo. [labels] are the words of the ML Kit model. */
 enum class Thing(val title: Txt, val type: ThingType, val outside: Boolean?, private vararg val labels: String) {
@@ -32,6 +32,14 @@ enum class Thing(val title: Txt, val type: ThingType, val outside: Boolean?, pri
     CURTAIN(Txt("curtain", "परदा"), ThingType.PLAIN, false, "Curtain"),
     WALL(Txt("wall", "दीवार"), ThingType.PLAIN, null, "Wall"),
 
+    PET(Txt("animal", "जानवर"), ThingType.SUBJECT, null, "Dog", "Cat", "Pet", "Bird", "Horse"),
+    MEAL(
+        Txt("food", "खाना"), ThingType.SUBJECT, null, "Food", "Cuisine", "Fruit", "Vegetable", "Cake", "Bread", "Pizza", "Lunch", "Supper", "Fast food",
+        "Couscous", "Pho", "Bento", "Cookie", "Coffee", "Cappuccino", "Juice",
+    ),
+    BABY(Txt("baby", "बच्चा"), ThingType.SUBJECT, null, "Baby"),
+    PRODUCT(Txt("product", "प्रोडक्ट"), ThingType.SUBJECT, null, "Shoe", "Sneakers", "Handbag", "Bag", "Jewellery", "Bangle", "Toy"),
+
     ROOM(Txt("room", "कमरा"), ThingType.OTHER, false, "Room", "Bedroom", "Bathroom", "Desk"),
     SKY(Txt("sky", "आसमान"), ThingType.OTHER, true, "Sky", "Sunset"),
     STREET(Txt("street", "सड़क"), ThingType.OTHER, true, "Road", "Asphalt", "Building");
@@ -51,7 +59,12 @@ data class Around(
     val mirror: Boolean = false,
     /** The app joins many photos now, because the place is dark. */
     val nightMode: Boolean = false,
+    /** How the user holds the phone. Null when the phone has no sensor for it. */
+    val tilt: Tilt? = null,
+    val subject: Subject = Subject.PERSON,
 )
+
+private val TakeItNow = Txt("Perfect. Take the photo now", "बहुत बढ़िया। अब फ़ोटो लीजिए")
 
 fun isLate(hour: Int) = hour >= 19 || hour < 6
 
@@ -78,6 +91,7 @@ fun FrameReading.lightToRemove(): BrightSpot? =
  * for a person who cannot do the first one.
  */
 fun Cue.lines(reading: FrameReading, friend: Boolean = false, auto: Boolean = true): List<Txt> {
+    subjectLines(reading, friend)?.let { return if (this == Cue.HOLD && !auto) listOf(TakeItNow) else it }
     val around = reading.around
     val outside = reading.isOutside()
     val spot = reading.light.spot?.let { if (around.mirror) 1f - it.x else it.x } ?: 0.5f
@@ -163,7 +177,7 @@ fun Cue.lines(reading: FrameReading, friend: Boolean = false, auto: Boolean = tr
             }
         }
 
-        Cue.HOLD -> if (auto) usual else listOf(Txt("Perfect. Take the photo now", "बहुत बढ़िया। अब फ़ोटो लीजिए"))
+        Cue.HOLD -> if (auto) usual else listOf(TakeItNow)
         else -> usual
     }
 }

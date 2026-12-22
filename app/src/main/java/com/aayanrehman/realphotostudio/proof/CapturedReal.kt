@@ -31,9 +31,9 @@ enum class Source(val id: String) {
     JOINED("computationalCapture"),
 }
 
-/** Small changes of light, color and crop keep the proof. Text, stickers, drawings and strong looks remove it. */
+/** Small changes of light, color and crop keep the proof. Text, stickers, styles, a new background and strong looks remove it. */
 val Edits.honest: Boolean
-    get() = layers.isEmpty() && abs(brightness) <= 0.4f && abs(contrast) <= 0.4f && abs(warmth) <= 0.3f && abs(color) <= 0.3f
+    get() = layers.isEmpty() && !slow && !mirror && vignette == 0f && abs(brightness) <= 0.4f && abs(contrast) <= 0.4f && abs(warmth) <= 0.3f && abs(color) <= 0.3f
 
 /** What the signature says about the photo. With [edits], the photo comes from an older signed photo. */
 fun manifest(app: String, version: String, source: Source, edits: Edits? = null): String {
@@ -44,7 +44,7 @@ fun manifest(app: String, version: String, source: Source, edits: Edits? = null)
     } else {
         if (edits.brightness != 0f || edits.contrast != 0f || edits.warmth != 0f || edits.color != 0f) add("c2pa.color_adjustments")
         if (edits.crop != Crop.ORIGINAL) add("c2pa.cropped")
-        if (edits.quarterTurns != 0) add("c2pa.orientation")
+        if (edits.quarterTurns != 0 || edits.straighten != 0f) add("c2pa.orientation")
     }
     return JSONObject()
         .put("claim_generator_info", JSONArray().put(JSONObject().put("name", app).put("version", version)))

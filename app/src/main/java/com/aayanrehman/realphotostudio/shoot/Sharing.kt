@@ -46,6 +46,10 @@ fun sendIntent(uri: Uri, mimeType: String, app: SocialApp?): Intent = Intent(Int
 fun shareAsFile(context: Context, photo: PhotoItem) =
     context.startActivity(Intent.createChooser(sendIntent(shareUri(context, photo), "application/octet-stream", null), null))
 
+/** Sends a scanned paper as a PDF. */
+fun sharePdf(context: Context, pdf: Uri) =
+    context.startActivity(Intent.createChooser(sendIntent(pdf, "application/pdf", null), null))
+
 /** Opens [app] with the photo. With no app, or when the app refuses, Android shows its full share list. */
 fun share(context: Context, photo: PhotoItem, app: SocialApp? = null) {
     val uri = shareUri(context, photo)

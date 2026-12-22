@@ -11,23 +11,40 @@ import kotlin.math.abs
  * difference between the two sides of one face.
  */
 fun nextCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue> = emptySet()): Cue {
-    val face = reading.faces.singleOrNull()
-        ?: return if (reading.faces.isEmpty()) Cue.FIND_FACE else Cue.ONE_PERSON
+    when (shot.subject) {
+        Subject.PERSON -> Unit
+        Subject.COUPLE, Subject.GROUP -> return peopleCue(reading, shot, skip)
+        Subject.CHILD -> return childCue(reading, shot, skip)
+        else -> return thingCue(reading, shot, skip)
+    }
+    val people = reading.people()
+    val face = people.singleOrNull() ?: return if (people.isEmpty()) Cue.FIND_FACE else Cue.ONE_PERSON
     fault(reading, face, shot)?.let { if (it.stage != Stage.EXPRESSION) return it }
     advice(reading, face, shot).firstOrNull { it !in skip }?.let { return it }
     return fault(reading, face, shot) ?: Cue.HOLD
 }
 
-private fun fault(reading: FrameReading, face: FaceReading, shot: ShotSpec): Cue? {
+/** Night mode joins many photos, so it needs much less light. */
+internal fun isDark(reading: FrameReading): Boolean {
     val light = reading.light
-    // Night mode joins many photos, so it needs much less light.
-    val dark = if (reading.around.nightMode) light.level?.let { it < 0f } ?: (light.frame < 15f) else light.ev?.let { it < DARK_ROOM } ?: (light.frame < 45f)
+    return if (reading.around.nightMode) light.level?.let { it < 0f } ?: (light.frame < 15f) else light.ev?.let { it < DARK_ROOM } ?: (light.frame < 45f)
+}
+
+/** The faults of the light are the same for one person and for many. */
+internal fun lightFault(reading: FrameReading): Cue? {
+    val light = reading.light
     return when {
         // The camera cannot keep both the face and the background, because the light is behind the person.
         light.blownBackground > 0.18f && light.frame - (light.face ?: light.frame) > 45f -> Cue.FACE_THE_LIGHT
-        dark -> Cue.MORE_LIGHT
+        isDark(reading) -> Cue.MORE_LIGHT
         light.blownFace > 0.15f -> Cue.LESS_LIGHT
+        else -> null
+    }
+}
 
+private fun fault(reading: FrameReading, face: FaceReading, shot: ShotSpec): Cue? {
+    lightFault(reading)?.let { return it }
+    return when {
         face.height < shot.faceHeight.start -> Cue.COME_CLOSER
         face.height > shot.faceHeight.endInclusive -> Cue.STEP_BACK
         abs(face.centerX - 0.5f) > 0.14f -> Cue.CENTER
@@ -104,6 +121,7 @@ class Director(
     private var lastSpokenAt = 0L
     private var captured = false
     private var turn = 0
+    private val holdMs = if (shot.subject.quick) QUICK_HOLD_MS else HOLD_MS
 
     /** False when the user wants to press the shutter alone. */
     var auto = true
@@ -136,7 +154,7 @@ class Director(
         } else {
             holdSince = null
         }
-        val progress = holdSince?.let { ((nowMs - it).toFloat() / HOLD_MS).coerceIn(0f, 1f) } ?: 0f
+        val progress = holdSince?.let { ((nowMs - it).toFloat() / holdMs).coerceIn(0f, 1f) } ?: 0f
 
         val capture = progress >= 1f && !captured
         if (capture) captured = true
@@ -171,6 +189,7 @@ class Director(
     companion object {
         const val SETTLE_MS = 350L
         const val HOLD_MS = 1_200L
+        const val QUICK_HOLD_MS = 400L
         const val MIN_GAP_MS = 1_800L
         const val REPEAT_MS = 6_000L
     }

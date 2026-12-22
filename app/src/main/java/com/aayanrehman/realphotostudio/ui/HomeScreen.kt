@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
@@ -63,6 +66,9 @@ fun HomeScreen(
     onPro: () -> Unit,
     onPhoto: (PhotoItem) -> Unit,
     onAllPhotos: () -> Unit,
+    onSubject: (Subject) -> Unit = {},
+    onEditAny: () -> Unit = {},
+    onScan: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
         Row(
@@ -80,6 +86,8 @@ fun HomeScreen(
         Hero(language, suggestions) { if (suggestions) onPack(Pack.MATRIMONY) else onCamera() }
 
         if (suggestions) {
+            SectionTitle(language.pick("What is in the photo?", "फ़ोटो में क्या है?"), Modifier.padding(top = 14.dp))
+            CardRow(Subject.entries) { SubjectButton(it, language) { onSubject(it) } }
             SectionTitle(language.pick("Good for right now", "अभी के लिए सही"), Modifier.padding(top = 14.dp), language.pick("All ideas", "सभी आइडिया"), onAllIdeas)
             CardRow(quickIdeas(hour, count = 6)) { idea ->
                 PictureCard(idea.example, idea.title.of(language), Modifier.size(156.dp, 204.dp), topLabel = idea.kind.title.of(language), icon = idea.kind.icon) { onIdea(idea) }
@@ -109,6 +117,12 @@ fun HomeScreen(
             Tool(Lucide.drawable.lucide_ic_aperture, language.pick("Pro camera", "प्रो कैमरा"), language.pick("ISO, shutter, focus", "ISO, शटर, फ़ोकस"), tile, onPro)
         }
 
+        Row(Modifier.padding(horizontal = ScreenEdge).padding(top = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+            val tile = Modifier.weight(1f).fillMaxHeight()
+            Tool(Lucide.drawable.lucide_ic_image_up, language.pick("New background", "नया बैकग्राउंड"), language.pick("For any photo", "किसी भी फ़ोटो का"), tile, onEditAny)
+            Tool(Lucide.drawable.lucide_ic_scan_text, language.pick("Scan a paper", "कागज़ स्कैन करें"), language.pick("Photo or PDF", "फ़ोटो या PDF"), tile, onScan)
+        }
+
         if (photos.isNotEmpty()) {
             SectionTitle(language.pick("Your photos", "आपकी तस्वीरें"), Modifier.padding(top = 14.dp), language.pick("See all", "सभी देखें"), onAllPhotos)
             CardRow(photos.take(10)) { photo ->
@@ -119,6 +133,32 @@ fun HomeScreen(
             }
         }
         Box(Modifier.navigationBarsPadding().height(BarSpace))
+    }
+}
+
+private val Subject.icon: Int
+    get() = when (this) {
+        Subject.PERSON -> Lucide.drawable.lucide_ic_user
+        Subject.COUPLE -> Lucide.drawable.lucide_ic_heart
+        Subject.GROUP -> Lucide.drawable.lucide_ic_users
+        Subject.CHILD -> Lucide.drawable.lucide_ic_baby
+        Subject.PET -> Lucide.drawable.lucide_ic_paw_print
+        Subject.FOOD -> Lucide.drawable.lucide_ic_utensils
+        Subject.THING -> Lucide.drawable.lucide_ic_shopping_bag
+        Subject.PLACE -> Lucide.drawable.lucide_ic_mountain
+    }
+
+@Composable
+private fun SubjectButton(subject: Subject, language: Language, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.width(76.dp).clip(CardShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(64.dp).background(colors.surfaceVariant, CircleShape), Alignment.Center) {
+            Icon(painterResource(subject.icon), null, Modifier.size(26.dp), colors.onSurface)
+        }
+        Text(subject.title.of(language), style = MaterialTheme.typography.labelMedium, color = colors.onBackground, maxLines = 1)
     }
 }
 

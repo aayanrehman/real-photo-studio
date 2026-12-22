@@ -6,14 +6,19 @@ import com.aayanrehman.realphotostudio.camera.Scene
 import com.aayanrehman.realphotostudio.camera.sceneFor
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.FrameReading
+import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.ThingType
+import com.aayanrehman.realphotostudio.director.guessSubject
 import com.aayanrehman.realphotostudio.director.isOutside
 import com.aayanrehman.realphotostudio.director.lightToRemove
 import com.aayanrehman.realphotostudio.director.lines
+import com.aayanrehman.realphotostudio.director.nextCue
+import com.aayanrehman.realphotostudio.director.people
+import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.Txt
 import kotlin.math.abs
 
-enum class TipKind { LIGHT_BEHIND, LESS_LIGHT, MESS, DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE }
+enum class TipKind { TOGETHER, EYES, ANGLE, CLOSER, STRAIGHT, LIGHT_BEHIND, LESS_LIGHT, MESS, DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE }
 
 /** One change to the camera, with the reason for it. Without [apply], only the user can do it, for example turn off a lamp. */
 data class Tip(val kind: TipKind, val title: Txt, val reason: Txt, val apply: ((CameraSettings) -> CameraSettings)?)
@@ -33,7 +38,9 @@ fun findTip(
         return Tip(TipKind.SCENE, scene.title, scene.reason) { it.copy(pro = scene.settings(metered, limits).copy(whiteBalance = it.pro.whiteBalance)) }
     }
     if (mode != CameraMode.PHOTO) return null
-    val face = reading.faces.singleOrNull() ?: return null
+    val subject = reading.guessSubject()
+    if (subject != null && subject != Subject.PERSON) return subjectTip(subject, reading, limits, settings, done)
+    val face = reading.people().singleOrNull() ?: return null
     val light = reading.light
     // One tip moves the brightness by about one sixth of the range of the camera.
     val step = ((limits.exposure.last - limits.exposure.first) / 6).coerceAtLeast(1)
@@ -52,7 +59,7 @@ fun findTip(
             Txt("The light is behind the face.", "रोशनी चेहरे के पीछे है।"),
         ) { it.copy(exposure = (it.exposure + step).coerceIn(limits.exposure)) }
 
-        !reading.around.nightMode && (light.ev ?: 9f) < 2.5f && limits.hasFlash && settings.flash == Flash.OFF -> Tip(
+        !reading.around.nightMode && (light.ev ?: 9f) < 2.5f && limits.anyFlash && settings.flash == Flash.OFF -> Tip(
             TipKind.FLASH, Txt("Turn the flash on", "फ़्लैश चालू करें"),
             Txt("This place is very dark.", "यहाँ बहुत अँधेरा है।"),
         ) { it.copy(flash = Flash.ON) }
@@ -73,6 +80,36 @@ fun findTip(
         else -> null
     }
 }
+
+/** Tips for groups, children, animals, food, products and views. They use the same rules as the Guided mode. */
+private fun subjectTip(subject: Subject, reading: FrameReading, limits: CameraLimits, settings: CameraSettings, done: Set<TipKind>): Tip? {
+    val seen = reading.copy(around = reading.around.copy(subject = subject))
+    var cue = nextCue(seen, Shots.of(subject).spec)
+    // A tip that the user already answered must not hide the next one.
+    if (cue.advice && cue.tipKind in done) cue = nextCue(seen, Shots.of(subject).spec, Cue.entries.filter { it.tipKind in done }.toSet())
+    val kind = cue.tipKind ?: return null
+    if (kind in done) return null
+    if (kind == TipKind.CLOSER) {
+        val words = cue.lines(seen)
+        // A zoom does the same as a step, when the camera has one.
+        return if (settings.zoom < 1.5f && 2f in limits.zoom) Tip(kind, Txt("Zoom to 2×", "2× ज़ूम करें"), words[0]) { it.copy(zoom = 2f) } else advice(kind, cue, seen)
+    }
+    return advice(kind, cue, seen)
+}
+
+private val Cue.tipKind: TipKind?
+    get() = when (this) {
+        Cue.EVERYONE_IN, Cue.CLOSE_GAP, Cue.SAME_DISTANCE, Cue.TWO_ROWS -> TipKind.TOGETHER
+        Cue.OPEN_EYES, Cue.EVERYONE_LOOKS -> TipKind.EYES
+        Cue.EYE_LEVEL, Cue.FOOD_ANGLE -> TipKind.ANGLE
+        Cue.COME_CLOSER -> TipKind.CLOSER
+        Cue.LEVEL_PHONE -> TipKind.STRAIGHT
+        Cue.REMOVE_LIGHT, Cue.FACE_THE_LIGHT -> TipKind.LIGHT_BEHIND
+        Cue.LESS_LIGHT, Cue.BRIGHT_SKY -> TipKind.LESS_LIGHT
+        Cue.PLAIN_BACKGROUND -> TipKind.MESS
+        Cue.MORE_LIGHT -> TipKind.FLASH
+        else -> null
+    }
 
 /** Shows a tip only when it stays correct for a moment, so that tips do not flicker. */
 class TipPicker(stopped: Set<String>) {

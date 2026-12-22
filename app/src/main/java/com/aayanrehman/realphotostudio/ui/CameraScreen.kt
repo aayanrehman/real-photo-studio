@@ -112,6 +112,26 @@ import com.aayanrehman.realphotostudio.director.describe
 import com.aayanrehman.realphotostudio.director.isLate
 import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.placeScore
+import com.aayanrehman.realphotostudio.camera.Level
+import com.aayanrehman.realphotostudio.director.Subject
+import com.aayanrehman.realphotostudio.director.Tilt
+import com.aayanrehman.realphotostudio.director.people
+import com.aayanrehman.realphotostudio.shoot.Crop
+import com.aayanrehman.realphotostudio.shoot.Edits
+import com.aayanrehman.realphotostudio.shoot.Look
+import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.VideoSize
+import com.aayanrehman.realphotostudio.shoot.applyEdits
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.location.Location
+import android.location.LocationManager
+import android.media.MediaActionSound
+import android.util.Range
+import android.view.Surface
+import android.view.View
+import androidx.activity.compose.LocalActivity
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.Idea
@@ -139,12 +159,21 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /** New photos from the camera. Guided mode takes some, and [best] is the one that the app prefers. */
-data class Taken(val mode: CameraMode, val files: List<File>, val best: Int = 0, val raw: File? = null, /** The first photo comes from many photos. */ val joined: Boolean = false) : Serializable
+data class Taken(val mode: CameraMode, val files: List<File>, val best: Int = 0, val raw: File? = null, /** The first photo comes from many photos. */ val joined: Boolean = false, /** A color filter changed the photo, so it gets no signature. */ val filtered: Boolean = false) : Serializable
+
+/** What the recorder must do. */
+private data class VideoSpec(val size: VideoSize, val sixty: Boolean, val steady: Boolean) {
+    /** Most front cameras cannot do these. The user then cannot change the camera during the video. */
+    val oneCamera: Boolean get() = sixty || size == VideoSize.UHD
+}
 
 /** The camera writes the light here from its own thread. */
 private class LightMeter { @Volatile var now: Metered? = null }
 
 private const val GUIDED_BURST = 3
+/** With more people, a photo with all eyes open is less likely. */
+private const val GROUP_BURST = 6
+private const val HOLD_BURST = 30
 private const val MOON_BURST = 20
 private const val NIGHT_BURST = 6
 
@@ -162,6 +191,8 @@ fun CameraScreen(
     memory: TipMemory,
     /** Look for a good place before the first photo of a pack. */
     startWithPlace: Boolean,
+    /** The app must not change the shot, for example in a pack. */
+    fixedShot: Boolean,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
@@ -184,7 +215,7 @@ fun CameraScreen(
     }
 
     if (granted) {
-        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
+        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
         return
     }
 
@@ -238,6 +269,8 @@ private fun LiveCamera(
     memory: TipMemory,
     /** Look for a good place before the first photo of a pack. */
     startWithPlace: Boolean,
+    /** The app must not change the shot, for example in a pack. */
+    fixedShot: Boolean,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
@@ -257,8 +290,9 @@ private fun LiveCamera(
     val currentOnMode by rememberUpdatedState(onMode)
     val currentMode by rememberUpdatedState(mode)
     val currentApp by rememberUpdatedState(app)
-    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && !app.friend) }
-    var settings by remember { mutableStateOf(CameraSettings(voice = app.voice)) }
+    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && !app.friend && shot.spec.subject.canBeSelfie) }
+    LaunchedEffect(shot.id) { if (mode == CameraMode.GUIDED && !shot.spec.subject.canBeSelfie) frontCamera = false }
+    var settings by remember { mutableStateOf(CameraSettings(voice = app.voice, grid = app.grid)) }
     var limits by remember { mutableStateOf(CameraLimits()) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var canSwitch by remember { mutableStateOf(false) }
@@ -275,6 +309,13 @@ private fun LiveCamera(
     var busy by remember { mutableStateOf<String?>(null) }
 
     val meter = remember { LightMeter() }
+    val level = remember { Level(context) }
+    DisposableEffect(level) { onDispose { level.close() } }
+    var tilt by remember { mutableStateOf<Tilt?>(null) }
+    var sideways by remember { mutableStateOf(false) }
+    var analysisNow by remember { mutableStateOf<ImageAnalysis?>(null) }
+    val click = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
+    DisposableEffect(click) { onDispose { click.release() } }
     val motion = remember { Motion(context) }
     DisposableEffect(motion) { onDispose { motion.close() } }
     var director by remember { mutableStateOf<Director?>(null) }
@@ -324,8 +365,9 @@ private fun LiveCamera(
     }
     val shape = if (mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)) Tall else FourByThree
     val raw = mode == CameraMode.PRO && settings.raw
-    val capture = remember(shape, raw, mode == CameraMode.MOON) {
+    val capture = remember(shape, raw, mode == CameraMode.MOON, app.smallFiles) {
         ImageCapture.Builder()
+            .setJpegQuality(if (app.smallFiles) 75 else 95)
             // The moon moves. Many quick photos are better than a few slow ones.
             .setCaptureMode(if (mode == CameraMode.MOON) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .setOutputFormat(if (raw) ImageCapture.OUTPUT_FORMAT_RAW_JPEG else ImageCapture.OUTPUT_FORMAT_JPEG)
@@ -333,12 +375,16 @@ private fun LiveCamera(
             .build()
     }
     // One recorder for both cameras. This lets a video continue when the user changes the camera.
-    val videoCapture = remember {
+    var videoSpec by remember { mutableStateOf(VideoSpec(app.videoSize, sixty = false, steady = false)) }
+    val videoCapture = remember(videoSpec) {
+        val sizes = listOf(Quality.UHD, Quality.FHD, Quality.HD, Quality.SD)
         val quality = QualitySelector.fromOrderedList(
-            listOf(Quality.FHD, Quality.HD, Quality.SD), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+            sizes.drop(when (videoSpec.size) { VideoSize.UHD -> 0; VideoSize.FULL -> 1; VideoSize.HD -> 2 }), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
         )
         VideoCapture.Builder(Recorder.Builder().setQualitySelector(quality).build())
             .setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)
+            .setVideoStabilizationEnabled(videoSpec.steady)
+            .apply { if (videoSpec.sixty) setTargetFrameRate(Range(60, 60)) }
             .build()
     }
     val voice = remember(language) { Voice(context, language) }
@@ -350,10 +396,19 @@ private fun LiveCamera(
         onDispose { view.keepScreenOn = false }
     }
 
+    /** What goes in the photo file: the mirror picture of a selfie, and the area when the user wants it. */
+    fun details() = ImageCapture.Metadata().apply {
+        isReversedHorizontal = selfie && currentApp.mirrorSelfie
+        if (currentApp.placeTag) location = lastPlace(context)
+    }
+
     fun takePhoto() {
         if (taking || camera == null) return
         taking = true
         val takenIn = currentMode
+        val look = settings.look.takeIf { takenIn == CameraMode.PHOTO } ?: Look.REAL
+        val details = details()
+        if (app.sound) click.play(MediaActionSound.SHUTTER_CLICK)
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         fun failed() {
             problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
@@ -368,7 +423,7 @@ private fun LiveCamera(
                     try {
                         files.forEachIndexed { index, file ->
                             busy = language.pick("Night mode. Hold still: ${index + 1} of $NIGHT_BURST", "नाइट मोड। स्थिर रहिए: $NIGHT_BURST में से ${index + 1}")
-                            capture.save(executor, file)
+                            capture.save(executor, file, details = details)
                         }
                         busy = language.pick("Making the photo clear", "फ़ोटो साफ़ कर रहे हैं")
                         val best = pickBest(files, takenIn == CameraMode.GUIDED && shot.spec.wantsSmile)
@@ -379,17 +434,20 @@ private fun LiveCamera(
                             joined.recycle()
                             if (!saved) throw IOException("Cannot write the photo")
                             files[best].copyTo(single, overwrite = true)
+                            if (takenIn == CameraMode.PHOTO && (settings.square || look != Look.REAL)) {
+                                draft.repaint(Edits(crop = if (settings.square) Crop.SQUARE else Crop.ORIGINAL).with(look))
+                            }
                         }
                         // In Guided mode the user can also select the photo without the night work.
-                        currentOnPhoto(Taken(takenIn, if (takenIn == CameraMode.GUIDED) listOf(draft, single) else listOf(draft), joined = true))
+                        currentOnPhoto(Taken(takenIn, if (takenIn == CameraMode.GUIDED) listOf(draft, single) else listOf(draft), joined = true, filtered = look != Look.REAL))
                     } finally {
                         files.forEach { it.delete() }
                     }
                 } else when (takenIn) {
                     CameraMode.GUIDED -> {
                         busy = language.pick("Hold still", "स्थिर रहिए")
-                        val files = List(GUIDED_BURST) { File(drafts, "draft-$it.jpg") }
-                        files.forEach { capture.save(executor, it) }
+                        val files = List(if (shot.spec.subject == Subject.PERSON) GUIDED_BURST else GROUP_BURST) { File(drafts, "draft-$it.jpg") }
+                        files.forEach { capture.save(executor, it, details = details) }
                         busy = language.pick("Finding the best photo", "सबसे अच्छी फ़ोटो चुन रहे हैं")
                         currentOnPhoto(Taken(takenIn, files, pickBest(files, shot.spec.wantsSmile)))
                     }
@@ -415,8 +473,10 @@ private fun LiveCamera(
                     // Keep this photo also when the user closes the camera before it is saved.
                     else -> withContext(NonCancellable) {
                         val rawFile = if (raw) File(drafts, "draft.dng") else null
-                        capture.save(executor, draft, rawFile)
-                        currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile))
+                        capture.save(executor, draft, rawFile, details)
+                        val change = settings.square && takenIn == CameraMode.PHOTO || look != Look.REAL
+                        if (change) withContext(Dispatchers.Default) { draft.repaint(Edits(crop = if (settings.square) Crop.SQUARE else Crop.ORIGINAL).with(look)) }
+                        currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile, filtered = look != Look.REAL))
                     }
                 }
             } catch (_: ImageCaptureException) {
@@ -427,6 +487,47 @@ private fun LiveCamera(
                 busy = null
                 taking = false
             }
+        }
+    }
+
+    /** Takes photos until the finger goes up. */
+    var bursting by remember { mutableStateOf(false) }
+    fun startBurst() {
+        if (taking || camera == null) return
+        taking = true
+        bursting = true
+        val details = details()
+        val executor = ContextCompat.getMainExecutor(context)
+        scope.launch {
+            var count = 0
+            try {
+                while (bursting && count < HOLD_BURST) {
+                    val file = File(drafts, "burst-$count.jpg")
+                    if (currentApp.sound) click.play(MediaActionSound.SHUTTER_CLICK)
+                    capture.save(executor, file, details = details)
+                    count++
+                    busy = language.pick("$count photos", "$count फ़ोटो")
+                    currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
+                }
+            } catch (_: ImageCaptureException) {
+                problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
+                attempt++
+            } finally {
+                bursting = false
+                busy = null
+                taking = false
+            }
+        }
+    }
+
+    /** A photo during a video. It has the size of the live picture. */
+    fun takeSnapshot() {
+        val picture = previewView.bitmap ?: return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            val file = File(drafts, "video-photo.jpg")
+            val saved = withContext(Dispatchers.IO) { file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+            if (saved) currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
         }
     }
 
@@ -519,12 +620,12 @@ private fun LiveCamera(
     }
 
     // A volume button is also a shutter. In Guided mode it changes the volume of the voice.
-    DisposableEffect(mode, shape, app.autoPhoto) {
-        VolumeShutter.onPress = if (mode == CameraMode.GUIDED && app.autoPhoto) null else ::shutter
+    DisposableEffect(mode, shape, app.autoPhoto, shot.id) {
+        VolumeShutter.onPress = if (mode == CameraMode.GUIDED && app.autoPhoto && shot.spec.subject.takesItself) null else ::shutter
         onDispose { VolumeShutter.onPress = null }
     }
 
-    LaunchedEffect(mode, shape, frontCamera, attempt, shot.id, language, raw, app.suggestions, looking) {
+    LaunchedEffect(mode, capture, frontCamera, attempt, shot.id, language, raw, app.suggestions, looking, videoCapture, app.videoSize, app.smooth60, app.steadyVideo) {
         // After a failed photo, show the message for a short time. Then start again.
         if (problem != null) {
             delay(2_500)
@@ -555,13 +656,32 @@ private fun LiveCamera(
             return@LaunchedEffect
         }
 
+        if (mode == CameraMode.VIDEO && recording == null) {
+            val infos = listOfNotNull(CameraSelector.DEFAULT_FRONT_CAMERA.takeIf { hasFront }, CameraSelector.DEFAULT_BACK_CAMERA.takeIf { hasBack }).map(provider::getCameraInfo)
+            val wanted = VideoSpec(
+                app.videoSize,
+                sixty = app.smooth60 && provider.getCameraInfo(selector).supportedFrameRateRanges.any { it.upper >= 60 },
+                steady = app.steadyVideo && infos.all { Recorder.getVideoCapabilities(it).isStabilizationSupported },
+            )
+            if (wanted != videoSpec) {
+                // A new recorder starts this effect again.
+                videoSpec = wanted
+                return@LaunchedEffect
+            }
+        }
+
         var active = true
+        /** How many frames had more people than the shot. */
+        var more = 0
         var analyzer: FrameReader? = null
         moonByHand = false
         meter.now = null
         val light = { meter.now?.ev }
         fun complete(reading: FrameReading) =
-            reading.copy(around = reading.around.copy(late = isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)), mirror = useFront, nightMode = currentNight))
+            reading.copy(around = reading.around.copy(late = isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)), mirror = useFront, nightMode = currentNight,
+                subject = if (mode == CameraMode.GUIDED) shot.spec.subject else Subject.PERSON,
+                tilt = level.tilt?.let { if (useFront) it.copy(down = -it.down) else it },
+            ))
         fun offerTip(raw: FrameReading) {
             if (!active || taking || changed != null || currentScan != null) return
             val reading = complete(raw)
@@ -569,7 +689,8 @@ private fun LiveCamera(
             val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, picker.done), SystemClock.elapsedRealtime())
             if (found?.apply != null && currentApp.tips == TipMode.AUTO) useTip(found) else tip = found
         }
-        val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).build()
+        val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).setTargetRotation(level.rotation).build()
+        analysisNow = analysis
         if (looking) {
             val place = room ?: RoomScan().also { room = it }
             var sees: Txt? = null
@@ -588,7 +709,7 @@ private fun LiveCamera(
         } else if (mode == CameraMode.GUIDED) {
             val stopped = memory.stopped()
             val guide = Director(shot.spec, Cue.entries.filter { it.name in stopped }.toSet())
-            guide.auto = currentApp.autoPhoto
+            guide.auto = currentApp.autoPhoto && shot.spec.subject.takesItself
             director = guide
             var spoken: Txt? = null
             var spokenAt = 0L
@@ -611,7 +732,20 @@ private fun LiveCamera(
                         last = full
                         state = guide.update(full, now)
                         if (state.speak && settings.voice) voice.say(state.words(full, currentApp).of(language))
-                        if (state.capture) takePhoto()
+                        // The user does not have to tell the app how many people there are.
+                        val count = full.people().size
+                        val better = when {
+                            fixedShot -> null
+                            shot.spec.subject == Subject.PERSON && count == 2 -> Shots.couple
+                            (shot.spec.subject == Subject.PERSON || shot.spec.subject == Subject.COUPLE) && count > 2 -> Shots.group
+                            else -> null
+                        }
+                        more = if (better == null) 0 else more + 1
+                        if (better != null && more >= 12) {
+                            active = false
+                            if (settings.voice) voice.say(language.pick("I see $count people.", "$count लोग दिख रहे हैं।"))
+                            onShot(better)
+                        } else if (state.capture) takePhoto()
                     }
                 }
             }
@@ -640,6 +774,7 @@ private fun LiveCamera(
             limits = readLimits(bound)
             settings = settings.copy(
                 zoom = if (mode == CameraMode.MOON) limits.zoom.endInclusive.coerceAtMost(10f) else 1f.coerceIn(limits.zoom),
+                locked = false,
                 exposure = if (mode == CameraMode.MOON) limits.exposure.first else 0,
                 pro = if (mode == CameraMode.MOON) moonSettings(limits) else ProSettings(),
             )
@@ -651,6 +786,12 @@ private fun LiveCamera(
             awaitCancellation()
         } catch (_: IllegalArgumentException) {
             recording?.stop()
+            if (mode == CameraMode.VIDEO && (app.smooth60 || app.steadyVideo || app.videoSize == VideoSize.UHD)) {
+                // This phone cannot use these options together. The usual video always works.
+                warn(language.pick("This phone cannot do that. Usual video is on.", "यह फ़ोन ऐसा नहीं कर सकता। सामान्य वीडियो चालू है।"))
+                onApp(app.copy(videoSize = VideoSize.FULL, smooth60 = false, steadyVideo = false))
+                return@LaunchedEffect
+            }
             if (raw) {
                 // This phone cannot use RAW together with the live checks. Start again without it.
                 settings = settings.copy(raw = false)
@@ -665,8 +806,30 @@ private fun LiveCamera(
             timer?.cancel()
             countdown = 0
             analysis.clearAnalyzer()
+            analysisNow = null
             provider.unbind(*useCases)
             analyzer?.close()
+        }
+    }
+
+    // The photo is always the correct side up, also when the user holds the phone sideways.
+    LaunchedEffect(capture, videoCapture, analysisNow) {
+        while (true) {
+            val rotation = level.rotation
+            capture.targetRotation = rotation
+            if (recording == null) videoCapture.targetRotation = rotation
+            analysisNow?.targetRotation = rotation
+            sideways = rotation != Surface.ROTATION_0
+            tilt = if (currentApp.level) level.tilt else null
+            delay(80)
+        }
+    }
+    LaunchedEffect(settings.look, mode) {
+        // The filter is on the live picture too, so the user sees the result before the photo.
+        if (mode == CameraMode.PHOTO && settings.look != Look.REAL) {
+            previewView.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(Edits().with(settings.look).matrix()) })
+        } else {
+            previewView.setLayerType(View.LAYER_TYPE_NONE, null)
         }
     }
 
@@ -722,13 +885,22 @@ private fun LiveCamera(
     LaunchedEffect(camera, settings.exposure) {
         if (settings.exposure in limits.exposure) camera?.cameraControl?.setExposureCompensationIndex(settings.exposure)
     }
-    LaunchedEffect(camera, settings.pro) { camera?.let { applySettings(it, settings.pro, limits) } }
+    LaunchedEffect(camera, settings.pro, settings.locked) { camera?.let { applySettings(it, settings.pro, limits, settings.locked) } }
     LaunchedEffect(camera, mode, settings.flash) {
         if (limits.hasFlash) camera?.cameraControl?.enableTorch(mode == CameraMode.VIDEO && settings.flash == Flash.ON)
     }
-    LaunchedEffect(capture, mode, settings.flash) {
+    val window = LocalActivity.current?.window
+    LaunchedEffect(capture, mode, settings.flash, limits, dark, nightNow) {
+        if (limits.screenFlash && window != null) {
+            previewView.setScreenFlashWindow(window)
+            capture.screenFlash = previewView.screenFlash
+        }
+        val white = limits.screenFlash && window != null && (settings.flash == Flash.ON || (settings.flash == Flash.AUTO && dark))
         capture.flashMode = when {
-            mode == CameraMode.PRO || mode == CameraMode.MOON -> ImageCapture.FLASH_MODE_OFF
+            // Night mode takes six photos. Six flashes are not good for anyone.
+            nightNow || mode == CameraMode.PRO || mode == CameraMode.MOON -> ImageCapture.FLASH_MODE_OFF
+            white -> ImageCapture.FLASH_MODE_SCREEN
+            limits.screenFlash -> ImageCapture.FLASH_MODE_OFF
             settings.flash == Flash.ON -> ImageCapture.FLASH_MODE_ON
             settings.flash == Flash.AUTO -> ImageCapture.FLASH_MODE_AUTO
             else -> ImageCapture.FLASH_MODE_OFF
@@ -764,8 +936,23 @@ private fun LiveCamera(
         cueText = last?.takeIf { mode == CameraMode.GUIDED }?.let { state.words(it, app).of(language) },
         autoPhoto = app.autoPhoto,
         dark = dark,
-        mark = warnedLight?.light?.spot?.let { Offset(if (selfie) 1f - it.x else it.x, it.y) },
+        mark = warnedLight?.takeIf { !sideways }?.light?.spot?.let { Offset(if (selfie) 1f - it.x else it.x, it.y) },
         canScan = heading.available,
+        app = app,
+        tilt = tilt,
+        sideways = sideways,
+        onApp = onApp,
+        onSnapshot = ::takeSnapshot,
+        onLock = { point ->
+            if (settings.pro.focus == null) {
+                val spot = previewView.meteringPointFactory.createPoint(point.x * previewView.width, point.y * previewView.height)
+                val done = camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(spot).disableAutoCancel().build())
+                done?.addListener({
+                    settings = settings.copy(locked = true)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }, ContextCompat.getMainExecutor(context))
+            }
+        },
         scan = scan,
         onAutoPhoto = {
             director?.auto = it
@@ -822,7 +1009,7 @@ private fun LiveCamera(
             if (settings.voice && !it.voice) voice.stop()
             // Ask for the microphone again when the user turns the sound on.
             if (it.mic && !settings.mic && !micGranted) micAsked = false
-            if (settings.voice != it.voice) onApp(app.copy(voice = it.voice))
+            if (settings.voice != it.voice || settings.grid != it.grid) onApp(app.copy(voice = it.voice, grid = it.grid))
             if (mode == CameraMode.MOON && (it.zoom != settings.zoom || it.exposure != settings.exposure)) moonByHand = true
             settings = it
         },
@@ -840,7 +1027,8 @@ private fun LiveCamera(
             }
         },
         onFocus = { point ->
-            // A manual focus stays where the user put it.
+            // A manual focus stays where the user put it. A tap also removes the lock.
+            if (settings.locked) settings = settings.copy(locked = false)
             if (settings.pro.focus == null) {
                 val spot = previewView.meteringPointFactory.createPoint(point.x * previewView.width, point.y * previewView.height)
                 camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(spot).build())
@@ -848,13 +1036,21 @@ private fun LiveCamera(
         },
         onClose = onClose,
         onSwitch = {
-            // No sound without a picture: the video pauses until the other camera is ready.
-            recording?.pause()
-            frontCamera = !frontCamera
+            if (recording != null && videoSpec.oneCamera) {
+                warn(language.pick("4K and 60 fps use one camera. Stop the video first.", "4K और 60 fps में एक ही कैमरा चलता है। पहले वीडियो रोकिए।"))
+            } else {
+                // No sound without a picture: the video pauses until the other camera is ready.
+                recording?.pause()
+                frontCamera = !frontCamera
+            }
         },
         onShutter = ::shutter,
         onHold = { start ->
-            if (start && mode == CameraMode.PHOTO && countdown == 0 && !taking) {
+            if (!start && bursting) {
+                bursting = false
+            } else if (start && mode == CameraMode.PHOTO && app.holdBurst && countdown == 0) {
+                startBurst()
+            } else if (start && mode == CameraMode.PHOTO && countdown == 0 && !taking) {
                 if (!micGranted && !micAsked) {
                     micQuestion.launch(Manifest.permission.RECORD_AUDIO)
                 } else {
@@ -882,7 +1078,7 @@ private fun LiveCamera(
 }
 
 /** Takes one photo and waits until the file is complete. [raw] also gets the data of the sensor. */
-private suspend fun ImageCapture.save(executor: Executor, file: File, raw: File? = null): Unit = suspendCancellableCoroutine { next ->
+private suspend fun ImageCapture.save(executor: Executor, file: File, raw: File? = null, details: ImageCapture.Metadata = ImageCapture.Metadata()): Unit = suspendCancellableCoroutine { next ->
     var left = if (raw == null) 1 else 2
     val callback = object : ImageCapture.OnImageSavedCallback {
         override fun onImageSaved(results: ImageCapture.OutputFileResults) {
@@ -893,12 +1089,28 @@ private suspend fun ImageCapture.save(executor: Executor, file: File, raw: File?
             if (next.isActive) next.resumeWithException(exception)
         }
     }
-    val options = ImageCapture.OutputFileOptions.Builder(file).build()
+    val options = ImageCapture.OutputFileOptions.Builder(file).setMetadata(details).build()
     if (raw == null) takePicture(options, executor, callback) else takePicture(ImageCapture.OutputFileOptions.Builder(raw).build(), options, executor, callback)
 }
 
+/** Changes a new photo in its file: a filter or the square shape. */
+private fun File.repaint(edits: Edits) {
+    val photo = ImageDecoder.decodeBitmap(ImageDecoder.createSource(this)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
+    val done = photo.applyEdits(edits)
+    val saved = outputStream().use { done.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    done.recycle()
+    if (!saved) throw IOException("Cannot write the photo")
+}
+
+/** The last area that the phone knows. The user allows this in the settings. */
+private fun lastPlace(context: Context): Location? {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+    val manager = context.getSystemService(LocationManager::class.java)
+    return manager.getProviders(true).mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
+}
+
 /** The words for the cue in this place. Each repeat gives the next solution. */
-private fun DirectorState.words(reading: FrameReading, app: AppSettings): Txt = cue.lines(reading, app.friend, app.autoPhoto).let { it[turn % it.size] }
+private fun DirectorState.words(reading: FrameReading, app: AppSettings): Txt = cue.lines(reading, app.friend, app.autoPhoto && reading.around.subject.takesItself).let { it[turn % it.size] }
 
 private val Waiting = DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)
 

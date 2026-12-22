@@ -1,8 +1,8 @@
 # Real Photo Studio
 
-An Android camera app that directs you. It gives ideas, then checks light, position, pose and expression. It speaks in English or Hindi. It scans the place and says what to change there. It takes the photo when all is correct, or you press the button. Then it signs the photo, so that anyone can [check](https://aayanrehman.github.io/real-photo-studio/verify/) that nobody changed it.
+An Android camera app that directs you. It gives ideas, then checks light, position, pose and expression. It speaks in English or Hindi. It knows 8 types of photo: one person, two people, a group, a child, a pet, food, a product, a view. It scans the place and says what to change there. It takes the photo when all is correct, or you press the button. Then it signs the photo, so that anyone can [check](https://aayanrehman.github.io/real-photo-studio/verify/) that nobody changed it.
 
-It is also a full camera: photo with an automatic night mode, video with a camera change while you record, Pro and Moon modes, QR codes, an editor, and direct share. You choose how the suggestions work: off, ask me, or auto.
+It is also a full camera: photo with an automatic night mode, video with a camera change while you record, Pro and Moon modes, QR codes, a paper scanner, an editor that changes the background, and direct share. You choose how the suggestions work: off, ask me, or auto.
 
 **[See the app in your browser](https://aayanrehman.github.io/real-photo-studio/)** | **[Get the Android app](https://github.com/aayanrehman/real-photo-studio/releases/latest)** | **[Status](docs/STATUS.md)**
 

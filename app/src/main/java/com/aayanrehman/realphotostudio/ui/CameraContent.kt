@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -85,6 +86,11 @@ import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.director.Stage
+import com.aayanrehman.realphotostudio.director.Subject
+import com.aayanrehman.realphotostudio.director.Tilt
+import com.aayanrehman.realphotostudio.shoot.AppSettings
+import com.aayanrehman.realphotostudio.shoot.Look
+import androidx.activity.compose.BackHandler
 import com.aayanrehman.realphotostudio.director.stage
 import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Shot
@@ -119,6 +125,12 @@ data class CameraSettings(
     val voice: Boolean = true,
     /** The tall 9:16 shape, for stories. Video always uses it. */
     val tall: Boolean = false,
+    /** The photo keeps only the middle square. */
+    val square: Boolean = false,
+    /** The filter on the live picture and on the photo. */
+    val look: Look = Look.REAL,
+    /** The focus and the light do not change until the next tap. */
+    val locked: Boolean = false,
     val mic: Boolean = true,
     /** Pro mode also saves the data of the sensor, for editing on a computer. */
     val raw: Boolean = false,
@@ -168,6 +180,16 @@ fun CameraContent(
     mark: Offset? = null,
     canScan: Boolean = true,
     scan: ScanView? = null,
+    app: AppSettings = AppSettings(),
+    tilt: Tilt? = null,
+    /** The user holds the phone sideways. The drawings for an upright phone are then wrong. */
+    sideways: Boolean = false,
+    /** Opens with the panel. Only for the tests. */
+    startWithMore: Boolean = false,
+    onApp: (AppSettings) -> Unit = {},
+    /** A long press on the picture. The position is a fraction. */
+    onLock: (Offset) -> Unit = {},
+    onSnapshot: () -> Unit = {},
     moon: MoonStep = MoonStep.FIND,
     onTip: (Boolean) -> Unit = {},
     onSkip: () -> Unit = {},
@@ -195,6 +217,8 @@ fun CameraContent(
 ) {
     val glass = rememberHazeState()
     var control by remember { mutableStateOf(ProControl.ISO) }
+    var more by remember(mode) { mutableStateOf(startWithMore) }
+    BackHandler(enabled = more) { more = false }
     val tall = mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
@@ -205,8 +229,10 @@ fun CameraContent(
         val shape = Modifier.height(previewHeight).aspectRatio(if (tall) 9f / 16f else 3f / 4f)
         Box(Modifier.align(Alignment.TopCenter).offset(y = if (tall) 0.dp else 56.dp).then(shape).clip(PanelShape)) {
             viewfinder(Modifier.fillMaxSize().hazeSource(glass))
-            TouchLayer(settings, limits, onSettings, onFocus, onFlip = { if (canSwitch) onSwitch() })
-            if (settings.grid) Grid()
+            TouchLayer(settings, limits, onSettings, onFocus, onLock, onFlip = { if (canSwitch) onSwitch() })
+            if (settings.grid && mode != CameraMode.GUIDED) Grid()
+            if (settings.square && mode == CameraMode.PHOTO) SquareMask()
+            if (app.level && tilt != null && mode != CameraMode.GUIDED) LevelLine(tilt)
             if (tall) {
                 Box(
                     Modifier.fillMaxSize().background(
@@ -222,13 +248,13 @@ fun CameraContent(
             if (recording != null) {
                 RecordingTime(recording, language)
             } else {
-                TopTools(mode, settings, limits, suggestions, friend, canScan, scan != null || place != null, language, onSettings, onIdea, onSuggestions, onFriend, { if (canScan) onScan(ScanAction.START) else onPlace(it) }, onClose)
+                TopTools(mode, settings, limits, suggestions, friend, canScan, scan != null || place != null, language, more, { more = !more }, onSettings, onIdea, onSuggestions, onFriend, { if (canScan) onScan(ScanAction.START) else onPlace(it) }, onClose)
             }
             Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
                 if (mode == CameraMode.GUIDED && countdown == 0 && place == null && scan == null) {
                     val ready = state.cue == Cue.HOLD && problem == null
                     val color by animateColorAsState(if (ready) Ready else Color.White, tween(220), label = "outline")
-                    Silhouette(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize().clip(PanelShape), dashed = !ready)
+                    if (!sideways) SubjectGuide(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize().clip(PanelShape), dashed = !ready)
                 }
                 if (mark != null && scan == null && busy == null) LightMark(if (tall) mark.copy(x = (mark.x - 0.5f) * 4 / 3 + 0.5f) else mark)
                 if (reference != null) {
@@ -243,6 +269,7 @@ fun CameraContent(
                         onSettings(settings.copy(night = it, flash = if (it && settings.flash == Flash.ON) Flash.OFF else settings.flash))
                     }
                 }
+                if (settings.locked && scan == null && busy == null) LockChip(language, glass, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 if (idea != null && scan == null) {
                     QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
                 }
@@ -257,6 +284,10 @@ fun CameraContent(
                     Arrangement.spacedBy(10.dp),
                     Alignment.CenterHorizontally,
                 ) {
+                    if (more && recording == null) {
+                        MorePanel(mode, settings, limits, app, language, glass, onSettings, onApp) { more = false }
+                        return@Column
+                    }
                     if (code != null) CodeCard(code, language, glass) { onCode(code) }
                     if (tip != null && busy == null && scan == null) TipCard(tip, tipDone, language, glass, onTip)
                     if (mode != CameraMode.GUIDED && scan == null) ZoomRow(settings, limits, glass, onSettings)
@@ -266,7 +297,7 @@ fun CameraContent(
                         scan is ScanView.Looking -> LookPanel(scan, language, glass, onScan)
                         scan is ScanView.Turning -> TurnPanel(scan, language, glass, onScan)
                         place != null -> PlacePanel(place, bestPlace, language, glass) { onPlace(false) }
-                        mode == CameraMode.GUIDED -> CuePanel(state.cue, cueText ?: state.cue.text(language, friend), language, glass, onSkip)
+                        mode == CameraMode.GUIDED -> CuePanel(state.cue, cueText ?: state.cue.text(language, friend), shot.spec.subject, language, glass, onSkip)
                         mode == CameraMode.MOON -> MessagePanel(
                             when (moon) {
                                 MoonStep.FIND -> language.pick("Point the phone at the moon.", "फ़ोन चाँद की तरफ़ कीजिए।")
@@ -291,8 +322,8 @@ fun CameraContent(
                 }
             }
             ShutterRow(
-                mode, state.holdProgress, recording, language, lastPhoto, canSwitch, autoPhoto, onAutoPhoto,
-                if (tall) Modifier.height(112.dp) else Modifier.weight(1f), onShutter, onHold, onPause, onSwitch, onLastPhoto,
+                mode, shot.spec.subject.takesItself, state.holdProgress, recording, language, lastPhoto, canSwitch, autoPhoto, onAutoPhoto,
+                if (tall) Modifier.height(112.dp) else Modifier.weight(1f), onShutter, onHold, onPause, onSwitch, onLastPhoto, onSnapshot,
             )
             Box(Modifier.height(52.dp)) {
                 if (recording == null) {
@@ -354,6 +385,8 @@ private fun TopTools(
     canScan: Boolean,
     placing: Boolean,
     language: Language,
+    more: Boolean,
+    onMore: () -> Unit,
     onSettings: (CameraSettings) -> Unit,
     onIdea: () -> Unit,
     onSuggestions: (Boolean) -> Unit,
@@ -363,7 +396,7 @@ private fun TopTools(
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Close", "बंद करें"), onClick = onClose)
-        if (limits.hasFlash && mode != CameraMode.PRO && mode != CameraMode.MOON) {
+        if ((if (mode == CameraMode.VIDEO) limits.hasFlash else limits.anyFlash) && mode != CameraMode.PRO && mode != CameraMode.MOON) {
             // A video light is only on or off.
             val next = when (settings.flash) {
                 Flash.OFF -> if (mode == CameraMode.VIDEO) Flash.ON else Flash.AUTO
@@ -386,9 +419,9 @@ private fun TopTools(
             if (settings.timer == 0) language.pick("Timer is off", "टाइमर बंद है") else language.pick("Timer: ${settings.timer} seconds", "टाइमर: ${settings.timer} सेकंड"),
             active = settings.timer > 0,
             badge = if (settings.timer > 0) language.pick("${settings.timer}s", "${settings.timer} से") else null,
-        ) { onSettings(settings.copy(timer = when (settings.timer) { 0 -> 3; 3 -> 10; else -> 0 })) }
+        ) { onSettings(settings.copy(timer = when (settings.timer) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 })) }
         // Guided mode has an outline of the person in place of the grid.
-        if (mode != CameraMode.GUIDED) {
+        if (mode == CameraMode.PRO || mode == CameraMode.MOON) {
             ToolButton(
                 Lucide.drawable.lucide_ic_grid_3x3,
                 if (settings.grid) language.pick("Hide the grid", "ग्रिड हटाएँ") else language.pick("Show the grid", "ग्रिड दिखाएँ"),
@@ -401,13 +434,6 @@ private fun TopTools(
                 if (settings.raw) language.pick("Save only JPEG", "सिर्फ़ JPEG सेव करें") else language.pick("Save RAW too", "RAW भी सेव करें"),
                 active = settings.raw, badge = if (settings.raw) "RAW" else null,
             ) { onSettings(settings.copy(raw = !settings.raw)) }
-        }
-        if (mode == CameraMode.PHOTO) {
-            ToolButton(
-                Lucide.drawable.lucide_ic_ratio,
-                if (settings.tall) language.pick("Use the usual shape", "सामान्य आकार") else language.pick("Use the tall story shape", "लंबा स्टोरी आकार"),
-                active = settings.tall,
-            ) { onSettings(settings.copy(tall = !settings.tall)) }
         }
         if (mode == CameraMode.VIDEO) {
             ToolButton(
@@ -429,6 +455,9 @@ private fun TopTools(
                 if (settings.voice) language.pick("Turn the voice off", "आवाज़ बंद करें") else language.pick("Turn the voice on", "आवाज़ चालू करें"),
             ) { onSettings(settings.copy(voice = !settings.voice)) }
         }
+        if (mode == CameraMode.PHOTO || mode == CameraMode.VIDEO) {
+            ToolButton(Lucide.drawable.lucide_ic_sliders_horizontal, language.pick("More settings", "और सेटिंग"), active = more, onClick = onMore)
+        }
         if (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) {
             if (suggestions) {
                 ToolButton(Lucide.drawable.lucide_ic_lightbulb, language.pick("Give me an idea", "एक आइडिया दीजिए"), onClick = onIdea)
@@ -446,8 +475,10 @@ private fun BoxScope.TouchLayer(
     limits: CameraLimits,
     onSettings: (CameraSettings) -> Unit,
     onFocus: (Offset) -> Unit,
+    onLock: (Offset) -> Unit,
     onFlip: () -> Unit,
 ) {
+    val lock by rememberUpdatedState(onLock)
     val flip by rememberUpdatedState(onFlip)
     val current by rememberUpdatedState(settings)
     val change by rememberUpdatedState(onSettings)
@@ -462,7 +493,10 @@ private fun BoxScope.TouchLayer(
     Box(
         Modifier.matchParentSize()
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { flip() }) {
+                detectTapGestures(onDoubleTap = { flip() }, onLongPress = {
+                    spot = it
+                    lock(Offset(it.x / size.width, it.y / size.height))
+                }) {
                     spot = it
                     focus(Offset(it.x / size.width, it.y / size.height))
                 }
@@ -516,7 +550,7 @@ private fun BoxScope.QuickIdea(idea: Idea, language: Language, glass: HazeState,
 }
 
 @Composable
-private fun CuePanel(cue: Cue, words: String, language: Language, glass: HazeState, onSkip: () -> Unit) {
+private fun CuePanel(cue: Cue, words: String, subject: Subject, language: Language, glass: HazeState, onSkip: () -> Unit) {
     Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(14.dp), Arrangement.spacedBy(10.dp)) {
         AnimatedContent(
             words, Modifier.fillMaxWidth(),
@@ -527,7 +561,7 @@ private fun CuePanel(cue: Cue, words: String, language: Language, glass: HazeSta
                 style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center,
             )
         }
-        Checklist(cue, language)
+        Checklist(cue, subject, language)
         if (cue.advice) {
             TextButton(onSkip, Modifier.align(Alignment.CenterHorizontally)) {
                 Text(language.pick("Skip this", "इसे छोड़ें"), style = MaterialTheme.typography.labelLarge)
@@ -637,13 +671,19 @@ private fun MessagePanel(text: String, glass: HazeState) {
 }
 
 @Composable
-private fun Checklist(cue: Cue, language: Language) {
+private fun Checklist(cue: Cue, subject: Subject, language: Language) {
+    // Food does not pose, and a child does not wait for a pose.
+    val stages = when (subject) {
+        Subject.PERSON, Subject.COUPLE, Subject.GROUP -> Stage.entries
+        Subject.CHILD -> listOf(Stage.LIGHT, Stage.POSITION, Stage.EXPRESSION)
+        else -> listOf(Stage.LIGHT, Stage.POSITION)
+    }
     val current = when (cue) {
-        Cue.FIND_FACE, Cue.ONE_PERSON -> -1 // The checks start when one person is in the frame.
+        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.FIND_PEOPLE, Cue.FIND_THING -> -1 // The checks start when one person is in the frame.
         else -> cue.stage?.ordinal ?: Stage.entries.size
     }
     Row(Modifier.fillMaxWidth()) {
-        Stage.entries.forEach { stage ->
+        stages.forEach { stage ->
             CheckItem(
                 text = when (stage) {
                     Stage.LIGHT -> language.pick("Light", "रोशनी")
@@ -699,7 +739,11 @@ private fun ExposureSlider(settings: CameraSettings, limits: CameraLimits, langu
 
 @Composable
 private fun ShotRow(shot: Shot, shots: List<Shot>, language: Language, onShot: (Shot) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // The selected type is always visible, with the one before it.
+    val place = (shots.indexOfFirst { it.id == shot.id } - 1).coerceAtLeast(0)
+    val row = rememberLazyListState(place)
+    LaunchedEffect(place) { row.animateScrollToItem(place) }
+    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shots) { item ->
             val selected = item.id == shot.id
             Row(
@@ -773,6 +817,7 @@ private fun ProPanel(
 @Composable
 private fun ShutterRow(
     mode: CameraMode,
+    takesItself: Boolean,
     progress: Float,
     recording: RecordingState?,
     language: Language,
@@ -786,6 +831,7 @@ private fun ShutterRow(
     onPause: () -> Unit,
     onSwitch: () -> Unit,
     onLastPhoto: () -> Unit,
+    onSnapshot: () -> Unit,
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Box(Modifier.size(56.dp)) {
@@ -808,9 +854,16 @@ private fun ShutterRow(
             else -> language.pick("Take the photo now", "अभी फ़ोटो लें")
         }
         // The empty box on the other side keeps the shutter in the middle.
-        if (mode == CameraMode.GUIDED) AutoSwitch(autoPhoto, language, onAutoPhoto)
+        if (mode == CameraMode.GUIDED) if (takesItself) AutoSwitch(autoPhoto, language, onAutoPhoto) else Box(Modifier.size(48.dp))
+        if (recording != null) Box(Modifier.size(48.dp))
         Shutter(progress, mode == CameraMode.VIDEO, recording != null, label, onShutter, onHold)
         if (mode == CameraMode.GUIDED) Box(Modifier.size(48.dp))
+        if (recording != null) {
+            ToolButton(
+                Lucide.drawable.lucide_ic_camera, language.pick("Take a photo too", "फ़ोटो भी लें"), Modifier.size(48.dp),
+                background = Color.Black.copy(alpha = 0.55f), onClick = onSnapshot,
+            )
+        }
         Box(Modifier.size(56.dp), Alignment.Center) {
             if (canSwitch) {
                 ToolButton(
