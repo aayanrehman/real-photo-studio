@@ -2,14 +2,23 @@ package com.aayanrehman.realphotostudio.camera
 
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.Preview
 import com.aayanrehman.realphotostudio.shoot.Txt
+import kotlin.math.abs
+import kotlin.math.log2
 
 /** What this camera can do. Low-cost phones often have no manual control: then [iso] and [shutter] are null. */
 data class CameraLimits(
@@ -20,6 +29,8 @@ data class CameraLimits(
     val shutter: LongRange? = null,
     /** The nearest focus distance in diopters (1 / meters). Zero means that the focus is fixed. */
     val nearestFocus: Float = 0f,
+    /** True when the phone can also save the RAW data of the sensor. */
+    val raw: Boolean = false,
 ) {
     val manual: Boolean get() = iso != null && shutter != null
 }
@@ -48,8 +59,8 @@ enum class ProControl(val title: Txt, val explain: Txt) {
             if (!limits.manual) emptyList() else IsoStops.filter { it in limits.iso!! }.map { value -> step("$value") { it.copy(iso = value) } }
 
         SHUTTER -> listOf(ProStep(Auto) { it.copy(shutter = null) }) +
-            if (!limits.manual) emptyList() else ShutterStops.filter { SECOND / it in limits.shutter!! }
-                .map { part -> step("1/$part") { it.copy(shutter = SECOND / part) } }
+            if (!limits.manual) emptyList() else ShutterStops.filter { it in limits.shutter!! }
+                .map { time -> step(if (time >= SECOND) "${time / SECOND} s" else "1/${SECOND / time}") { it.copy(shutter = time) } }
 
         FOCUS -> listOf(ProStep(Auto) { it.copy(focus = null) }) +
             if (!limits.manual || limits.nearestFocus <= 0f) emptyList() else (0..10).map { index ->
@@ -75,8 +86,8 @@ enum class ProControl(val title: Txt, val explain: Txt) {
 
 private val Auto = Txt("Auto", "ऑटो")
 private val IsoStops = listOf(50, 100, 200, 400, 800, 1600, 3200, 6400)
-private val ShutterStops = listOf(4000L, 2000L, 1000L, 500L, 250L, 125L, 60L, 30L, 15L, 8L, 4L)
 private const val SECOND = 1_000_000_000L
+private val ShutterStops = listOf(4000L, 2000L, 1000L, 500L, 250L, 125L, 60L, 30L, 15L, 8L, 4L).map { SECOND / it } + listOf(SECOND, SECOND * 2, SECOND * 4)
 private fun step(label: String, apply: (ProSettings) -> ProSettings) = ProStep(Txt(label, label), apply)
 
 /**
@@ -88,6 +99,68 @@ fun moonSettings(limits: CameraLimits): ProSettings {
     val shutter = limits.shutter
     if (iso == null || shutter == null) return ProSettings()
     return ProSettings(iso = 100.coerceIn(iso), shutter = (SECOND / 250).coerceIn(shutter), focus = if (limits.nearestFocus > 0f) 0f else null)
+}
+
+/** The light that the automatic camera found. [product] is ISO x shutter time in nanoseconds. */
+data class Metered(val product: Double, val aperture: Float) {
+    /** The exposure value at ISO 100. It tells how much light the place has. */
+    val ev: Float get() = log2(aperture * aperture * 100.0 * SECOND / product).toFloat()
+}
+
+/** A type of place, with the usual settings of a photographer for it. */
+enum class Scene(val title: Txt, val reason: Txt) {
+    OUTDOOR(Txt("Settings for daylight", "दिन की रोशनी की सेटिंग"), Txt("Much light: low ISO, fast shutter.", "रोशनी ज़्यादा है: कम ISO, तेज़ शटर।")),
+    PORTRAIT(Txt("Settings for a portrait indoors", "घर के अंदर पोर्ट्रेट की सेटिंग"), Txt("A face in room light: 1/125 keeps it sharp.", "कमरे की रोशनी में चेहरा: 1/125 से साफ़ रहेगा।")),
+    LOW_LIGHT(Txt("Settings for low light", "कम रोशनी की सेटिंग"), Txt("Little light: 1/30 and a higher ISO. Hold still.", "रोशनी कम है: 1/30 और ज़्यादा ISO। हिलिए मत।")),
+    NIGHT_SKY(Txt("Settings for the night sky", "रात के आसमान की सेटिंग"), Txt("Dark, and the phone is still: 4 s, far focus.", "अँधेरा है और फ़ोन स्थिर है: 4 सेकंड, दूर फ़ोकस।"));
+
+    fun settings(light: Metered, limits: CameraLimits): ProSettings {
+        val isoRange = limits.iso ?: return ProSettings()
+        val shutterRange = limits.shutter ?: return ProSettings()
+        val isos = IsoStops.filter { it in isoRange }.ifEmpty { return ProSettings() }
+        val times = ShutterStops.filter { it in shutterRange }.ifEmpty { return ProSettings() }
+        fun nearIso(value: Double) = isos.minBy { abs(log2(it / value)) }
+        fun nearTime(value: Double) = times.minBy { abs(log2(it / value)) }
+        // The product stays the same, so the photo keeps the correct brightness.
+        fun with(time: Double, slowestIso: Int): ProSettings {
+            val iso = nearIso((light.product / time).coerceAtMost(slowestIso.toDouble()))
+            return ProSettings(iso = iso, shutter = nearTime(light.product / iso))
+        }
+        return when (this) {
+            OUTDOOR -> isos.first().let { low ->
+                val time = light.product / low
+                if (time <= SECOND / 250.0) ProSettings(iso = low, shutter = nearTime(time)) else with(SECOND / 250.0, 800)
+            }
+            PORTRAIT -> with(SECOND / 125.0, 1600)
+            LOW_LIGHT -> with(SECOND / 30.0, 3200)
+            NIGHT_SKY -> ProSettings(iso = nearIso(1600.0), shutter = times.last(), focus = if (limits.nearestFocus > 0f) 0f else null)
+        }
+    }
+}
+
+fun sceneFor(light: Metered, faces: Int, still: Boolean?): Scene? = when {
+    light.ev < -1f && still == true -> Scene.NIGHT_SKY
+    light.ev < 4f -> Scene.LOW_LIGHT
+    light.ev >= 11f -> Scene.OUTDOOR
+    faces > 0 -> Scene.PORTRAIT
+    else -> null
+}
+
+fun canSaveRaw(info: CameraInfo): Boolean =
+    ImageCapture.OUTPUT_FORMAT_RAW_JPEG in ImageCapture.getImageCaptureCapabilities(info).supportedOutputFormats
+
+/** Tells [onLight] how much light the camera measures. Android calls it for each frame, on a different thread. */
+@OptIn(ExperimentalCamera2Interop::class)
+fun Preview.Builder.measureLight(onLight: (Metered) -> Unit): Preview.Builder {
+    Camera2Interop.Extender(this).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+            val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
+            val time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
+            val boost = result.get(CaptureResult.CONTROL_POST_RAW_SENSITIVITY_BOOST) ?: 100
+            if (iso > 0 && time > 0) onLight(Metered(iso * (boost / 100.0) * time, result.get(CaptureResult.LENS_APERTURE)?.takeIf { it > 0f } ?: 1.8f))
+        }
+    })
+    return this
 }
 
 @OptIn(ExperimentalCamera2Interop::class)
@@ -110,6 +183,7 @@ fun readLimits(camera: Camera): CameraLimits {
         hasFlash = info.hasFlashUnit(),
         iso = if (manual && iso != null) iso.lower..iso.upper else null,
         shutter = if (manual && shutter != null) shutter.lower..shutter.upper else null,
+        raw = canSaveRaw(info),
         nearestFocus = camera2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
     )
 }

@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.proof.hasProof
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.ShareTarget
@@ -63,6 +65,8 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 fun PhotoItem.title(language: Language): String = Shots.byId(shotId)?.title?.of(language) ?: when (shotId) {
     COPY_SHOT_ID -> language.pick("Copied pose", "फ़ोटो जैसा पोज़")
@@ -140,22 +144,38 @@ fun ViewerScreen(
     onEdit: (PhotoItem) -> Unit,
     onSave: (PhotoItem) -> Unit,
     onDelete: (PhotoItem) -> Unit,
+    /** Changes when the app signs a photo. The badge then appears. */
+    signed: Int = 0,
+    onShareProof: (PhotoItem) -> Unit = {},
+    onCheckProof: () -> Unit = {},
 ) {
     val pager = rememberPagerState(photos.indexOf(start).coerceAtLeast(0)) { photos.size }
     var confirm by remember { mutableStateOf<PhotoItem?>(null) }
     val photo = photos.getOrNull(pager.currentPage) ?: return
+    val real by produceState(false, photo, signed) { value = withContext(Dispatchers.IO) { !photo.isVideo && photo.file.exists() && hasProof(photo.file) } }
+    var explaining by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(Lucide.drawable.lucide_ic_arrow_left, language.pick("Back", "वापस"), onClick = onBack)
-            Column(Modifier.padding(start = 6.dp)) {
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
                 Text(photo.title(language), style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
                 val locale = if (language == Language.HINDI) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
                 Text(
                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(photo.takenAt)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 )
+            }
+            if (real) {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { explaining = true }.padding(horizontal = 12.dp),
+                    Arrangement.spacedBy(6.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(Lucide.drawable.lucide_ic_badge_check), null, Modifier.size(20.dp), colors.primary)
+                    Text("Captured Real", style = MaterialTheme.typography.labelMedium, color = colors.onBackground)
+                }
             }
         }
         HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].file.name }) { page ->
@@ -177,6 +197,8 @@ fun ViewerScreen(
             LabeledAction(Lucide.drawable.lucide_ic_trash_2, language.pick("Delete", "हटाएँ"), item) { confirm = photo }
         }
     }
+
+    if (explaining) ProofDialog(language, { explaining = false; onShareProof(photo) }, { explaining = false; onCheckProof() }) { explaining = false }
 
     confirm?.let { target ->
         AlertDialog(

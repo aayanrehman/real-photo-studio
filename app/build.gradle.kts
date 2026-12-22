@@ -18,10 +18,29 @@ android {
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
             .standardOutput.asText.get().trim().toInt()
         versionName = "0.1.$versionCode"
+        // Real phones only. This keeps the app file small.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildFeatures {
         compose = true
+    }
+
+    buildTypes {
+        // The build for phones. It has only the code that the app uses, and it runs faster than the debug build.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The test key. A new build then installs over the old one. Google Play needs a different key.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    packaging {
+        // Compressed libraries make the download much smaller.
+        jniLibs.useLegacyPackaging = true
+        resources.excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/{AL2.0,LGPL2.1,LICENSE.md,NOTICE.md}")
     }
 
     testOptions {
@@ -47,6 +66,10 @@ dependencies {
     implementation(libs.camera.video)
     implementation(libs.mlkit.face)
     implementation(libs.mlkit.barcode)
+    implementation(libs.mlkit.pose)
+    implementation(libs.c2pa)
+    implementation(libs.bouncycastle)
+    implementation(libs.billing)
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.lucide)

@@ -18,11 +18,30 @@ data class FaceReading(
 data class LightReading(
     val frame: Float,
     val face: Float?,
+    /** The light of the place, from the camera sensor (exposure value at ISO 100). A dark room is 3. A sunny street is 14. */
+    val ev: Float? = null,
+    /** The part of the background, and of the face, that is pure white. */
+    val blownBackground: Float = 0f,
+    val blownFace: Float = 0f,
+    /** -1 to 1. The light comes from the left of the picture (-) or from the right (+). */
+    val side: Float = 0f,
+)
+
+/** What the clothes and the background look like. Null means that the app cannot tell. */
+data class SceneReading(
+    /** The part of the background with strong edges, 0 to 1. A plain wall is near 0. */
+    val busy: Float? = null,
+    /** The same measure for the clothes. */
+    val pattern: Float? = null,
+    /** The color difference between the clothes and the background. */
+    val contrast: Float? = null,
 )
 
 data class FrameReading(
     val faces: List<FaceReading>,
     val light: LightReading,
+    val body: BodyReading? = null,
+    val scene: SceneReading = SceneReading(),
 )
 
 /** The target for one photo in the set. */
@@ -33,6 +52,13 @@ data class ShotSpec(
     /** Size of the head turn in degrees. Left and right are both correct. */
     val turn: ClosedFloatingPointRange<Float>,
     val wantsSmile: Boolean,
+    val plainBackground: Boolean = false,
+    val plainClothes: Boolean = false,
+    /** The photo must show the feet. */
+    val fullBody: Boolean = false,
+    /** The arms and the light of a photo that the user copies. */
+    val pose: ArmPose? = null,
+    val lightSide: Float? = null,
 )
 
 enum class Language { ENGLISH, HINDI }
@@ -48,6 +74,16 @@ enum class Cue(private val english: String, private val hindi: String) {
     CENTER("Move to the middle", "बीच में आइए"),
     RAISE_CAMERA("Raise the phone a little", "फ़ोन थोड़ा ऊपर कीजिए"),
     LOWER_CAMERA("Lower the phone a little", "फ़ोन थोड़ा नीचे कीजिए"),
+    SHOW_FEET("Show your feet too. Step back", "पैर भी दिखें। थोड़ा पीछे जाइए"),
+    EVEN_LIGHT("Turn a little toward the light", "थोड़ा रोशनी की तरफ़ मुड़िए"),
+    MATCH_LIGHT("Turn until the light is on the other side", "घूमिए, ताकि रोशनी दूसरी तरफ़ से आए"),
+    PLAIN_BACKGROUND("Busy background. Find a plain wall", "पीछे बहुत सामान है। सादी दीवार ढूँढिए"),
+    PLAIN_CLOTHES("Plain clothes look better here", "यहाँ सादे कपड़े बेहतर लगेंगे"),
+    OTHER_COLOR("Your clothes match the wall. Try another color", "कपड़े दीवार जैसे हैं। दूसरा रंग पहनिए"),
+    LEVEL_SHOULDERS("Relax. Keep your shoulders level", "आराम से। कंधे बराबर रखिए"),
+    HANDS_DOWN("Move your hands away from your face", "हाथ चेहरे से दूर रखिए"),
+    LEFT_ARM("Move your left arm as in the picture", "बायाँ हाथ तस्वीर जैसा कीजिए"),
+    RIGHT_ARM("Move your right arm as in the picture", "दायाँ हाथ तस्वीर जैसा कीजिए"),
     LEVEL_HEAD("Keep your head straight", "सिर सीधा रखिए"),
     CHIN_DOWN("Chin down a little", "ठुड्डी थोड़ी नीचे"),
     CHIN_UP("Chin up a little", "ठुड्डी थोड़ी ऊपर"),
@@ -57,9 +93,31 @@ enum class Cue(private val english: String, private val hindi: String) {
     SMILE("Now a gentle smile", "अब हल्की मुस्कान"),
     HOLD("Perfect. Hold still", "बहुत बढ़िया। ऐसे ही रहिए");
 
-    fun text(language: Language): String =
-        if (language == Language.HINDI) hindi else english
+    /** A question of taste, not a fault. The user can skip it, and it never stops the photo for long. */
+    val advice: Boolean
+        get() = when (this) {
+            SHOW_FEET, EVEN_LIGHT, MATCH_LIGHT, PLAIN_BACKGROUND, PLAIN_CLOTHES, OTHER_COLOR, LEVEL_SHOULDERS, HANDS_DOWN, LEFT_ARM, RIGHT_ARM -> true
+            else -> false
+        }
+
+    /** With [friend], the words are for the person who holds the phone. */
+    fun text(language: Language, friend: Boolean = false): String {
+        val forFriend = if (friend) FriendWords[this] else null
+        return if (language == Language.HINDI) forFriend?.second ?: hindi else forFriend?.first ?: english
+    }
 }
+
+private val FriendWords = mapOf(
+    Cue.FIND_FACE to ("Point the camera at one person" to "कैमरा एक व्यक्ति की तरफ़ कीजिए"),
+    Cue.MORE_LIGHT to ("Take them closer to a window" to "उन्हें खिड़की के पास ले जाइए"),
+    Cue.LESS_LIGHT to ("Too bright. Take them into the shade" to "रोशनी ज़्यादा है। उन्हें छाँव में ले जाइए"),
+    Cue.FACE_THE_LIGHT to ("Change places. The light must be behind you" to "जगह बदलिए। रोशनी आपके पीछे हो"),
+    Cue.COME_CLOSER to ("Go a little closer" to "थोड़ा पास जाइए"),
+    Cue.STEP_BACK to ("Take a small step back" to "थोड़ा पीछे हटिए"),
+    Cue.SHOW_FEET to ("Step back. Show their feet too" to "पीछे हटिए। पैर भी दिखें"),
+    Cue.CENTER to ("Put them in the middle" to "उन्हें बीच में रखिए"),
+    Cue.HOLD to ("Perfect. Hold the phone still" to "बहुत बढ़िया। फ़ोन स्थिर रखिए"),
+)
 
 /** The steps of the live checklist, in the order that the director checks them. */
 enum class Stage { LIGHT, POSITION, POSE, EXPRESSION }
@@ -67,9 +125,11 @@ enum class Stage { LIGHT, POSITION, POSE, EXPRESSION }
 /** The step that this cue corrects, or null when all steps are correct. */
 val Cue.stage: Stage?
     get() = when (this) {
-        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT -> Stage.LIGHT
-        Cue.COME_CLOSER, Cue.STEP_BACK, Cue.CENTER, Cue.RAISE_CAMERA, Cue.LOWER_CAMERA -> Stage.POSITION
-        Cue.LEVEL_HEAD, Cue.CHIN_DOWN, Cue.CHIN_UP, Cue.LOOK_AT_CAMERA, Cue.TURN_SLIGHTLY -> Stage.POSE
+        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT, Cue.EVEN_LIGHT, Cue.MATCH_LIGHT -> Stage.LIGHT
+        Cue.COME_CLOSER, Cue.STEP_BACK, Cue.CENTER, Cue.RAISE_CAMERA, Cue.LOWER_CAMERA, Cue.SHOW_FEET,
+        Cue.PLAIN_BACKGROUND, Cue.PLAIN_CLOTHES, Cue.OTHER_COLOR -> Stage.POSITION
+        Cue.LEVEL_HEAD, Cue.CHIN_DOWN, Cue.CHIN_UP, Cue.LOOK_AT_CAMERA, Cue.TURN_SLIGHTLY,
+        Cue.LEVEL_SHOULDERS, Cue.HANDS_DOWN, Cue.LEFT_ARM, Cue.RIGHT_ARM -> Stage.POSE
         Cue.OPEN_EYES, Cue.SMILE -> Stage.EXPRESSION
         Cue.HOLD -> null
     }

@@ -1,14 +1,19 @@
 package com.aayanrehman.realphotostudio
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,8 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,21 +41,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.aayanrehman.realphotostudio.alerts.OPEN_MOON
+import com.aayanrehman.realphotostudio.alerts.planAlerts
+import com.aayanrehman.realphotostudio.alerts.saveArea
 import com.aayanrehman.realphotostudio.camera.VolumeShutter
 import com.aayanrehman.realphotostudio.camera.readReference
+import com.aayanrehman.realphotostudio.pay.Plans
+import com.aayanrehman.realphotostudio.pay.isLocked
+import com.aayanrehman.realphotostudio.proof.CapturedReal
+import com.aayanrehman.realphotostudio.proof.Source
+import com.aayanrehman.realphotostudio.proof.VERIFY_PAGE
+import com.aayanrehman.realphotostudio.proof.hasProof
+import com.aayanrehman.realphotostudio.proof.honest
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
+import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.IDEAS
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.PhotoStore
 import com.aayanrehman.realphotostudio.shoot.Shot
 import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.SkyAlert
+import com.aayanrehman.realphotostudio.shoot.TipMemory
 import com.aayanrehman.realphotostudio.shoot.applyEdits
 import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.aayanrehman.realphotostudio.shoot.installedApps
 import com.aayanrehman.realphotostudio.shoot.readSettings
 import com.aayanrehman.realphotostudio.shoot.share
+import com.aayanrehman.realphotostudio.shoot.shareAsFile
 import com.aayanrehman.realphotostudio.shoot.writeSettings
 import com.aayanrehman.realphotostudio.ui.BarSpace
 import com.aayanrehman.realphotostudio.ui.CameraMode
@@ -60,11 +81,13 @@ import com.aayanrehman.realphotostudio.ui.HomeScreen
 import com.aayanrehman.realphotostudio.ui.IdeaScreen
 import com.aayanrehman.realphotostudio.ui.IdeasScreen
 import com.aayanrehman.realphotostudio.ui.PhotosScreen
+import com.aayanrehman.realphotostudio.ui.PlansDialog
 import com.aayanrehman.realphotostudio.ui.ReviewScreen
 import com.aayanrehman.realphotostudio.ui.SettingsScreen
 import com.aayanrehman.realphotostudio.ui.SystemBars
 import com.aayanrehman.realphotostudio.ui.Tab
 import com.aayanrehman.realphotostudio.ui.TabFrame
+import com.aayanrehman.realphotostudio.ui.Taken
 import com.aayanrehman.realphotostudio.ui.ViewerScreen
 import com.aayanrehman.realphotostudio.ui.pick
 import com.aayanrehman.realphotostudio.ui.titleFont
@@ -83,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         enableEdgeToEdge()
         if (savedInstanceState == null) asked = intent.cameraMode()
         setContent { App(asked) { asked = null } }
@@ -96,6 +120,7 @@ class MainActivity : ComponentActivity() {
     private fun Intent.cameraMode() = when (action) {
         MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> CameraMode.PHOTO
         MediaStore.INTENT_ACTION_VIDEO_CAMERA -> CameraMode.VIDEO
+        OPEN_MOON -> CameraMode.MOON
         else -> null
     }
 
@@ -129,16 +154,29 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
 
     var settings by remember { mutableStateOf(prefs.readSettings()) }
     val language = settings.language
+    val memory = remember { TipMemory(prefs) }
     val change = { new: AppSettings ->
+        // A new choice of the mode starts with all tips again.
+        if (new.tips != settings.tips) memory.clear()
         settings = new
         prefs.writeSettings(new)
     }
+    val activity = LocalActivity.current
+    val plans = remember { Plans(context) }
+    DisposableEffect(plans) { onDispose { plans.close() } }
+    var paying by remember { mutableStateOf(false) }
+    val signer = remember { CapturedReal(context.applicationContext) }
+    /** Counts the signed photos, so that the badge appears at once. */
+    var signed by remember { mutableIntStateOf(0) }
+    var crash by remember { mutableStateOf(CrashLog.exists(context)) }
+    LaunchedEffect(Unit) { planAlerts(context, settings) }
     // The screens, from the bottom to the top. The first one that is set, from the top, is visible.
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var ideaId by rememberSaveable { mutableStateOf<String?>(null) }
     var job by rememberSaveable { mutableStateOf(if (settings.openCamera) CameraJob(CameraMode.PHOTO) else null) }
     var changing by rememberSaveable { mutableStateOf(false) }
-    var reviewing by rememberSaveable { mutableStateOf(false) }
+    /** The new photos of a guided shot. The user selects one. */
+    var taken by rememberSaveable { mutableStateOf<Taken?>(null) }
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -152,7 +190,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         }
     }
 
-    fun export(photo: PhotoItem, tell: Boolean) = scope.launch {
+    suspend fun export(photo: PhotoItem, tell: Boolean) {
         try {
             withContext(Dispatchers.IO) { store.export(photo) }
             if (tell) say("Saved to your gallery.", "गैलरी में सेव हो गई।")
@@ -161,16 +199,48 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         }
     }
 
-    /** Each new photo and video goes to the phone gallery too, when the user wants that. */
-    fun added(photo: PhotoItem): PhotoItem {
-        if (settings.autoSave && store.canExport) export(photo, tell = false)
+    /** Signs a new photo first. Then it goes to the phone gallery too, when the user wants that. */
+    fun added(photo: PhotoItem, source: Source? = Source.CAPTURE, original: PhotoItem? = null, edits: Edits? = null): PhotoItem {
+        scope.launch {
+            if (settings.proof && source != null && !photo.isVideo) {
+                if (withContext(Dispatchers.IO) { signer.sign(photo.file, source, original?.file, edits) }) signed++
+            }
+            if (settings.autoSave && store.canExport) export(photo, tell = false)
+        }
         return photo
+    }
+
+    val alertQuestion = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        val golden = Manifest.permission.ACCESS_COARSE_LOCATION in answers
+        when {
+            answers.values.any { !it } -> say("Android did not allow this alert. You can allow it in the phone settings.", "Android ने इसकी अनुमति नहीं दी। फ़ोन की सेटिंग्स में चालू कीजिए।")
+            !golden -> settings.copy(moonAlert = true).let { change(it); planAlerts(context, it) }
+            else -> saveArea(context) { found ->
+                if (found) settings.copy(goldenAlert = true).let { change(it); planAlerts(context, it) }
+                else say("Turn the location of the phone on. Then try again.", "फ़ोन की लोकेशन चालू कीजिए। फिर कोशिश कीजिए।")
+            }
+        }
+    }
+
+    fun setAlert(alert: SkyAlert, on: Boolean) {
+        val golden = alert == SkyAlert.GOLDEN_HOUR
+        if (!on) {
+            val new = if (golden) settings.copy(goldenAlert = false) else settings.copy(moonAlert = false)
+            change(new)
+            return planAlerts(context, new)
+        }
+        val questions = listOfNotNull(
+            Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
+            Manifest.permission.ACCESS_COARSE_LOCATION.takeIf { golden },
+        )
+        // Android answers at once when the user allowed it before. An empty list also gives an answer.
+        alertQuestion.launch(questions.toTypedArray())
     }
 
     LaunchedEffect(asked) {
         if (asked != null) {
             changing = false
-            reviewing = false
+            taken = null
             viewing = null
             editing = null
             job = CameraJob(asked)
@@ -179,6 +249,10 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     }
 
     fun startPack(pack: Pack) {
+        if (isLocked(pack, pack.shots.count { store.latest(it.id) != null }, plans.offers, plans.owned)) {
+            paying = true
+            return
+        }
         val next = pack.shots.firstOrNull { store.latest(it.id) == null } ?: pack.shots.first()
         job = CameraJob(CameraMode.GUIDED, next.id, pack)
     }
@@ -186,7 +260,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                val face = try {
+                val found = try {
                     readReference(context, uri, reference)
                 } catch (_: IOException) {
                     return@launch say("The picture did not open.", "तस्वीर नहीं खुली।")
@@ -195,10 +269,10 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                 } catch (_: MlKitException) {
                     return@launch say("The app could not read the picture.", "ऐप तस्वीर नहीं पढ़ पाया।")
                 }
-                if (face == null) {
+                if (found == null) {
                     say("No clear face in this picture. Choose a different one.", "इस तस्वीर में साफ़ चेहरा नहीं है। दूसरी चुनिए।")
                 } else {
-                    copied = copyShot(face)
+                    copied = copyShot(found.face, found.body, found.lightSide)
                     job = CameraJob(CameraMode.GUIDED, COPY_SHOT_ID)
                 }
             }
@@ -213,7 +287,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         when {
             edited != null -> editing = null
             viewed != null -> viewing = null
-            reviewing -> reviewing = false
+            taken != null -> taken = null
             job != null -> job = null
             changing -> changing = false
             idea != null -> ideaId = null
@@ -229,7 +303,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         when {
             edited != null -> CameraTheme {
                 val preview by produceState<Bitmap?>(null, edited) { value = loadBitmap(edited.file, 1_280) }
-                EditScreen(preview, saving, language, onCancel = { if (!saving) editing = null }, onSave = { edits ->
+                val real by produceState(false, edited, signed) { value = withContext(Dispatchers.IO) { hasProof(edited.file) } }
+                EditScreen(preview, saving, language, real = real, onCancel = { if (!saving) editing = null }, onSave = { edits ->
                     saving = true
                     scope.launch {
                         try {
@@ -238,7 +313,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 store.saveEdit(edited, full.applyEdits(edits, titleFont(context)))
                             }
                             store.reload()
-                            added(result)
+                            // Only an honest edit of a signed photo keeps the proof.
+                            added(result, Source.CAPTURE.takeIf { real && edits.honest }, edited, edits)
                             editing = null
                             viewing = result.file.name
                             say("Saved as a new photo.", "नई फ़ोटो के रूप में सेव हो गई।")
@@ -261,7 +337,16 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                         viewing = it.file.name
                         editing = it.file.name
                     },
-                    onSave = { export(it, tell = true) },
+                    onSave = { scope.launch { export(it, tell = true) } },
+                    signed = signed,
+                    onShareProof = { shareAsFile(context, it) },
+                    onCheckProof = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VERIFY_PAGE)))
+                        } catch (_: ActivityNotFoundException) {
+                            say("This phone has no browser.", "इस फ़ोन में ब्राउज़र नहीं है।")
+                        }
+                    },
                     onDelete = { photo ->
                         // Show the next photo after a delete, or close when there are no more.
                         val index = store.photos.indexOf(photo)
@@ -274,12 +359,17 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             current != null -> {
                 val shot = (if (current.shotId == COPY_SHOT_ID) copied else Shots.byId(current.shotId)) ?: Shots.portrait
                 CameraTheme {
-                    if (reviewing) {
-                        ReviewScreen(store.draft, shot, current.pack, language, onRetake = { reviewing = false }, onKeep = {
-                            val photo = added(store.keepDraft(shot.id))
-                            reviewing = false
+                    // Android can empty the folder for drafts when the app is closed.
+                    val choices = taken?.takeIf { new -> new.files.all { it.exists() } }
+                    if (choices != null) {
+                        ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, onKeep = { file ->
+                            val photo = added(store.keep(file, shot.id))
+                            taken = null
                             val next = current.pack?.shots?.firstOrNull { store.latest(it.id) == null }
-                            if (next != null) {
+                            if (next != null && isLocked(current.pack, 1, plans.offers, plans.owned)) {
+                                job = null
+                                paying = true
+                            } else if (next != null) {
                                 job = current.copy(shotId = next.id)
                             } else {
                                 job = null
@@ -296,19 +386,22 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             firstIdea = IDEAS.find { it.id == current.ideaId },
                             reference = reference,
                             lastPhoto = store.photos.firstOrNull()?.file,
-                            output = store.draft,
+                            drafts = store.drafts,
                             app = settings,
+                            memory = memory,
+                            startWithPlace = current.pack != null && current.pack.shots.none { store.latest(it.id) != null },
                             onApp = change,
                             onMode = { job = job?.copy(mode = it) },
                             onShot = { job = current.copy(shotId = it.id) },
                             onClose = { job = null },
                             onLastPhoto = { viewing = store.photos.firstOrNull()?.file?.name },
-                            onPhoto = { mode ->
-                                if (mode != CameraMode.GUIDED) {
-                                    added(store.keepDraft(mode.photoId))
+                            onPhoto = { new ->
+                                if (new.mode != CameraMode.GUIDED) {
+                                    val source = if (new.mode == CameraMode.MOON) Source.JOINED else Source.CAPTURE
+                                    added(store.keep(new.files.first(), new.mode.photoId, new.raw), source)
                                 } else if (job != null) {
                                     // A photo can finish after the user closes the camera. Ignore it then.
-                                    reviewing = true
+                                    taken = new
                                 }
                             },
                             onVideo = { added(store.keep(it, CameraMode.VIDEO.photoId)) },
@@ -317,7 +410,15 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                 }
             }
 
-            changing -> GalleryTheme { SettingsScreen(settings, store.canExport, change) { changing = false } }
+            changing -> GalleryTheme { 
+                SettingsScreen(
+                    settings, store.canExport, change, ::setAlert, crash,
+                    onCrash = {
+                        CrashLog.send(context)
+                        crash = CrashLog.exists(context)
+                    },
+                ) { changing = false }
+            }
 
             idea != null -> GalleryTheme {
                 IdeaScreen(idea, language, onBack = { ideaId = null }, onTry = {
@@ -355,6 +456,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                     }
                 }
             }
+        }
+        if (paying) GalleryTheme {
+            PlansDialog(plans.offers, language, onBuy = { offer -> activity?.let { plans.buy(it, offer) }; paying = false }) { paying = false }
         }
         GalleryTheme { SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = BarSpace)) }
     }

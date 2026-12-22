@@ -7,6 +7,10 @@ activity = "1.13.1"
 lifecycle = "2.11.1"
 mlkitFace = "16.1.7"
 mlkitBarcode = "17.3.0"
+mlkitPose = "18.0.0-beta5"
+c2pa = "0.1.2"
+bouncycastle = "1.81"
+billing = "9.2.1"
 junit = "4.13.2"
 haze = "2.3.0"
 lucide = "2.2.1"
@@ -25,6 +29,10 @@ camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = 
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 camera-video = { module = "androidx.camera:camera-video", version.ref = "camerax" }
 mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }
+mlkit-pose = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPose" }
+c2pa = { module = "com.github.contentauth:c2pa-android", version.ref = "c2pa" }
+bouncycastle = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+billing = { module = "com.android.billingclient:billing", version.ref = "billing" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }
 junit = { module = "junit:junit", version.ref = "junit" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }

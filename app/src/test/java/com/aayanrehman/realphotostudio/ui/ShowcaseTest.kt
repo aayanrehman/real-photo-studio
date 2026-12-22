@@ -20,12 +20,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
+import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.moonSettings
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.IDEAS
@@ -39,6 +41,8 @@ import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.SocialApp
 import com.aayanrehman.realphotostudio.shoot.StrokeLayer
 import com.aayanrehman.realphotostudio.shoot.TextLayer
+import com.aayanrehman.realphotostudio.shoot.TipMode
+import com.aayanrehman.realphotostudio.shoot.Txt
 import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -99,14 +103,16 @@ class ShowcaseTest {
         name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
         language: Language = en, idea: Idea? = null, reference: String? = null,
         settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
-        suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null,
+        suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, tip: Tip? = null, tipDone: Boolean = false,
+        friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
     ) {
         compose.setContent {
             CameraTheme {
                 CameraContent(
                     mode, shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false), settings, able, language,
                     idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
-                    suggestions = suggestions, recording = recording, code = code,
+                    suggestions = suggestions, recording = recording, code = code, tip = tip, tipDone = tipDone,
+                    friend = friend, place = place, bestPlace = 91, moon = moon, onTip = onTip, onSkip = onSkip,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
             }
         }
@@ -198,16 +204,46 @@ class ShowcaseTest {
         var settings = AppSettings()
         compose.setContent { GalleryTheme { SettingsScreen(settings, true, { settings = it }) {} } }
         shoot("settings")
-        compose.onNodeWithText("Suggestions").performClick()
-        assertEquals(false, settings.suggestions)
+        compose.onNodeWithText("Off").performClick()
+        assertEquals(TipMode.OFF, settings.tips)
+        compose.onNodeWithText("Auto").performClick()
+        assertEquals(TipMode.AUTO, settings.tips)
     }
+
+    private val zoomTip = Tip(TipKind.ZOOM, Txt("Zoom to 2×", ""), Txt("The face is small. Zoom keeps its shape.", "")) { it.copy(zoom = 2f) }
+
+    @Test fun tipAsk() {
+        val answers = mutableListOf<Boolean>()
+        camera("tip-ask", CameraMode.PHOTO, "a_full", tip = zoomTip, onTip = { answers += it })
+        compose.onNodeWithText("Use").performClick()
+        compose.onNode(hasContentDescription("Not now")).performClick()
+        assertEquals(listOf(true, false), answers)
+    }
+    @Test fun tipAuto() {
+        val answers = mutableListOf<Boolean>()
+        camera("tip-auto", CameraMode.PHOTO, "a_full", tip = zoomTip, tipDone = true, settings = CameraSettings(zoom = 2f), onTip = { answers += it })
+        compose.onNodeWithText("Undo").performClick()
+        assertEquals(listOf(false), answers)
+    }
+    @Test fun findPlace() = camera("place", CameraMode.GUIDED, "a_casual", place = PlaceScore(88, Txt("Good light and a clean background", "")))
+    @Test fun friendMode() = camera("friend", CameraMode.GUIDED, "a_full", Shots.full, Cue.SHOW_FEET, friend = true)
+    @Test fun outfitAdvice() {
+        var skipped = 0
+        camera("advice", CameraMode.GUIDED, "b_formal", Shots.formal, Cue.PLAIN_CLOTHES, onSkip = { skipped++ })
+        compose.onNodeWithText("Skip this").performClick()
+        assertEquals(1, skipped)
+    }
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallPlace() = camera("small-place", CameraMode.GUIDED, "a_portrait", place = PlaceScore(52, Txt("Too dark. Go near a window", "")))
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallTip() = camera("small-tip", CameraMode.PHOTO, "a_portrait", tip = zoomTip)
 
     @Test fun homeWithoutSuggestions() {
         home("home-plain", en, suggestions = false)
         compose.onNodeWithText("Good for right now").assertDoesNotExist()
     }
 
-    @Test fun pro() = camera("pro", CameraMode.PRO, "b_full", settings = CameraSettings(pro = ProSettings(iso = 200, shutter = 8_000_000)))
+    @Test fun pro() = camera("pro", CameraMode.PRO, "b_full", settings = CameraSettings(pro = ProSettings(iso = 200, shutter = 8_000_000), raw = true), able = limits.copy(raw = true))
     @Test fun moon() = camera("moon", CameraMode.MOON, "moon", settings = CameraSettings(zoom = 10f, pro = moonSettings(limits)))
 
     @Test fun photos() {
@@ -221,9 +257,13 @@ class ShowcaseTest {
 
     @Test fun viewer() {
         val all = library()
+        all[1].file.appendBytes("c2pa".toByteArray())
         compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}) } }
         waitForPhoto("Traditional")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Captured Real")).fetchSemanticsNodes().isNotEmpty() }
         shoot("viewer")
+        compose.onNodeWithText("Captured Real").performClick()
+        compose.onNodeWithText("Send as a file").assertExists()
     }
 
     @Test fun editor() {
@@ -246,13 +286,13 @@ class ShowcaseTest {
             TextLayer("Sunday, slowly", ink, 0.5f, 0.8f, 0.11f),
         )
         compose.setContent {
-            CameraTheme { EditScreen(BitmapFactory.decodeFile(art("a_casual").path), false, en, {}, {}, Edits(layers = layers), EditTool.STICKER) }
+            CameraTheme { EditScreen(BitmapFactory.decodeFile(art("a_casual").path), false, en, {}, {}, Edits(layers = layers), EditTool.STICKER, real = true) }
         }
         shoot("edit-story")
     }
 
     @Test fun review() {
-        compose.setContent { CameraTheme { ReviewScreen(art("a_portrait"), Shots.portrait, Pack.MATRIMONY, en, {}, {}) } }
+        compose.setContent { CameraTheme { ReviewScreen(listOf(art("b_portrait"), art("a_portrait"), art("a_candid")), 1, Shots.portrait, Pack.MATRIMONY, en, {}, {}) } }
         waitForPhoto("Portrait")
         shoot("review")
     }

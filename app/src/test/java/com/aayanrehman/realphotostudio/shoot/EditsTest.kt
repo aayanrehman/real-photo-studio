@@ -51,9 +51,11 @@ class EditsTest {
 
     @Test fun storeKeepsEditsAndDeletes() {
         val store = PhotoStore(RuntimeEnvironment.getApplication())
-        store.draft.writeText("photo")
-        val first = store.keepDraft("portrait")
-        assertFalse(store.draft.exists())
+        val draft = File(store.drafts, "draft.jpg").apply { writeText("photo") }
+        val raw = File(store.drafts, "draft.dng").apply { writeText("raw") }
+        val first = store.keep(draft, "portrait", raw)
+        assertFalse(draft.exists())
+        assertEquals("raw", first.raw.readText())
         assertEquals("portrait", store.latest("portrait")!!.shotId)
 
         val edit = store.saveEdit(first, gray())
@@ -63,6 +65,8 @@ class EditsTest {
 
         store.delete(edit)
         assertEquals(listOf(first), store.photos)
+        store.delete(first)
+        assertFalse(first.raw.exists())
     }
 
     @Test fun storeMovesPhotosFromTheFirstBuilds() {
@@ -109,9 +113,12 @@ class EditsTest {
     @Test fun settingsStayAfterARestart() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("test", 0)
         assertEquals(AppSettings(), prefs.readSettings())
-        val changed = AppSettings(Language.HINDI, suggestions = false, voice = false, autoSave = false, openCamera = true)
+        val changed = AppSettings(Language.HINDI, TipMode.AUTO, voice = false, autoSave = false, openCamera = true, friend = true, proof = false, moonAlert = true, goldenAlert = true)
         prefs.writeSettings(changed)
         assertEquals(changed, prefs.readSettings())
+        // A choice from an older build stays.
+        prefs.edit().clear().putBoolean("suggestions", false).commit()
+        assertEquals(TipMode.OFF, prefs.readSettings().tips)
     }
 
     @Test fun theManifestListsEachShareApp() {

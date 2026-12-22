@@ -20,8 +20,8 @@ fun Region.toBuffer(rotation: Int): Region = when (rotation) {
     else -> this
 }
 
-/** Mean brightness (0 to 255) of a region in the Y plane. It reads a grid of samples, not each pixel. */
-fun meanLuma(y: ByteBuffer, width: Int, height: Int, rowStride: Int, region: Region): Float {
+/** Mean value (0 to 255) of a region in one plane of a frame. It reads a grid of samples, not each pixel. */
+fun meanLuma(y: ByteBuffer, width: Int, height: Int, rowStride: Int, region: Region, pixelStride: Int = 1): Float {
     val x0 = (region.left.coerceIn(0f, 1f) * (width - 1)).toInt()
     val x1 = (region.right.coerceIn(0f, 1f) * (width - 1)).toInt()
     val y0 = (region.top.coerceIn(0f, 1f) * (height - 1)).toInt()
@@ -33,7 +33,7 @@ fun meanLuma(y: ByteBuffer, width: Int, height: Int, rowStride: Int, region: Reg
     var count = 0
     for (row in y0..y1 step stepY) {
         for (col in x0..x1 step stepX) {
-            sum += y.get(row * rowStride + col).toInt() and 0xFF
+            sum += y.get(row * rowStride + col * pixelStride).toInt() and 0xFF
             count++
         }
     }

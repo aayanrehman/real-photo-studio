@@ -4,7 +4,6 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -12,7 +11,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 
 /** Finds QR codes in Photo mode, about three times each second. [onCode] gets null when the code goes away. */
-class QrAnalyzer(private val onCode: (String?) -> Unit) : ImageAnalysis.Analyzer, AutoCloseable {
+class QrAnalyzer(private val onCode: (String?) -> Unit) : FrameReader {
     private val scanner = BarcodeScanning.getClient(
         BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
     )

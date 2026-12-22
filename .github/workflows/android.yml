@@ -49,11 +49,11 @@ jobs:
             mkdir -p ~/.android
             echo "$KEY" | base64 -d > ~/.android/debug.keystore
           fi
-      - run: ./gradlew assembleDebug
+      - run: ./gradlew assembleRelease
       - uses: actions/upload-artifact@v7
         with:
           name: apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
 
   publish:
     if: github.event_name == 'push'
@@ -69,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv app-debug.apk real-photo-studio.apk
+          mv app-release.apk real-photo-studio.apk
           gh release create "build-${{ github.run_number }}" real-photo-studio.apk \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Test build ${{ github.run_number }}" \

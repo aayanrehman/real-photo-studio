@@ -2,16 +2,30 @@ package com.aayanrehman.realphotostudio.director
 
 import kotlin.math.abs
 
-/** Finds the most important thing to correct. The order is light, position, pose, expression. */
-fun nextCue(reading: FrameReading, shot: ShotSpec): Cue {
+/**
+ * Finds the most important thing to correct. The order is light, position, pose, expression.
+ * [skip] holds the advice that the user does not want.
+ *
+ * No light rule uses the brightness of the face alone. Dark skin is darker than light skin in the same good light,
+ * so that rule would be wrong for many people. The rules use the light of the place, pure white areas, and the
+ * difference between the two sides of one face.
+ */
+fun nextCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue> = emptySet()): Cue {
     val face = reading.faces.singleOrNull()
         ?: return if (reading.faces.isEmpty()) Cue.FIND_FACE else Cue.ONE_PERSON
+    fault(reading, face, shot)?.let { if (it.stage != Stage.EXPRESSION) return it }
+    advice(reading, face, shot).firstOrNull { it !in skip }?.let { return it }
+    return fault(reading, face, shot) ?: Cue.HOLD
+}
 
-    val faceLight = reading.light.face ?: reading.light.frame
+private fun fault(reading: FrameReading, face: FaceReading, shot: ShotSpec): Cue? {
+    val light = reading.light
+    val dark = light.ev?.let { it < DARK_ROOM } ?: (light.frame < 45f)
     return when {
-        faceLight < 60f && reading.light.frame - faceLight > 45f -> Cue.FACE_THE_LIGHT
-        faceLight < 60f -> Cue.MORE_LIGHT
-        faceLight > 225f -> Cue.LESS_LIGHT
+        // The camera cannot keep both the face and the background, because the light is behind the person.
+        light.blownBackground > 0.18f && light.frame - (light.face ?: light.frame) > 45f -> Cue.FACE_THE_LIGHT
+        dark -> Cue.MORE_LIGHT
+        light.blownFace > 0.15f -> Cue.LESS_LIGHT
 
         face.height < shot.faceHeight.start -> Cue.COME_CLOSER
         face.height > shot.faceHeight.endInclusive -> Cue.STEP_BACK
@@ -28,9 +42,37 @@ fun nextCue(reading: FrameReading, shot: ShotSpec): Cue {
 
         (face.eyesOpen ?: 1f) < 0.5f -> Cue.OPEN_EYES
         shot.wantsSmile && (face.smile ?: 1f) < 0.35f -> Cue.SMILE
-        else -> Cue.HOLD
+        else -> null
     }
 }
+
+private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): List<Cue> = buildList {
+    val light = reading.light
+    val scene = reading.scene
+    val body = reading.body
+    val wanted = shot.lightSide
+    if (wanted == null) {
+        if (abs(light.side) > 0.35f) add(Cue.EVEN_LIGHT)
+    } else if (abs(wanted) > 0.15f && abs(light.side) > 0.1f && wanted * light.side < 0f) {
+        add(Cue.MATCH_LIGHT)
+    }
+    // A long saree can hide the feet from the model, so this must not stop the photo.
+    if (shot.fullBody && body?.showsFeet == false) add(Cue.SHOW_FEET)
+    if (shot.plainBackground && (scene.busy ?: 0f) > 0.3f) add(Cue.PLAIN_BACKGROUND)
+    if (shot.plainClothes && (scene.pattern ?: 0f) > 0.35f) add(Cue.PLAIN_CLOTHES)
+    if (shot.plainBackground && (scene.contrast ?: 100f) < 9f) add(Cue.OTHER_COLOR)
+    if (body != null) {
+        if (shot.pose != null) {
+            body.arms().toCorrect(shot.pose)?.let(::add)
+        } else {
+            if ((body.shoulderTilt ?: 0f) > 12f) add(Cue.LEVEL_SHOULDERS)
+            if (body.handNear(face)) add(Cue.HANDS_DOWN)
+        }
+    }
+}
+
+/** Below this value a phone must use a high ISO, and the photo becomes grainy. */
+private const val DARK_ROOM = 4.5f
 
 data class DirectorState(
     val cue: Cue,
@@ -41,7 +83,14 @@ data class DirectorState(
 )
 
 /** Adds time to the cues, so that the guidance is calm and the photo is steady. */
-class Director(private val shot: ShotSpec) {
+class Director(
+    private val shot: ShotSpec,
+    skip: Set<Cue> = emptySet(),
+    /** After this time the director drops an advice, so that a person who stands far away does not wait. */
+    private val patienceMs: Long = 20_000L,
+) {
+    private val skipped = skip.toMutableSet()
+    private var adviceSince: Long? = null
     private var shown = Cue.FIND_FACE
     private var candidate = Cue.FIND_FACE
     private var candidateSince: Long? = null
@@ -49,14 +98,22 @@ class Director(private val shot: ShotSpec) {
     private var lastSpokenCue: Cue? = null
     private var lastSpokenAt = 0L
     private var captured = false
+    private var lastAdvice: Cue? = null
 
     fun update(reading: FrameReading, nowMs: Long): DirectorState {
-        val raw = nextCue(reading, shot)
+        val raw = nextCue(reading, shot, skipped)
         if (raw != candidate || candidateSince == null) {
             candidate = raw
             candidateSince = nowMs
         }
         if (nowMs - candidateSince!! >= SETTLE_MS) shown = candidate
+
+        if (!shown.advice || adviceSince == null || shown != lastAdvice) {
+            adviceSince = if (shown.advice) nowMs else null
+            lastAdvice = shown
+        } else if (nowMs - adviceSince!! >= patienceMs) {
+            skip(shown)
+        }
 
         // The hold uses the raw cue. One bad frame starts the hold again.
         if (raw == Cue.HOLD) {
@@ -70,6 +127,11 @@ class Director(private val shot: ShotSpec) {
         if (capture) captured = true
 
         return DirectorState(shown, progress, shouldSpeak(nowMs), capture)
+    }
+
+    /** The user does not want this advice for this photo. */
+    fun skip(cue: Cue) {
+        if (cue.advice) skipped += cue
     }
 
     private fun shouldSpeak(nowMs: Long): Boolean {

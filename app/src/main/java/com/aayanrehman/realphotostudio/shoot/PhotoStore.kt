@@ -17,6 +17,8 @@ data class PhotoItem(val file: File) {
     val shotId: String get() = file.nameWithoutExtension.substringAfter('-', "")
     val takenAt: Long get() = file.name.substringBefore('-').toLongOrNull() ?: file.lastModified()
     val isVideo: Boolean get() = file.extension == "mp4"
+    /** The RAW file of a Pro photo. Most photos have none. */
+    val raw: File get() = File(file.path.removeSuffix(file.extension) + "dng")
     val mimeType: String get() = if (isVideo) "video/mp4" else "image/jpeg"
 }
 
@@ -24,8 +26,8 @@ data class PhotoItem(val file: File) {
 class PhotoStore(private val context: Context) {
     private val folder = File(context.filesDir, "photos").apply { mkdirs() }
 
-    /** The camera writes here. The photo joins the library only when the user keeps it. */
-    val draft = File(context.cacheDir, "draft.jpg")
+    /** The camera writes here. A photo joins the library only when the user keeps it. */
+    val drafts: File = context.cacheDir
 
     /** Newest first. Compose screens update when this changes. */
     var photos by mutableStateOf(emptyList<PhotoItem>())
@@ -56,18 +58,22 @@ class PhotoStore(private val context: Context) {
     /** The newest photo of a shot, or null when the user has none. */
     fun latest(shotId: String): PhotoItem? = photos.firstOrNull { it.shotId == shotId }
 
-    fun keepDraft(shotId: String): PhotoItem = keep(draft, shotId)
-
-    /** Moves a new file into the library. */
-    fun keep(file: File, shotId: String): PhotoItem {
+    /** Moves a new file into the library. [raw] is the sensor data of the same photo. */
+    fun keep(file: File, shotId: String, raw: File? = null): PhotoItem {
         val target = newFile(shotId, file.extension)
-        // Both folders are on the same disk, so this is usually immediate.
+        move(file, target)
+        val photo = PhotoItem(target)
+        raw?.let { move(it, photo.raw) }
+        reload()
+        return photo
+    }
+
+    // Both folders are on the same disk, so a rename is usually immediate.
+    private fun move(file: File, target: File) {
         if (!file.renameTo(target)) {
             file.copyTo(target)
             file.delete()
         }
-        reload()
-        return PhotoItem(target)
     }
 
     /** Saves an edit as a new photo. The original does not change. */
@@ -81,6 +87,7 @@ class PhotoStore(private val context: Context) {
 
     fun delete(photo: PhotoItem) {
         photo.file.delete()
+        photo.raw.delete()
         reload()
     }
 
@@ -90,12 +97,17 @@ class PhotoStore(private val context: Context) {
     /** Copies a photo or a video to the phone gallery. Call this off the main thread. */
     fun export(photo: PhotoItem) {
         check(canExport)
+        export(photo, photo.file, photo.mimeType)
+        if (photo.raw.exists()) export(photo, photo.raw, "image/x-adobe-dng")
+    }
+
+    private fun export(photo: PhotoItem, file: File, type: String) {
         val resolver = context.contentResolver
         val place = if (photo.isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
         val collection = if (photo.isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "RealPhotoStudio-${photo.file.name}")
-            put(MediaStore.MediaColumns.MIME_TYPE, photo.mimeType)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "RealPhotoStudio-${file.name}")
+            put(MediaStore.MediaColumns.MIME_TYPE, type)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "$place/Real Photo Studio")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -103,7 +115,7 @@ class PhotoStore(private val context: Context) {
             ?: throw IOException("The gallery did not accept the photo")
         try {
             val output = resolver.openOutputStream(uri) ?: throw IOException("Cannot write to the gallery")
-            output.use { out -> photo.file.inputStream().use { it.copyTo(out) } }
+            output.use { out -> file.inputStream().use { it.copyTo(out) } }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: IOException) {
             resolver.delete(uri, null, null)

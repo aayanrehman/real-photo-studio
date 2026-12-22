@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.CodeKind
+import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProControl
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.codeKind
@@ -81,6 +82,7 @@ import com.aayanrehman.realphotostudio.camera.codeLabel
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.director.Stage
 import com.aayanrehman.realphotostudio.director.stage
 import com.aayanrehman.realphotostudio.shoot.Idea
@@ -117,6 +119,8 @@ data class CameraSettings(
     /** The tall 9:16 shape, for stories. Video always uses it. */
     val tall: Boolean = false,
     val mic: Boolean = true,
+    /** Pro mode also saves the data of the sensor, for editing on a computer. */
+    val raw: Boolean = false,
 )
 
 /** The video that the camera records now. */
@@ -142,6 +146,20 @@ fun CameraContent(
     recording: RecordingState? = null,
     /** The QR code that the camera sees. */
     code: String? = null,
+    /** What the app does now, for example during a burst. */
+    busy: String? = null,
+    tip: Tip? = null,
+    /** True when the app already used the tip. The user can then undo it. */
+    tipDone: Boolean = false,
+    friend: Boolean = false,
+    /** The score of this place, during the search for a good place. */
+    place: PlaceScore? = null,
+    bestPlace: Int = 0,
+    moon: MoonStep = MoonStep.FIND,
+    onTip: (Boolean) -> Unit = {},
+    onSkip: () -> Unit = {},
+    onFriend: () -> Unit = {},
+    onPlace: (Boolean) -> Unit = {},
     onMode: (CameraMode) -> Unit = {},
     onShot: (Shot) -> Unit = {},
     onSettings: (CameraSettings) -> Unit = {},
@@ -189,10 +207,10 @@ fun CameraContent(
             if (recording != null) {
                 RecordingTime(recording, language)
             } else {
-                TopTools(mode, settings, limits, suggestions, language, onSettings, onIdea, onSuggestions, onClose)
+                TopTools(mode, settings, limits, suggestions, friend, place != null, language, onSettings, onIdea, onSuggestions, onFriend, onPlace, onClose)
             }
             Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
-                if (mode == CameraMode.GUIDED && countdown == 0) {
+                if (mode == CameraMode.GUIDED && countdown == 0 && place == null) {
                     val ready = state.cue == Cue.HOLD && problem == null
                     val color by animateColorAsState(if (ready) Ready else Color.White, tween(220), label = "outline")
                     Silhouette(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize().clip(PanelShape), dashed = !ready)
@@ -219,15 +237,20 @@ fun CameraContent(
                     Alignment.CenterHorizontally,
                 ) {
                     if (code != null) CodeCard(code, language, glass) { onCode(code) }
+                    if (tip != null && busy == null) TipCard(tip, tipDone, language, glass, onTip)
                     if (mode != CameraMode.GUIDED) ZoomRow(settings, limits, glass, onSettings)
                     when {
                         problem != null -> MessagePanel(problem, glass)
-                        mode == CameraMode.GUIDED -> CuePanel(state.cue, language, glass)
+                        busy != null -> MessagePanel(busy, glass)
+                        place != null -> PlacePanel(place, bestPlace, language, glass) { onPlace(false) }
+                        mode == CameraMode.GUIDED -> CuePanel(state.cue, friend, language, glass, onSkip)
                         mode == CameraMode.MOON -> MessagePanel(
-                            if (limits.manual) {
-                                language.pick("Rest the phone on a wall. Tap the moon, then use the 3 s timer.", "फ़ोन दीवार पर टिकाइए। चाँद पर टैप कीजिए, फिर 3 सेकंड का टाइमर।")
-                            } else {
-                                language.pick("Tap the moon. Then make it darker until you see detail.", "चाँद पर टैप कीजिए। फिर रोशनी कम कीजिए जब तक साफ़ न दिखे।")
+                            when (moon) {
+                                MoonStep.FIND -> language.pick("Point the phone at the moon.", "फ़ोन चाँद की तरफ़ कीजिए।")
+                                MoonStep.CENTER -> language.pick("Put the moon in the middle.", "चाँद को बीच में लाइए।")
+                                MoonStep.ADJUST -> language.pick("Setting the zoom and the light…", "ज़ूम और रोशनी सेट हो रही है…")
+                                MoonStep.STEADY -> language.pick("Rest the phone on a wall. Then use the 3 s timer.", "फ़ोन दीवार पर टिकाइए। फिर 3 सेकंड का टाइमर।")
+                                MoonStep.READY -> language.pick("Ready. The app takes 20 photos and joins the best.", "तैयार। ऐप 20 फ़ोटो लेकर सबसे अच्छी जोड़ेगा।")
                             },
                             glass,
                         )
@@ -303,10 +326,14 @@ private fun TopTools(
     settings: CameraSettings,
     limits: CameraLimits,
     suggestions: Boolean,
+    friend: Boolean,
+    placing: Boolean,
     language: Language,
     onSettings: (CameraSettings) -> Unit,
     onIdea: () -> Unit,
     onSuggestions: (Boolean) -> Unit,
+    onFriend: () -> Unit,
+    onPlace: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -335,11 +362,21 @@ private fun TopTools(
             active = settings.timer > 0,
             badge = if (settings.timer > 0) language.pick("${settings.timer}s", "${settings.timer} से") else null,
         ) { onSettings(settings.copy(timer = when (settings.timer) { 0 -> 3; 3 -> 10; else -> 0 })) }
-        ToolButton(
-            Lucide.drawable.lucide_ic_grid_3x3,
-            if (settings.grid) language.pick("Hide the grid", "ग्रिड हटाएँ") else language.pick("Show the grid", "ग्रिड दिखाएँ"),
-            active = settings.grid,
-        ) { onSettings(settings.copy(grid = !settings.grid)) }
+        // Guided mode has an outline of the person in place of the grid.
+        if (mode != CameraMode.GUIDED) {
+            ToolButton(
+                Lucide.drawable.lucide_ic_grid_3x3,
+                if (settings.grid) language.pick("Hide the grid", "ग्रिड हटाएँ") else language.pick("Show the grid", "ग्रिड दिखाएँ"),
+                active = settings.grid,
+            ) { onSettings(settings.copy(grid = !settings.grid)) }
+        }
+        if (mode == CameraMode.PRO && limits.raw) {
+            ToolButton(
+                Lucide.drawable.lucide_ic_file_image,
+                if (settings.raw) language.pick("Save only JPEG", "सिर्फ़ JPEG सेव करें") else language.pick("Save RAW too", "RAW भी सेव करें"),
+                active = settings.raw, badge = if (settings.raw) "RAW" else null,
+            ) { onSettings(settings.copy(raw = !settings.raw)) }
+        }
         if (mode == CameraMode.PHOTO) {
             ToolButton(
                 Lucide.drawable.lucide_ic_ratio,
@@ -354,6 +391,14 @@ private fun TopTools(
             ) { onSettings(settings.copy(mic = !settings.mic)) }
         }
         if (mode == CameraMode.GUIDED) {
+            ToolButton(
+                Lucide.drawable.lucide_ic_map_pin, language.pick("Find a good place", "अच्छी जगह ढूँढें"), active = placing,
+            ) { onPlace(!placing) }
+            ToolButton(
+                if (friend) Lucide.drawable.lucide_ic_users else Lucide.drawable.lucide_ic_user,
+                if (friend) language.pick("A friend holds the phone", "फ़ोन दोस्त के हाथ में है") else language.pick("You take the photo alone", "आप अकेले फ़ोटो ले रहे हैं"),
+                active = friend, onClick = onFriend,
+            )
             ToolButton(
                 if (settings.voice) Lucide.drawable.lucide_ic_volume_2 else Lucide.drawable.lucide_ic_volume_x,
                 if (settings.voice) language.pick("Turn the voice off", "आवाज़ बंद करें") else language.pick("Turn the voice on", "आवाज़ चालू करें"),
@@ -446,10 +491,10 @@ private fun BoxScope.QuickIdea(idea: Idea, language: Language, glass: HazeState,
 }
 
 @Composable
-private fun CuePanel(cue: Cue, language: Language, glass: HazeState) {
+private fun CuePanel(cue: Cue, friend: Boolean, language: Language, glass: HazeState, onSkip: () -> Unit) {
     Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(14.dp), Arrangement.spacedBy(10.dp)) {
         AnimatedContent(
-            cue.text(language), Modifier.fillMaxWidth(),
+            cue.text(language, friend), Modifier.fillMaxWidth(),
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "cue",
         ) { text ->
             Text(
@@ -458,6 +503,72 @@ private fun CuePanel(cue: Cue, language: Language, glass: HazeState) {
             )
         }
         Checklist(cue, language)
+        if (cue.advice) {
+            TextButton(onSkip, Modifier.align(Alignment.CenterHorizontally)) {
+                Text(language.pick("Skip this", "इसे छोड़ें"), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** One change that the app offers, or already made. The user always has the last word. */
+@Composable
+private fun TipCard(tip: Tip, done: Boolean, language: Language, glass: HazeState, onAnswer: (Boolean) -> Unit) {
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(
+                painterResource(if (done) Lucide.drawable.lucide_ic_circle_check else Lucide.drawable.lucide_ic_sparkles), null,
+                Modifier.size(20.dp), MaterialTheme.colorScheme.primary,
+            )
+            Column {
+                Text(tip.title.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text(tip.reason.of(language), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
+    }
+    val answers: @Composable () -> Unit = {
+        if (done) {
+            TextButton({ onAnswer(false) }) { Text(language.pick("Undo", "वापस करें"), style = MaterialTheme.typography.labelLarge) }
+        } else {
+            ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Not now", "अभी नहीं")) { onAnswer(false) }
+            Box(
+                Modifier.height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                    .clickable(role = Role.Button) { onAnswer(true) }.padding(horizontal = 20.dp),
+                Alignment.Center,
+            ) { Text(language.pick("Use", "लगाएँ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary) }
+        }
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().glass(glass, RoundedCornerShape(18.dp), dark = true).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        // On a narrow phone the buttons go below the words. The card then stays low and does not hide the face.
+        if (maxWidth < 330.dp) {
+            Column(Modifier.padding(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 6.dp)) {
+                words(Modifier.fillMaxWidth())
+                Row(Modifier.align(Alignment.End), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { answers() }
+            }
+        } else {
+            Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                words(Modifier.weight(1f))
+                answers()
+            }
+        }
+    }
+}
+
+/** The user turns slowly. The number shows how good each place is. */
+@Composable
+private fun PlacePanel(place: PlaceScore, best: Int, language: Language, glass: HazeState, onDone: () -> Unit) {
+    Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+        Text(language.pick("Turn slowly. Find the highest number.", "धीरे-धीरे घूमिए। सबसे बड़ा नंबर ढूँढिए।"), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${place.score}", style = MaterialTheme.typography.displaySmall, color = if (place.score >= best - 5) Ready else Color.White)
+            Column(Modifier.weight(1f)) {
+                Text(place.tip.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text(language.pick("Best so far: $best", "अब तक सबसे अच्छा: $best"), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
+        PrimaryButton(language.pick("Take the photo here", "यहीं फ़ोटो लें"), Modifier.fillMaxWidth(), Lucide.drawable.lucide_ic_check, onClick = onDone)
     }
 }
 

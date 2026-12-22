@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a photo · Captured Real</title>
+<meta name="description" content="Check that nobody changed a Captured Real photo. The photo stays on your device.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#141414;--soft:#5c5a55;--gold:#ffb938;--line:#e4e1da;--paper:#fff}
+*{box-sizing:border-box;margin:0}
+body{font:400 18px/1.5 "Anek Latin",system-ui,sans-serif;color:var(--ink);background:#f6f4ef;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer{padding:20px clamp(20px,5vw,56px)}
+a{color:inherit;text-underline-offset:4px}
+header a{font-weight:600;text-decoration:none}
+main{width:min(1080px,100%);margin:auto;padding:16px clamp(20px,5vw,56px) 48px;display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,72px);align-items:center}
+h1{font-weight:700;font-size:clamp(40px,6vw,68px);line-height:1;letter-spacing:-.025em;text-wrap:balance}
+main p{color:var(--soft);margin-top:18px;max-width:34ch}
+label{position:relative;display:grid;place-items:center;aspect-ratio:4/5;max-height:66dvh;width:100%;border-radius:28px;background:var(--paper);border:2px dashed #bdb8ac;cursor:pointer;overflow:hidden;transition:border-color .2s}
+label:hover,label.over{border-color:var(--ink)}
+label:focus-within{outline:3px solid var(--ink);outline-offset:4px}
+input{position:absolute;inset:0;opacity:0;cursor:pointer}
+label img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#141414}
+.pick{background:var(--gold);font-weight:600;padding:14px 26px;border-radius:99px}
+#result{margin-top:26px;min-height:132px}
+#result h2{font-size:26px;line-height:1.2;font-weight:600}
+#result p{margin-top:8px}
+#result ul{margin-top:12px;padding:0;list-style:none;border-top:1px solid var(--line)}
+#result li{padding:9px 0;border-bottom:1px solid var(--line);font-size:16px;display:flex;justify-content:space-between;gap:16px}
+#result li span:first-child{color:var(--soft)}
+.good h2{color:#17663a}.bad h2{color:#b3261e}
+footer{color:var(--soft);font-size:15px}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:24px}label{aspect-ratio:1;max-height:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><a href="https://aayanrehman.github.io/real-photo-studio/">Real Photo Studio</a></header>
+<main>
+  <div>
+    <h1>Is this photo as it was taken?</h1>
+    <div id="result" aria-live="polite"><p>Choose a photo with the Captured Real badge. The photo stays on your device.</p></div>
+  </div>
+  <label id="drop"><span class="pick">Choose a photo</span><input id="file" type="file" accept="image/*" aria-label="Choose a photo to check"></label>
+</main>
+<footer>The check uses the open C2PA standard. <a href="https://c2pa.org">About C2PA</a></footer>
+<script type="module">
+const box = document.getElementById('result'), drop = document.getElementById('drop'), input = document.getElementById('file');
+let library;
+const load = () => library ??= import('https://esm.sh/@contentauth/c2pa-web@0.17.5/inline?bundle').then(async m => ({ m, c: await m.createC2pa() })).catch(e => { library = undefined; throw e; });
+const actions = { 'c2pa.color_adjustments': 'Light or color', 'c2pa.cropped': 'Crop', 'c2pa.orientation': 'Rotation' };
+
+// Text from a photo is not safe, so this page never puts it in as HTML.
+function show(kind, title, text, rows = []) {
+  box.className = kind;
+  const make = (tag, value) => Object.assign(document.createElement(tag), { textContent: value });
+  const list = document.createElement('ul');
+  for (const [name, value] of rows) { const li = document.createElement('li'); li.append(make('span', name), make('span', value)); list.append(li); }
+  box.replaceChildren(make('h2', title), make('p', text), ...(rows.length ? [list] : []));
+}
+
+let turn = 0;
+async function check(file) {
+  if (!file) return;
+  const mine = ++turn;
+  const tell = (...all) => { if (mine === turn) show(...all); };
+  drop.querySelector('img')?.remove();
+  drop.append(Object.assign(new Image(), { src: URL.createObjectURL(file), alt: 'The photo that you chose' }));
+  tell('', 'Checking…', 'The first check downloads the reader. This can take some seconds.');
+  let tools;
+  try { tools = await load(); } catch { return tell('', 'The reader did not load', 'Check your internet connection. Then try again.'); }
+  let store;
+  try {
+    const reader = await tools.m.Reader.fromBlob(tools.c, file.type || 'image/jpeg', file);
+    store = reader && await reader.manifestStore();
+  } catch { return tell('', 'This page cannot read the file', 'The file is damaged, or it is not a photo.'); }
+  if (!store) return tell('', 'No signature in this photo', 'This does not mean that the photo is false. Chat apps remove the signature. Ask for the original file.');
+  const codes = (store.validation_status ?? []).map(s => s.code).filter(c => c !== 'signingCredential.untrusted');
+  const current = store.manifests[store.active_manifest];
+  const actionsOf = m => (m.assertions ?? []).filter(a => a.label.startsWith('c2pa.actions')).flatMap(a => a.data.actions ?? []);
+  const all = Object.values(store.manifests).flatMap(actionsOf);
+  const source = all.map(a => a.digitalSourceType ?? '').find(Boolean) ?? '';
+  const trusted = store.validation_state === 'Trusted';
+  // Edits of all versions, so that an older edit does not hide.
+  const edits = [...new Set(all.filter(s => !['c2pa.opened', 'c2pa.created'].includes(s.action)).map(s => actions[s.action] ?? s.action))];
+  const rows = [
+    ['Signed by', (current.signature_info?.issuer ?? 'Unknown') + (trusted ? '' : ' (name not checked)')],
+    ['Made as', source.endsWith('digitalCapture') ? 'One camera photo' : source.endsWith('computationalCapture') ? 'Many camera photos, joined' : source.split('/').pop() || 'Not given'],
+    ['Edits', edits.join(', ') || 'None'],
+  ];
+  if (store.validation_state === 'Invalid' || codes.length) return tell('bad', 'This photo changed after the signature', 'Do not trust it as an original.', rows);
+  tell('good', 'Not changed after the signature', trusted ? 'A trusted signer made this signature.' : 'The signature is correct. But it does not prove who made it: this signer is not on a trusted list yet.', rows);
+}
+input.addEventListener('change', () => check(input.files[0]));
+for (const name of ['dragenter', 'dragover']) drop.addEventListener(name, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const name of ['dragleave', 'drop']) drop.addEventListener(name, e => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', e => check(e.dataTransfer.files[0]));
+window.checkPhoto = check;
+</script>
+</body>
+</html>

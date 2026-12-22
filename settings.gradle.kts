@@ -11,6 +11,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only for the C2PA library of the Content Authenticity Initiative.
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.contentauth") }
+        }
     }
 }
 

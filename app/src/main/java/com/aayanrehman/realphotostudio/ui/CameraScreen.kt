@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
@@ -73,6 +74,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.CodeKind
 import com.aayanrehman.realphotostudio.camera.FrameAnalyzer
+import com.aayanrehman.realphotostudio.camera.FrameReader
+import com.aayanrehman.realphotostudio.camera.Metered
+import com.aayanrehman.realphotostudio.camera.MoonAnalyzer
+import com.aayanrehman.realphotostudio.camera.MoonStep
+import com.aayanrehman.realphotostudio.camera.Motion
+import com.aayanrehman.realphotostudio.camera.SharedAnalyzer
+import com.aayanrehman.realphotostudio.camera.canSaveRaw
+import com.aayanrehman.realphotostudio.camera.joinMoon
+import com.aayanrehman.realphotostudio.camera.measureLight
+import com.aayanrehman.realphotostudio.camera.pickBest
+import com.aayanrehman.realphotostudio.camera.planMoon
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.QrAnalyzer
 import com.aayanrehman.realphotostudio.camera.VolumeShutter
@@ -83,19 +95,44 @@ import com.aayanrehman.realphotostudio.camera.readLimits
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.Director
 import com.aayanrehman.realphotostudio.director.DirectorState
+import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.director.Voice
+import com.aayanrehman.realphotostudio.director.placeScore
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.TipMemory
+import com.aayanrehman.realphotostudio.shoot.TipMode
+import com.aayanrehman.realphotostudio.shoot.Txt
 import com.aayanrehman.realphotostudio.shoot.quickIdeas
 import java.io.File
+import java.io.IOException
+import java.io.Serializable
 import java.util.Calendar
+import java.util.concurrent.Executor
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+
+/** New photos from the camera. Guided mode takes some, and [best] is the one that the app prefers. */
+data class Taken(val mode: CameraMode, val files: List<File>, val best: Int = 0, val raw: File? = null) : Serializable
+
+/** The camera writes the light here from its own thread. */
+private class LightMeter { @Volatile var now: Metered? = null }
+
+private const val GUIDED_BURST = 3
+private const val MOON_BURST = 20
 
 @Composable
 fun CameraScreen(
@@ -105,14 +142,18 @@ fun CameraScreen(
     firstIdea: Idea?,
     reference: File?,
     lastPhoto: File?,
-    output: File,
+    /** The folder for new photos. */
+    drafts: File,
     app: AppSettings,
+    memory: TipMemory,
+    /** Look for a good place before the first photo of a pack. */
+    startWithPlace: Boolean,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
     onClose: () -> Unit,
     onLastPhoto: () -> Unit,
-    onPhoto: (CameraMode) -> Unit,
+    onPhoto: (Taken) -> Unit,
     onVideo: (File) -> Unit,
 ) {
     val context = LocalContext.current
@@ -129,7 +170,7 @@ fun CameraScreen(
     }
 
     if (granted) {
-        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, output, app, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
+        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
         return
     }
 
@@ -177,14 +218,18 @@ private fun LiveCamera(
     firstIdea: Idea?,
     reference: File?,
     lastPhoto: File?,
-    output: File,
+    /** The folder for new photos. */
+    drafts: File,
     app: AppSettings,
+    memory: TipMemory,
+    /** Look for a good place before the first photo of a pack. */
+    startWithPlace: Boolean,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
     onClose: () -> Unit,
     onLastPhoto: () -> Unit,
-    onPhoto: (CameraMode) -> Unit,
+    onPhoto: (Taken) -> Unit,
     onVideo: (File) -> Unit,
 ) {
     val context = LocalContext.current
@@ -197,7 +242,8 @@ private fun LiveCamera(
     val currentOnVideo by rememberUpdatedState(onVideo)
     val currentOnMode by rememberUpdatedState(onMode)
     val currentMode by rememberUpdatedState(mode)
-    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED) }
+    val currentApp by rememberUpdatedState(app)
+    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && !app.friend) }
     var settings by remember { mutableStateOf(CameraSettings(voice = app.voice)) }
     var limits by remember { mutableStateOf(CameraLimits()) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -211,6 +257,23 @@ private fun LiveCamera(
     var ideaTurn by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf(Waiting) }
     var code by remember { mutableStateOf<String?>(null) }
+    /** What the app does now, for example during a burst. */
+    var busy by remember { mutableStateOf<String?>(null) }
+
+    val meter = remember { LightMeter() }
+    val motion = remember { Motion(context) }
+    DisposableEffect(motion) { onDispose { motion.close() } }
+    var director by remember { mutableStateOf<Director?>(null) }
+    val picker = remember(mode, app.tips) { TipPicker(memory.stopped()) }
+    var tip by remember(mode, app.tips) { mutableStateOf<Tip?>(null) }
+    /** The last automatic change, with the settings before it. */
+    var changed by remember(mode, app.tips) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
+    var placing by rememberSaveable { mutableStateOf(startWithPlace) }
+    var place by remember { mutableStateOf<PlaceScore?>(null) }
+    var bestPlace by remember { mutableIntStateOf(0) }
+    var moonStep by remember { mutableStateOf(MoonStep.FIND) }
+    /** The user changed the moon settings. The app then does not change them. */
+    var moonByHand by remember(mode) { mutableStateOf(false) }
 
     var recording by remember { mutableStateOf<Recording?>(null) }
     var paused by remember { mutableStateOf(false) }
@@ -231,9 +294,12 @@ private fun LiveCamera(
         }
     }
     val shape = if (mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)) Tall else FourByThree
-    val capture = remember(shape) {
+    val raw = mode == CameraMode.PRO && settings.raw
+    val capture = remember(shape, raw, mode == CameraMode.MOON) {
         ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            // The moon moves. Many quick photos are better than a few slow ones.
+            .setCaptureMode(if (mode == CameraMode.MOON) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setOutputFormat(if (raw) ImageCapture.OUTPUT_FORMAT_RAW_JPEG else ImageCapture.OUTPUT_FORMAT_JPEG)
             .setResolutionSelector(shape)
             .build()
     }
@@ -260,22 +326,73 @@ private fun LiveCamera(
         taking = true
         val takenIn = currentMode
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        capture.takePicture(
-            ImageCapture.OutputFileOptions.Builder(output).build(),
-            ContextCompat.getMainExecutor(context),
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                    currentOnPhoto(takenIn)
-                    taking = false
+        fun failed() {
+            problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
+            attempt++
+        }
+        val executor = ContextCompat.getMainExecutor(context)
+        val draft = File(drafts, "draft.jpg")
+        scope.launch {
+            try {
+                when (takenIn) {
+                    CameraMode.GUIDED -> {
+                        busy = language.pick("Hold still", "स्थिर रहिए")
+                        val files = List(GUIDED_BURST) { File(drafts, "draft-$it.jpg") }
+                        files.forEach { capture.save(executor, it) }
+                        busy = language.pick("Finding the best photo", "सबसे अच्छी फ़ोटो चुन रहे हैं")
+                        currentOnPhoto(Taken(takenIn, files, pickBest(files, shot.spec.wantsSmile)))
+                    }
+                    CameraMode.MOON -> {
+                        val files = List(MOON_BURST) { File(drafts, "moon-$it.jpg") }
+                        try {
+                            files.forEachIndexed { index, file ->
+                                busy = language.pick("Do not touch the phone. ${index + 1} of $MOON_BURST", "फ़ोन मत छुइए। $MOON_BURST में से ${index + 1}")
+                                capture.save(executor, file)
+                            }
+                            busy = language.pick("Joining the sharpest photos", "सबसे साफ़ फ़ोटो जोड़ रहे हैं")
+                            withContext(Dispatchers.Default) {
+                                val joined = joinMoon(files)
+                                val saved = draft.outputStream().use { joined.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                                joined.recycle()
+                                if (!saved) throw IOException("Cannot write the photo")
+                            }
+                        } finally {
+                            files.forEach { it.delete() }
+                        }
+                        currentOnPhoto(Taken(takenIn, listOf(draft)))
+                    }
+                    // Keep this photo also when the user closes the camera before it is saved.
+                    else -> withContext(NonCancellable) {
+                        val rawFile = if (raw) File(drafts, "draft.dng") else null
+                        capture.save(executor, draft, rawFile)
+                        currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile))
+                    }
                 }
+            } catch (_: ImageCaptureException) {
+                failed()
+            } catch (_: IOException) {
+                failed()
+            } finally {
+                busy = null
+                taking = false
+            }
+        }
+    }
 
-                override fun onError(exception: ImageCaptureException) {
-                    problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
-                    taking = false
-                    attempt++
-                }
-            },
-        )
+    fun useTip(new: Tip) {
+        val before = settings
+        settings = new.apply(settings)
+        picker.finish(new.kind)
+        tip = null
+        if (currentApp.tips == TipMode.AUTO) changed = new to before else memory.answer(new.kind.name, accepted = true)
+    }
+
+    // An automatic change that the user does not undo counts as a "yes".
+    LaunchedEffect(changed) {
+        val (used) = changed ?: return@LaunchedEffect
+        delay(7_000)
+        memory.answer(used.kind.name, accepted = true)
+        changed = null
     }
 
     fun warn(text: String) {
@@ -355,7 +472,7 @@ private fun LiveCamera(
         onDispose { VolumeShutter.onPress = null }
     }
 
-    LaunchedEffect(mode, shape, frontCamera, attempt, shot.id, language) {
+    LaunchedEffect(mode, shape, frontCamera, attempt, shot.id, language, raw, app.suggestions) {
         // After a failed photo, show the message for a short time. Then start again.
         if (problem != null) {
             delay(2_500)
@@ -378,26 +495,66 @@ private fun LiveCamera(
         val useFront = !hasBack || (hasFront && frontCamera && mode != CameraMode.MOON)
         val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
 
+        if (raw && !canSaveRaw(provider.getCameraInfo(selector))) {
+            // The other camera of this phone has no RAW. This change starts the effect again.
+            settings = settings.copy(raw = false)
+            return@LaunchedEffect
+        }
+
         var active = true
-        var analyzer: AutoCloseable? = null
+        var analyzer: FrameReader? = null
+        moonByHand = false
+        meter.now = null
+        val light = { meter.now?.ev }
+        fun offerTip(reading: FrameReading) {
+            if (!active || taking || changed != null) return
+            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still), SystemClock.elapsedRealtime())
+            if (found != null && currentApp.tips == TipMode.AUTO) useTip(found) else tip = found
+        }
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).build()
         if (mode == CameraMode.GUIDED) {
-            val director = Director(shot.spec)
-            val faces = FrameAnalyzer { reading ->
+            val stopped = memory.stopped()
+            val guide = Director(shot.spec, Cue.entries.filter { it.name in stopped }.toSet())
+            director = guide
+            var spoken: Txt? = null
+            var spokenAt = 0L
+            analyzer = FrameAnalyzer(withBody = true, light) { reading ->
+                val now = SystemClock.elapsedRealtime()
                 if (active && !taking && countdown == 0) {
-                    state = director.update(reading, SystemClock.elapsedRealtime())
-                    if (state.speak && settings.voice) voice.say(state.cue.text(language))
-                    if (state.capture) takePhoto()
+                    if (placing) {
+                        val score = placeScore(reading)
+                        // Move slowly to the new value, so that the number is easy to read.
+                        val calm = place?.let { (it.score * 0.8f + score.score * 0.2f).roundToInt() } ?: score.score
+                        place = score.copy(score = calm)
+                        bestPlace = maxOf(bestPlace, calm)
+                        if (settings.voice && score.tip != spoken && now - spokenAt > 4_000) {
+                            spoken = score.tip
+                            spokenAt = now
+                            voice.say(score.tip.of(language))
+                        }
+                    } else {
+                        state = guide.update(reading, now)
+                        if (state.speak && settings.voice) voice.say(state.cue.text(language, currentApp.friend))
+                        if (state.capture) takePhoto()
+                    }
                 }
             }
-            analysis.setAnalyzer(ContextCompat.getMainExecutor(context), faces)
-            analyzer = faces
         } else if (mode == CameraMode.PHOTO) {
             val codes = QrAnalyzer { if (active) code = it }
-            analysis.setAnalyzer(ContextCompat.getMainExecutor(context), codes)
-            analyzer = codes
+            analyzer = if (app.suggestions) SharedAnalyzer(codes, FrameAnalyzer(withBody = true, light, ::offerTip)) else codes
+        } else if (mode == CameraMode.PRO && app.suggestions) {
+            analyzer = FrameAnalyzer(withBody = false, light, ::offerTip)
+        } else if (mode == CameraMode.MOON) {
+            analyzer = MoonAnalyzer { moon ->
+                if (active && !taking) {
+                    val plan = planMoon(moon, settings.zoom, settings.pro, settings.exposure, limits, motion.still)
+                    moonStep = if (moonByHand && plan.step == MoonStep.ADJUST) MoonStep.READY else plan.step
+                    if (!moonByHand) settings = settings.copy(zoom = plan.zoom, pro = plan.pro, exposure = plan.exposure)
+                }
+            }
         }
-        val preview = Preview.Builder().setResolutionSelector(shape).build()
+        analyzer?.let { analysis.setAnalyzer(ContextCompat.getMainExecutor(context), it) }
+        val preview = Preview.Builder().setResolutionSelector(shape).measureLight { meter.now = it }.build()
         preview.surfaceProvider = previewView.surfaceProvider
         val useCases = listOfNotNull(preview, if (mode == CameraMode.VIDEO) videoCapture else capture, analysis.takeIf { analyzer != null }).toTypedArray()
 
@@ -418,10 +575,16 @@ private fun LiveCamera(
             awaitCancellation()
         } catch (_: IllegalArgumentException) {
             recording?.stop()
+            if (raw) {
+                // This phone cannot use RAW together with the live checks. Start again without it.
+                settings = settings.copy(raw = false)
+                return@LaunchedEffect
+            }
             problem = language.pick("The camera did not start.", "कैमरा शुरू नहीं हुआ।")
         } finally {
             active = false
             code = null
+            tip = null
             camera = null
             timer?.cancel()
             countdown = 0
@@ -466,6 +629,44 @@ private fun LiveCamera(
         suggestions = app.suggestions,
         recording = recording?.let { RecordingState(seconds, paused) },
         code = code,
+        busy = busy,
+        tip = changed?.first ?: tip.takeIf { code == null },
+        tipDone = changed != null,
+        friend = app.friend,
+        place = place.takeIf { placing },
+        bestPlace = bestPlace,
+        moon = moonStep,
+        onTip = { yes ->
+            val (used, before) = changed ?: (tip to null)
+            if (before != null && used != null) {
+                // The user keeps or undoes an automatic change.
+                if (!yes) settings = before
+                memory.answer(used.kind.name, accepted = yes)
+                changed = null
+            } else if (used != null) {
+                if (yes) {
+                    useTip(used)
+                } else {
+                    memory.answer(used.kind.name, accepted = false)
+                    picker.finish(used.kind)
+                    tip = null
+                }
+            }
+        },
+        onSkip = {
+            director?.skip(state.cue)
+            memory.answer(state.cue.name, accepted = false)
+        },
+        onFriend = {
+            onApp(app.copy(friend = !app.friend))
+            // A friend uses the better camera, on the back.
+            frontCamera = app.friend
+        },
+        onPlace = { start ->
+            placing = start
+            place = null
+            bestPlace = 0
+        },
         onMode = onMode,
         onShot = onShot,
         onSettings = {
@@ -473,6 +674,7 @@ private fun LiveCamera(
             // Ask for the microphone again when the user turns the sound on.
             if (it.mic && !settings.mic && !micGranted) micAsked = false
             if (settings.voice != it.voice) onApp(app.copy(voice = it.voice))
+            if (mode == CameraMode.MOON && (it.zoom != settings.zoom || it.exposure != settings.exposure)) moonByHand = true
             settings = it
         },
         onIdea = {
@@ -481,7 +683,7 @@ private fun LiveCamera(
         },
         onIdeaClose = { idea = null },
         onSuggestions = { on ->
-            onApp(app.copy(suggestions = on))
+            onApp(app.copy(tips = if (on) TipMode.ASK else TipMode.OFF))
             if (!on) {
                 idea = null
                 voice.stop()
@@ -528,6 +730,22 @@ private fun LiveCamera(
         onCode = { openCode(context, it) },
         onLastPhoto = onLastPhoto,
     ) { modifier -> AndroidView({ previewView }, modifier) }
+}
+
+/** Takes one photo and waits until the file is complete. [raw] also gets the data of the sensor. */
+private suspend fun ImageCapture.save(executor: Executor, file: File, raw: File? = null): Unit = suspendCancellableCoroutine { next ->
+    var left = if (raw == null) 1 else 2
+    val callback = object : ImageCapture.OnImageSavedCallback {
+        override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+            if (--left == 0 && next.isActive) next.resume(Unit)
+        }
+
+        override fun onError(exception: ImageCaptureException) {
+            if (next.isActive) next.resumeWithException(exception)
+        }
+    }
+    val options = ImageCapture.OutputFileOptions.Builder(file).build()
+    if (raw == null) takePicture(options, executor, callback) else takePicture(ImageCapture.OutputFileOptions.Builder(raw).build(), options, executor, callback)
 }
 
 private val Waiting = DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)

@@ -107,11 +107,11 @@ nav [aria-current=true] { background: var(--ink); color: var(--on-ink); }
 // The color of each feature comes from its example photo.
 const features = [
   { name: 'Ideas', color: '#FFB938', title: 'You, on your best day.', text: 'Ideas that fit this hour: poses, outfits, light and places.', screens: ['home', 'ideas', 'ideas-outfits', 'idea'] },
-  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It checks light, position and pose. Then it takes the photo for you.', screens: ['guided', 'guided-idea', 'guided-ready', 'review', 'copy'] },
-  { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Photo, Pro and Moon modes. It also reads QR codes.', screens: ['photo', 'pro', 'moon', 'qr', 'photo-plain'] },
+  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It finds a good place, then checks light, clothes and pose. It takes three photos and picks the best.', screens: ['place', 'guided', 'advice', 'friend', 'guided-idea', 'guided-ready', 'review', 'copy'] },
+  { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Tips with a reason. You say yes, or let it work alone. Pro, Moon and QR too.', screens: ['tip-ask', 'tip-auto', 'photo', 'pro', 'moon', 'qr', 'photo-plain'] },
   { name: 'Video', color: '#741B33', light: true, title: 'Switch cameras while you record.', text: 'Start with your face. End with the view. It stays one video.', screens: ['video', 'video-recording', 'video-flipped'] },
   { name: 'Edit', color: '#12666E', light: true, title: 'Change the photo, not your face.', text: 'Looks, text, stickers, drawing and crop.', screens: ['edit', 'edit-story', 'edit-crop'] },
-  { name: 'Share', color: '#FF8D66', title: 'Send it in one tap.', text: 'Instagram, WhatsApp, Facebook, Snapchat, Telegram and X.', screens: ['viewer', 'photos', 'home-lower', 'settings', 'home-plain'] },
+  { name: 'Share', color: '#FF8D66', title: 'Send it. Prove it is real.', text: 'One tap to Instagram, WhatsApp and more. A signature shows that nobody changed the photo.', screens: ['viewer', 'photos', 'home-lower', 'settings', 'home-plain'] },
 ];
 // A spot is [left, top, right, bottom] in percent of the screen, then the screen that it opens and a label.
 const tabs = [[4, 91, 29, 99, 'home', 'Home'], [29, 91, 52, 99, 'ideas', 'Ideas'], [52, 91, 77, 99, 'photos', 'Photos'], [80, 91, 97, 99, 'photo', 'Open the camera']];
@@ -135,7 +135,12 @@ const screens = {
   guided: { title: 'Guided camera', text: 'A voice and a checklist guide you.', hindi: true, spots: [...modes, bulb, shutter('guided-ready')] },
   'guided-idea': { title: 'Quick idea', text: 'Tap the bulb for an idea. Turn suggestions off here.', spots: [[28, 13, 60, 18, 'photo-plain', 'Turn suggestions off'], ...modes, bulb, shutter('guided-ready')] },
   'guided-ready': { title: 'Automatic photo', text: 'All correct: the ring fills.', spots: [...modes, bulb, shutter('review')] },
-  review: { title: 'Keep or retake', text: 'You decide.', spots: [[4, 92, 48, 99, 'guided', 'Retake'], [51, 92, 96, 99, 'photos', 'Keep']] },
+  review: { title: 'Keep or retake', text: 'Three photos. The star is the best one. You decide.', spots: [[4, 92, 48, 99, 'guided', 'Retake'], [51, 92, 96, 99, 'photos', 'Keep']] },
+  place: { title: 'Find a place', text: 'Turn slowly. The highest number wins.', spots: [[6, 57, 94, 66, 'guided', 'Take the photo here'], ...modes, bulb] },
+  advice: { title: 'Outfit check', text: 'Advice for clothes and background. You can skip it.', spots: [[35, 58, 65, 66, 'guided-ready', 'Skip this'], ...modes, bulb, shutter('review')] },
+  friend: { title: 'A friend helps', text: 'The voice tells your friend where to stand.', spots: [...modes, bulb, shutter('review')] },
+  'tip-ask': { title: 'Ask me', text: 'A tip with its reason. You decide.', spots: [[79, 51, 96, 58, 'tip-auto', 'Use'], [64, 51, 77, 58, 'photo', 'Not now'], ...modes, bulb, shutter('photos')] },
+  'tip-auto': { title: 'Auto', text: 'The app changed the zoom. One tap undoes it.', spots: [[78, 51, 97, 58, 'tip-ask', 'Undo'], ...modes, bulb, shutter('photos')] },
   photo: { title: 'Photo mode', text: 'Flash, timer, grid, zoom, brightness. Hold the button to record.', spots: [...modes, bulb, shutter('photos')] },
   'photo-plain': { title: 'Suggestions off', text: 'A clean camera, with the tall story shape. The bulb turns suggestions on.',
     spots: [[0, 0, 14, 6, 'home-plain', 'Close'], [90, 0, 100, 6, 'photo', 'Turn suggestions on'], [36, 94, 50, 100, 'video', 'Video'], record('photos', 'Take the photo')] },
@@ -143,21 +148,21 @@ const screens = {
   'video-recording': { title: 'Recording', text: 'Pause, or change the camera. The video continues.', spots: [flip('video-flipped'), record('photos', 'Stop the video')] },
   'video-flipped': { title: 'Camera changed', text: 'The same video, now from the other camera.', spots: [flip('video-recording'), record('photos', 'Stop the video')] },
   qr: { title: 'QR code', text: 'Point at a code. See the receiver before you tap.', spots: [...modes, bulb, shutter('photos')] },
-  pro: { title: 'Pro mode', text: 'Manual controls that explain themselves.', spots: [...modes, shutter('photos')] },
-  moon: { title: 'Moon mode', text: 'A clear moon, not a white dot.', spots: [...modes, shutter('photos')] },
+  pro: { title: 'Pro mode', text: 'Manual controls that explain themselves. RAW too.', spots: [...modes, shutter('photos')] },
+  moon: { title: 'Moon mode', text: 'It takes 20 photos and joins the sharpest.', spots: [...modes, shutter('photos')] },
   copy: { title: 'Copy a photo', text: 'Match the pose of a photo you like.', spots: [...modes, bulb, shutter('review')] },
   photos: { title: 'Photos', text: 'Your private gallery.', spots: [[0, 13, 100, 70, 'viewer', 'Open a photo'], ...tabs] },
-  viewer: { title: 'One photo', text: 'Send it to an app with one tap. The phone shows the real app icons.', spots: [[0, 0, 14, 8, 'photos', 'Back'], [8, 92, 28, 99, 'edit', 'Edit']] },
+  viewer: { title: 'One photo', text: 'Send it with one tap. The badge shows that the photo is signed.', spots: [[0, 0, 14, 8, 'photos', 'Back'], [8, 92, 28, 99, 'edit', 'Edit']] },
   edit: { title: 'Edit', text: 'Looks, text, stickers, drawing, light and crop. Your face stays yours.',
     spots: [[0, 0, 14, 7, 'viewer', 'Close'], [20, 84, 54, 91, 'edit-story', 'Text and stickers'], [72, 84, 86, 91, 'edit-crop', 'Crop'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
   'edit-story': { title: 'Text and stickers', text: 'Move them with a finger.',
     spots: [[0, 0, 14, 7, 'viewer', 'Close'], [2, 84, 18, 91, 'edit', 'Looks'], [72, 84, 86, 91, 'edit-crop', 'Crop'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
   'edit-crop': { title: 'Crop', text: 'Square, post, story, passport.',
     spots: [[0, 0, 14, 7, 'viewer', 'Close'], [2, 84, 18, 91, 'edit', 'Looks'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
-  settings: { title: 'Settings', text: 'Suggestions, voice, gallery, first screen.', spots: [[0, 0, 16, 7, 'home', 'Back'], [82, 18, 98, 25, 'home-plain', 'Turn suggestions off']] },
+  settings: { title: 'Settings', text: 'Suggestions: off, ask me or auto. Proof, alerts, gallery.', spots: [[0, 0, 16, 7, 'home', 'Back'], [5, 25, 33, 31, 'home-plain', 'Turn suggestions off'], [62, 25, 97, 31, 'tip-auto', 'Automatic tips'], [33, 25, 62, 31, 'tip-ask', 'Ask me']] },
   'home-plain': { title: 'Home without ideas', text: 'Suggestions are off.', spots: [[86, 1, 99, 7, 'settings', 'Settings'], [10, 48, 90, 55, 'photo-plain', 'Open the camera'], ...tabs] },
 };
-const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
+const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', place: 'Find a place', advice: 'Outfit check', friend: 'A friend helps', 'tip-ask': 'Ask me', 'tip-auto': 'Auto', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
   photo: 'Photo', pro: 'Pro', moon: 'Moon', video: 'Ready', 'video-flipped': 'Other camera', edit: 'Looks', viewer: 'Share' };
 const whiteTop = new Set(['home', 'home-lower', 'home-plain', 'ideas', 'ideas-outfits', 'idea', 'photos', 'settings']);
 const order = features.flatMap(f => f.screens);

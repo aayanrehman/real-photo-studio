@@ -42,6 +42,10 @@ fun sendIntent(uri: Uri, mimeType: String, app: SocialApp?): Intent = Intent(Int
     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     .apply { clipData = ClipData.newRawUri(null, uri) }
 
+/** Sends the photo as a file. Chat apps make usual photos smaller, and that removes the signature. */
+fun shareAsFile(context: Context, photo: PhotoItem) =
+    context.startActivity(Intent.createChooser(sendIntent(shareUri(context, photo), "application/octet-stream", null), null))
+
 /** Opens [app] with the photo. With no app, or when the app refuses, Android shows its full share list. */
 fun share(context: Context, photo: PhotoItem, app: SocialApp? = null) {
     val uri = shareUri(context, photo)

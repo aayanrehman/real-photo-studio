@@ -54,9 +54,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.proof.honest
 import com.aayanrehman.realphotostudio.shoot.Crop
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.Look
@@ -102,6 +104,8 @@ fun EditScreen(
     onSave: (Edits) -> Unit,
     first: Edits = Edits(),
     firstTool: EditTool = EditTool.LOOK,
+    /** True when the photo has the Captured Real badge. */
+    real: Boolean = false,
 ) {
     var edits by remember { mutableStateOf(first) }
     var tool by remember { mutableStateOf(firstTool) }
@@ -179,6 +183,13 @@ fun EditScreen(
             EditTool.entries.forEach { item ->
                 LabeledAction(item.icon, item.title.of(language), Modifier.width(72.dp), active = item == tool) { tool = item }
             }
+        }
+        if (real) {
+            Text(
+                if (edits.honest) language.pick("The Captured Real badge stays.", "Captured Real बैज रहेगा।") else language.pick("This edit removes the Captured Real badge from the copy.", "इस एडिट से कॉपी का Captured Real बैज हट जाएगा।"),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall, color = if (edits.honest) colors.onSurfaceVariant else colors.primary,
+            )
         }
         PrimaryButton(
             if (saving) language.pick("Saving", "सेव हो रही है") else language.pick("Save a copy", "कॉपी सेव करें"),

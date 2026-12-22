@@ -3,16 +3,20 @@ package com.aayanrehman.realphotostudio.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,14 +26,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.AppSettings
+import com.aayanrehman.realphotostudio.shoot.SkyAlert
+import com.aayanrehman.realphotostudio.shoot.TipMode
 import com.composables.icons.lucide.R as Lucide
 
 @Composable
-fun SettingsScreen(settings: AppSettings, canExport: Boolean, onSettings: (AppSettings) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    settings: AppSettings,
+    canExport: Boolean,
+    onSettings: (AppSettings) -> Unit,
+    onAlert: (SkyAlert, Boolean) -> Unit = { _, _ -> },
+    /** True when the app kept a report of a crash. */
+    crash: Boolean = false,
+    onCrash: () -> Unit = {},
+    onBack: () -> Unit,
+) {
     val language = settings.language
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().verticalScroll(rememberScrollState())) {
         ToolButton(Lucide.drawable.lucide_ic_arrow_left, language.pick("Back", "वापस"), Modifier.padding(8.dp), onClick = onBack)
@@ -41,12 +59,7 @@ fun SettingsScreen(settings: AppSettings, canExport: Boolean, onSettings: (AppSe
             Text(language.pick("Settings", "सेटिंग्स"), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
             LanguageSwitch(language) { onSettings(settings.copy(language = it)) }
         }
-        Setting(
-            Lucide.drawable.lucide_ic_lightbulb,
-            language.pick("Suggestions", "सुझाव"),
-            language.pick("Show ideas and the Guided mode. Turn this off for a usual camera.", "आइडिया और गाइड मोड दिखाएँ। सामान्य कैमरे के लिए बंद करें।"),
-            settings.suggestions,
-        ) { onSettings(settings.copy(suggestions = it)) }
+        TipChoice(settings.tips, language) { onSettings(settings.copy(tips = it)) }
         if (settings.suggestions) {
             Setting(
                 Lucide.drawable.lucide_ic_volume_2,
@@ -55,6 +68,24 @@ fun SettingsScreen(settings: AppSettings, canExport: Boolean, onSettings: (AppSe
                 settings.voice,
             ) { onSettings(settings.copy(voice = it)) }
         }
+        Setting(
+            Lucide.drawable.lucide_ic_badge_check,
+            "Captured Real",
+            language.pick("Sign each photo. Anyone can check that nobody changed it.", "हर फ़ोटो पर साइन करें। कोई भी जाँच सकता है कि बदलाव नहीं हुआ।"),
+            settings.proof,
+        ) { onSettings(settings.copy(proof = it)) }
+        Setting(
+            Lucide.drawable.lucide_ic_moon_star,
+            language.pick("Full moon alert", "पूरे चाँद की सूचना"),
+            language.pick("A message at 7 in the evening.", "शाम 7 बजे एक संदेश।"),
+            settings.moonAlert,
+        ) { onAlert(SkyAlert.FULL_MOON, it) }
+        Setting(
+            Lucide.drawable.lucide_ic_sunset,
+            language.pick("Golden hour alert", "सुनहरी रोशनी की सूचना"),
+            language.pick("On weekends, one hour before sunset. Needs your area.", "शनिवार-रविवार, सूरज ढलने से एक घंटा पहले। आपका इलाका चाहिए।"),
+            settings.goldenAlert,
+        ) { onAlert(SkyAlert.GOLDEN_HOUR, it) }
         if (canExport) {
             Setting(
                 Lucide.drawable.lucide_ic_download,
@@ -69,6 +100,53 @@ fun SettingsScreen(settings: AppSettings, canExport: Boolean, onSettings: (AppSe
             language.pick("The app starts ready to take a photo.", "ऐप सीधे कैमरे से शुरू होगा।"),
             settings.openCamera,
         ) { onSettings(settings.copy(openCamera = it)) }
+        if (crash) {
+            SecondaryButton(
+                language.pick("Send the crash report", "क्रैश रिपोर्ट भेजें"),
+                Modifier.fillMaxWidth().padding(horizontal = ScreenEdge, vertical = 16.dp), Lucide.drawable.lucide_ic_bug, onClick = onCrash,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TipChoice(tips: TipMode, language: Language, onTips: (TipMode) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ScreenEdge, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(Lucide.drawable.lucide_ic_lightbulb), null, Modifier.size(24.dp), MaterialTheme.colorScheme.onBackground)
+            Column(Modifier.weight(1f)) {
+                Text(language.pick("Suggestions", "सुझाव"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    when (tips) {
+                        TipMode.OFF -> language.pick("A usual camera. No ideas and no guide.", "सामान्य कैमरा। कोई आइडिया या गाइड नहीं।")
+                        TipMode.ASK -> language.pick("The app gives the reason. You say yes or no.", "ऐप वजह बताता है। हाँ या ना आप कहते हैं।")
+                        TipMode.AUTO -> language.pick("The app changes the camera. One tap undoes it.", "ऐप कैमरा खुद बदलता है। एक टैप से वापस।")
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp)) {
+            TipMode.entries.forEach { mode ->
+                val selected = mode == tips
+                Box(
+                    Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .selectable(selected, role = Role.RadioButton) { onTips(mode) },
+                    Alignment.Center,
+                ) {
+                    Text(
+                        when (mode) {
+                            TipMode.OFF -> language.pick("Off", "बंद")
+                            TipMode.ASK -> language.pick("Ask me", "पूछकर")
+                            TipMode.AUTO -> language.pick("Auto", "अपने आप")
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
     }
 }
 

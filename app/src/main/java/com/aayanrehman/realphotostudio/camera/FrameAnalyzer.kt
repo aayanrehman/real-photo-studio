@@ -4,23 +4,47 @@ import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
+import com.aayanrehman.realphotostudio.director.SceneReading
+import com.aayanrehman.realphotostudio.director.Spot
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.pose.Pose
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.PoseLandmark
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import kotlin.math.sqrt
 
-/** Reads faces and light from each preview frame. All work stays on the phone. */
-class FrameAnalyzer(private val onReading: (FrameReading) -> Unit) : ImageAnalysis.Analyzer, AutoCloseable {
-    private val detector = FaceDetection.getClient(
+/** Reads preview frames. Close it when the camera closes. */
+interface FrameReader : ImageAnalysis.Analyzer, AutoCloseable
+
+/** Reads faces, the body, light and the background from preview frames. All work stays on the phone. */
+class FrameAnalyzer(
+    withBody: Boolean,
+    /** The light that the camera measures now, in exposure values. */
+    private val ev: () -> Float?,
+    private val onReading: (FrameReading) -> Unit,
+) : FrameReader {
+    private val faces = FaceDetection.getClient(
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
             .setMinFaceSize(0.08f)
             .build(),
     )
+    private val poses = if (withBody) {
+        PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build())
+    } else {
+        null
+    }
+    private var frame = 0
+    private var body: BodyReading? = null
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(proxy: ImageProxy) {
@@ -29,35 +53,96 @@ class FrameAnalyzer(private val onReading: (FrameReading) -> Unit) : ImageAnalys
         val sideways = rotation == 90 || rotation == 270
         val width = if (sideways) proxy.height else proxy.width
         val height = if (sideways) proxy.width else proxy.height
+        val input = InputImage.fromMediaImage(image, rotation)
 
-        // The listeners run on the main thread. The frame stays open until they finish.
-        detector.process(InputImage.fromMediaImage(image, rotation))
-            .addOnSuccessListener { faces -> onReading(read(proxy, faces, width, height, rotation)) }
-            .addOnCompleteListener { proxy.close() }
+        val faceTask = faces.process(input)
+        // A body moves slowly, and this model is the slow one. One of three frames is enough.
+        val poseTask = if (frame++ % 3 == 0) poses?.process(input) else null
+        // The listener runs on the main thread. The frame stays open until it finishes.
+        Tasks.whenAllComplete(listOfNotNull(faceTask, poseTask)).addOnCompleteListener {
+            proxy.use {
+                if (poseTask?.isSuccessful == true) body = poseTask.result.toReading(width, height)
+                if (faceTask.isSuccessful) onReading(read(proxy, faceTask.result, width, height, rotation))
+            }
+        }
     }
 
-    private fun read(proxy: ImageProxy, faces: List<Face>, width: Int, height: Int, rotation: Int): FrameReading {
+    private fun read(proxy: ImageProxy, found: List<Face>, width: Int, height: Int, rotation: Int): FrameReading {
         val plane = proxy.planes[0]
-        fun luma(region: Region) =
-            meanLuma(plane.buffer, proxy.width, proxy.height, plane.rowStride, region.toBuffer(rotation))
-
-        val faceLight = faces.singleOrNull()?.boundingBox?.let {
-            luma(
-                Region(
-                    it.left.toFloat() / width,
-                    it.top.toFloat() / height,
-                    it.right.toFloat() / width,
-                    it.bottom.toFloat() / height,
-                ),
-            )
+        val grid = LumaGrid.from(plane.buffer, proxy.width, proxy.height, plane.rowStride, rotation)
+        val box = found.singleOrNull()?.boundingBox?.let {
+            Region(it.left.toFloat() / width, it.top.toFloat() / height, it.right.toFloat() / width, it.bottom.toFloat() / height)
         }
         return FrameReading(
-            faces = faces.map { it.toReading(width, height) },
-            light = LightReading(frame = luma(Region.FULL), face = faceLight),
+            faces = found.map { it.toReading(width, height) },
+            light = lightOf(grid, box, ev()),
+            body = body,
+            scene = sceneOf(grid, box) { a, b -> proxy.colorDifference(a.toBuffer(rotation), b.toBuffer(rotation)) },
         )
     }
 
-    override fun close() = detector.close()
+    override fun close() {
+        faces.close()
+        poses?.close()
+    }
+}
+
+/** The head with the hair. The rest of the picture above the chin is the background. */
+private fun Region.head(): Region {
+    val w = right - left
+    val h = bottom - top
+    return Region(left - w * 0.4f, top - h * 0.5f, right + w * 0.4f, bottom + h * 0.3f)
+}
+
+internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?): LightReading {
+    if (face == null) return LightReading(grid.mean(), null, ev, grid.blown(Region.FULL))
+    return LightReading(
+        frame = grid.mean(),
+        face = grid.mean(face),
+        ev = ev,
+        blownBackground = grid.blown(Region(0f, 0f, 1f, face.bottom), face.head()),
+        blownFace = grid.blown(face),
+        side = grid.side(face),
+    )
+}
+
+internal fun sceneOf(grid: LumaGrid, face: Region?, difference: (Region, Region) -> Float?): SceneReading {
+    if (face == null) return SceneReading(busy = grid.edges(Region.FULL))
+    val w = face.right - face.left
+    val h = face.bottom - face.top
+    val behind = Region(0f, 0f, 1f, face.bottom)
+    val clothes = Region(face.left - w * 0.4f, face.bottom + h * 0.6f, face.right + w * 0.4f, minOf(1f, face.bottom + h * 1.7f))
+    val visible = clothes.bottom - clothes.top > 0.06f
+    // The wall next to the head, on the side with more space.
+    val wall = if (face.left > 1f - face.right) {
+        Region(0f, face.top, face.left - w * 0.4f, face.bottom)
+    } else {
+        Region(face.right + w * 0.4f, face.top, 1f, face.bottom)
+    }
+    return SceneReading(
+        busy = grid.edges(behind, face.head()),
+        pattern = if (visible) grid.edges(clothes) else null,
+        contrast = if (visible && wall.right - wall.left > 0.05f) difference(clothes, wall) else null,
+    )
+}
+
+/** The distance between the mean colors of two regions. Below 9, they look almost the same. */
+private fun ImageProxy.colorDifference(a: Region, b: Region): Float {
+    var sum = 0f
+    planes.forEachIndexed { index, plane ->
+        val part = if (index == 0) 1 else 2
+        fun mean(region: Region) = meanLuma(plane.buffer, width / part, height / part, plane.rowStride, region, plane.pixelStride)
+        val gap = mean(a) - mean(b)
+        sum += gap * gap
+    }
+    return sqrt(sum)
+}
+
+/** Gives each frame to the next analyzer, so that two of them share one camera. */
+class SharedAnalyzer(private vararg val parts: FrameReader) : FrameReader {
+    private var turn = 0
+    override fun analyze(proxy: ImageProxy) = parts[turn++ % parts.size].analyze(proxy)
+    override fun close() = parts.forEach { it.close() }
 }
 
 internal fun Face.toReading(width: Int, height: Int): FaceReading {
@@ -72,5 +157,21 @@ internal fun Face.toReading(width: Int, height: Int): FaceReading {
         roll = headEulerAngleZ,
         smile = smilingProbability,
         eyesOpen = if (left != null && right != null) minOf(left, right) else null,
+    )
+}
+
+internal fun Pose.toReading(width: Int, height: Int): BodyReading? {
+    if (allPoseLandmarks.isEmpty()) return null
+    // The model also guesses the parts that are out of the picture. Do not use those.
+    fun spot(type: Int): Spot? = getPoseLandmark(type)
+        ?.takeIf { it.inFrameLikelihood > 0.7f && it.position.x in 0f..width.toFloat() && it.position.y in 0f..height.toFloat() }
+        ?.let { Spot(it.position.x / height, it.position.y / height) }
+    return BodyReading(
+        aspect = width.toFloat() / height,
+        leftShoulder = spot(PoseLandmark.LEFT_SHOULDER), rightShoulder = spot(PoseLandmark.RIGHT_SHOULDER),
+        leftElbow = spot(PoseLandmark.LEFT_ELBOW), rightElbow = spot(PoseLandmark.RIGHT_ELBOW),
+        leftWrist = spot(PoseLandmark.LEFT_WRIST), rightWrist = spot(PoseLandmark.RIGHT_WRIST),
+        leftHip = spot(PoseLandmark.LEFT_HIP), rightHip = spot(PoseLandmark.RIGHT_HIP),
+        leftAnkle = spot(PoseLandmark.LEFT_ANKLE), rightAnkle = spot(PoseLandmark.RIGHT_ANKLE),
     )
 }
