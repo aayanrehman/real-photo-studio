@@ -3,58 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Real Photo Studio: app preview</title>
-<link rel="icon" href="data:,">
+<title>Real Photo Studio</title>
+<meta name="description" content="Try the Real Photo Studio camera app in your browser.">
+<meta name="theme-color" content="#FFB938">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='none' stroke='%23181208' stroke-width='3'/><circle cx='16' cy='16' r='9' fill='%23FFB938'/></svg>">
+<link rel="preload" href="fonts/anek.ttf" as="font" type="font/ttf" crossorigin>
 <style>
 @font-face { font-family: Anek; src: url(fonts/anek.ttf); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; }
-* { box-sizing: border-box; margin: 0; }
-body { font: 16px/1.45 Anek, system-ui, sans-serif; color: #141414; background: #F3F3F1; }
-main { max-width: 1120px; min-height: 100vh; margin: auto; padding: 28px 24px; display: grid;
-  grid-template-columns: minmax(0, 1fr) auto; gap: 24px 88px; align-items: center; }
-h1 { font-size: 46px; line-height: 1.05; font-weight: 700; font-stretch: 94%; letter-spacing: -.02em; text-wrap: balance; }
-.intro { color: #5C5C60; margin: 12px 0 24px; max-width: 46ch; font-size: 17px; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-:focus-visible { outline: 3px solid #E08A1E; outline-offset: 2px; }
-.steps { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
-.step { min-height: 44px; padding: 10px 18px; border-radius: 22px; background: #E8E8E5; font-weight: 600; }
-.step:hover { background: #DCDCD8; }
-.about { min-height: 48px; margin-top: 18px; font-size: 19px; }
-.step[aria-current=true] { background: #141414; color: #fff; }
-.tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-.tools > * { min-height: 48px; padding: 12px 20px; border-radius: 16px; text-decoration: none; font-weight: 600; }
-.primary { background: #FFB938; color: #141414; }
-.secondary { border: 1px solid #BDBDB9; }
-.note { margin-top: 18px; font-size: 14px; color: #5C5C60; max-width: 58ch; }
-.phone { position: relative; height: min(90vh, 870px); aspect-ratio: 411 / 891; padding: 10px; border-radius: 52px;
-  background: #0B0B0C; box-shadow: 0 30px 70px #0003, 0 0 0 1px #0004; }
-.screen { position: relative; width: 100%; height: 100%; border-radius: 42px; overflow: hidden; background: #0B0B0C; }
-.screen img { display: block; width: 100%; height: 100%; object-fit: fill; }
-.spot { position: absolute; border-radius: 14px; }
-.screen.hint .spot { background: #ffb93855; box-shadow: inset 0 0 0 2px #FFB938; }
-@media (max-width: 860px) {
-  main { grid-template-columns: 1fr; padding-top: 16px; }
-  .phone { grid-row: 1; justify-self: center; height: 84vh; max-height: calc((100vw - 32px) * 891 / 411); }
-  h1 { font-size: 34px; }
+* { box-sizing: border-box; margin: 0; min-width: 0; }
+:root { --field: #FFB938; --ink: #181208; --on-ink: #fff; }
+body { font: 17px/1.5 Anek, system-ui, sans-serif; color: var(--ink); background: var(--field); transition: background-color .6s, color .3s; -webkit-font-smoothing: antialiased; }
+main { min-height: 100svh; max-width: 1360px; margin: auto; padding: 24px clamp(20px, 5vw, 76px); display: grid;
+  grid-template: auto 1fr auto / minmax(0, 1fr) auto; grid-template-areas: "top phone" "words phone" "nav phone"; column-gap: clamp(32px, 7vw, 120px); }
+button, a { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+header { grid-area: top; display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 650; font-size: 18px; white-space: nowrap; }
+header svg { width: 28px; height: 28px; }
+header a { margin-left: auto; padding: 10px 0; font-weight: 500; font-size: 16px; text-underline-offset: 4px; }
+
+.words { grid-area: words; align-self: center; padding: 20px 0; }
+h1 { font-size: clamp(38px, min(6.4vw, 12.5vh), 92px); line-height: .98; font-weight: 720; font-stretch: 88%; letter-spacing: -.025em; text-wrap: balance; max-width: 11ch; }
+.text { margin-top: clamp(12px, 2.4vh, 24px); font-size: clamp(17px, 1.5vw, 21px); line-height: 1.4; max-width: 34ch; min-height: 2.8em; }
+.steps { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: clamp(8px, 2vh, 20px); }
+.steps button { min-height: 44px; font-size: 16px; font-weight: 500; opacity: .85; }
+.steps button:hover { opacity: 1; }
+.steps [aria-pressed=true] { opacity: 1; font-weight: 700; }
+.steps [aria-pressed=true] { text-decoration: underline 2px; text-underline-offset: 7px; }
+
+.bottom { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+nav { display: flex; flex-wrap: wrap; margin-left: -14px; }
+nav button { min-height: 44px; padding: 2px 14px 0; border-radius: 22px; font-weight: 600; transition: background-color .2s; }
+nav button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+nav [aria-current=true] { background: var(--ink); color: var(--on-ink); }
+.get { min-height: 52px; padding: 13px 24px; border-radius: 18px; background: var(--ink); color: var(--on-ink); font-weight: 650; text-decoration: none; white-space: nowrap; }
+.get:hover { filter: brightness(1.25); }
+.note { flex-basis: 100%; font-size: 14px; opacity: .85; }
+
+/* The phone has the shape of a real one: a 411 x 891 app area and a 32 unit status bar. All parts scale with --h. */
+.phone { --h: min(100svh - 48px, 900px, 112vw); --in: calc(var(--h) * .974); grid-area: phone; align-self: center; position: relative;
+  height: var(--h); padding: calc(var(--h) * .013); border-radius: calc(var(--h) * .068); background: #08080a;
+  box-shadow: inset 0 0 0 1.5px #6d6a66, inset 0 0 0 4px #1d1c1c, 0 2px 3px #0005, 0 30px 60px -18px #0008; }
+.phone::before, .phone::after { content: ""; position: absolute; right: -3px; width: 4px; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, #111, #57544f); }
+.phone::before { top: 20%; height: 11%; } .phone::after { top: 35%; height: 6.5%; }
+.glass { height: 100%; aspect-ratio: 411 / 923; border-radius: calc(var(--h) * .055); overflow: hidden; background: var(--top); transition: background-color .25s;
+  display: grid; grid-template-rows: 32fr 891fr; isolation: isolate; }
+.status { position: relative; display: flex; align-items: center; justify-content: space-between; padding: .5% 7.5% 0; color: var(--bar); font-size: calc(var(--in) * .0145); font-weight: 600; line-height: 1; }
+.status i { position: absolute; left: 50%; top: 50%; width: calc(var(--in) * .0165); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 38%, #2c3b57 0 16%, #050506 40%); transform: translate(-50%, -50%); }
+.status svg { height: calc(var(--in) * .0135); fill: currentColor; }
+.view { position: relative; overflow: hidden; cursor: default; }
+.view img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+.view img.in { animation: in .32s cubic-bezier(.2, .7, .2, 1); }
+@keyframes in { from { opacity: 0; transform: translateX(var(--from, 7%)); } }
+.spot { position: absolute; border-radius: 16px; }
+.view .spot:focus-visible { outline-color: #FFB938; outline-offset: -3px; }
+/* A tap on an empty place shows the places that work. */
+.hint .spot { animation: hint 1.1s; }
+@keyframes hint { 0%, 100% { background: #ffb93800; } 25%, 60% { background: #ffb93899; } }
+
+@media (max-width: 700px) {
+  main { grid-template: auto / minmax(0, 1fr); grid-template-areas: "top" "nav" "words" "phone" "get" "note"; padding-top: 12px; }
+  .words { padding: 12px 0 20px; }
+  h1 { font-size: clamp(38px, 11vw, 64px); max-width: 12ch; }
+  .steps { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
+  .steps button { flex: none; }
+  .phone { --h: min(86svh, (100vw - 56px) * 2.2); justify-self: center; }
+  .bottom { display: contents; }
+  nav { grid-area: nav; flex-wrap: nowrap; overflow-x: auto; margin: 8px -20px 0; padding-inline: 6px 20px; scrollbar-width: none; }
+  nav button { flex: none; }
+  .get { grid-area: get; margin-top: 28px; text-align: center; }
+  .note { grid-area: note; margin-top: 14px; }
 }
+@media (prefers-reduced-motion: reduce) { *, .view img.in { transition: none !important; } .view img.in { animation: none; } }
 </style>
 </head>
 <body>
 <main>
-  <section>
-    <h1>You, on your best day.</h1>
-    <p class="intro">Use the phone as you use the real app: tap its tabs, cards and buttons. Or select a screen here.</p>
-    <ul class="steps" id="steps"></ul>
-    <p class="about" id="about" aria-live="polite"></p>
-    <div class="tools">
-      <a class="primary" href="https://github.com/aayanrehman/real-photo-studio/releases/latest">Get the Android app</a>
-      <button class="secondary" id="hint" type="button" aria-pressed="false">Show where to tap</button>
-      <button class="secondary" id="language" type="button">हिन्दी में देखें</button>
-    </div>
-    <p class="note">The app code draws these screens. The camera picture is a still image here: the live camera works only on a phone. The people are not real. AI made them as examples.</p>
+  <header>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="16" cy="16" r="8.5" fill="currentColor"/></svg>
+    Real Photo Studio
+    <a href="https://github.com/aayanrehman/real-photo-studio">GitHub</a>
+  </header>
+  <section class="words" aria-live="polite">
+    <h1 id="title">You, on your best day.</h1>
+    <p class="text" id="text"></p>
+    <div class="steps" id="steps"></div>
   </section>
-  <div class="phone"><div class="screen" id="screen"><img id="picture" alt=""></div></div>
+  <div class="phone">
+    <div class="glass" id="glass">
+      <div class="status" aria-hidden="true"><span>5:24</span><i></i>
+        <svg viewBox="0 0 46 14"><path d="M0 13 14 1v12z"/><path d="M22 1h18a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3zm22.2 4H45a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-.8z"/></svg></div>
+      <div class="view" id="view"></div>
+    </div>
+  </div>
+  <div class="bottom">
+    <nav id="nav" aria-label="Features"></nav>
+    <a class="get" href="https://github.com/aayanrehman/real-photo-studio/releases/latest">Get the Android app</a>
+    <p class="note">Tap the phone. It works like the app. The people are AI-made examples.</p>
+  </div>
 </main>
 <script>
+// The color of each feature comes from its example photo.
+const features = [
+  { name: 'Ideas', color: '#FFB938', title: 'You, on your best day.', text: 'Ideas that fit this hour: poses, outfits, light and places.', screens: ['home', 'ideas', 'ideas-outfits', 'idea'] },
+  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It checks light, position and pose. Then it takes the photo for you.', screens: ['guided', 'guided-idea', 'guided-ready', 'review', 'copy'] },
+  { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Photo, Pro and Moon modes. It also reads QR codes.', screens: ['photo', 'pro', 'moon', 'qr', 'photo-plain'] },
+  { name: 'Video', color: '#741B33', light: true, title: 'Switch cameras while you record.', text: 'Start with your face. End with the view. It stays one video.', screens: ['video', 'video-recording', 'video-flipped'] },
+  { name: 'Edit', color: '#12666E', light: true, title: 'Change the photo, not your face.', text: 'Looks, text, stickers, drawing and crop.', screens: ['edit', 'edit-story', 'edit-crop'] },
+  { name: 'Share', color: '#FF8D66', title: 'Send it in one tap.', text: 'Instagram, WhatsApp, Facebook, Snapchat, Telegram and X.', screens: ['viewer', 'photos', 'home-lower', 'settings', 'home-plain'] },
+];
 // A spot is [left, top, right, bottom] in percent of the screen, then the screen that it opens and a label.
 const tabs = [[4, 91, 29, 99, 'home', 'Home'], [29, 91, 52, 99, 'ideas', 'Ideas'], [52, 91, 77, 99, 'photos', 'Photos'], [80, 91, 97, 99, 'photo', 'Open the camera']];
 const modes = [[0, 0, 14, 6, 'home', 'Close'], [9, 94, 25, 100, 'guided', 'Guided'], [28, 94, 43, 100, 'photo', 'Photo'],
@@ -99,51 +157,89 @@ const screens = {
   settings: { title: 'Settings', text: 'Suggestions, voice, gallery, first screen.', spots: [[0, 0, 16, 7, 'home', 'Back'], [82, 18, 98, 25, 'home-plain', 'Turn suggestions off']] },
   'home-plain': { title: 'Home without ideas', text: 'Suggestions are off.', spots: [[86, 1, 99, 7, 'settings', 'Settings'], [10, 48, 90, 55, 'photo-plain', 'Open the camera'], ...tabs] },
 };
-const names = Object.keys(screens);
+const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
+  photo: 'Photo', pro: 'Pro', moon: 'Moon', video: 'Ready', 'video-flipped': 'Other camera', edit: 'Looks', viewer: 'Share' };
+const whiteTop = new Set(['home', 'home-lower', 'home-plain', 'ideas', 'ideas-outfits', 'idea', 'photos', 'settings']);
+const order = features.flatMap(f => f.screens);
 const $ = id => document.getElementById(id);
-let current = 'home', hindi = false;
+let current = null, hindi = false;
 
-for (const name of names) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'step';
-  button.dataset.name = name;
-  button.textContent = screens[name].title;
-  button.onclick = () => show(name);
-  const item = document.createElement('li');
-  item.append(button);
-  $('steps').append(item);
+function button(text, on) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const span = document.createElement('span');
+  span.textContent = text;
+  b.append(span);
+  b.onclick = on;
+  return b;
 }
+$('nav').append(...features.map(f => button(f.name, () => show(f.screens[0]))));
 
-function show(name) {
+const file = name => `screens/${name}${hindi && screens[name].hindi ? '-hindi' : ''}.jpg`;
+
+async function show(name) {
+  const back = order.indexOf(name) < order.indexOf(current);
+  const first = current === null;
   current = name;
-  const { title, text, hindi: hasHindi, spots } = screens[name];
-  $('picture').src = `screens/${name}${hindi && hasHindi ? '-hindi' : ''}.jpg`;
-  $('about').textContent = text;
-  $('picture').alt = `${title}. ${text}`;
-  document.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', b.dataset.name === name));
-  document.querySelectorAll('.spot').forEach(s => s.remove());
+  const feature = features.find(f => f.screens.includes(name));
+  const { title, text, spots, hindi: hasHindi } = screens[name];
+  const root = document.documentElement.style;
+  root.setProperty('--field', feature.color);
+  root.setProperty('--ink', feature.light ? '#fff' : '#181208');
+  root.setProperty('--on-ink', feature.light ? feature.color : '#fff');
+  document.querySelector('meta[name=theme-color]').content = feature.color;
+  $('title').textContent = feature.title;
+  $('text').textContent = name === feature.screens[0] ? feature.text : text;
+  [...$('nav').children].forEach((b, i) => b.setAttribute('aria-current', features[i] === feature));
+  $('steps').replaceChildren(...feature.screens.map(s => {
+    const b = button(labels[s] ?? screens[s].title, () => show(s));
+    b.setAttribute('aria-pressed', s === name);
+    return b;
+  }));
+  if (hasHindi) $('steps').append(button(hindi ? 'In English' : 'हिन्दी में', () => { hindi = !hindi; show(name); }));
+  document.querySelectorAll('[aria-current=true], [aria-pressed=true]').forEach(b => b.parentElement.scrollTo({ left: b.offsetLeft - 60 }));
+  history.replaceState(null, '', '#' + name);
+
+  // Load the picture first, so that the phone is never empty.
+  const image = new Image();
+  image.src = file(name);
+  image.alt = `${title}. ${text}`;
+  image.draggable = false;
+  try { await image.decode(); } catch { /* The browser shows the alt text. */ }
+  if (current !== name) return;
+  const view = $('view');
+  view.style.setProperty('--from', back ? '-7%' : '7%');
+  if (!first) image.className = 'in';
+  view.querySelectorAll('.spot').forEach(s => s.remove());
+  const old = [...view.querySelectorAll('img')];
+  view.append(image);
+  setTimeout(() => old.forEach(i => i.remove()), 340);
+  $('glass').style.setProperty('--top', name === 'idea' ? '#EEDDCD' : whiteTop.has(name) ? '#fff' : '#0B0B0C');
+  $('glass').style.setProperty('--bar', whiteTop.has(name) ? '#141414' : '#fff');
   for (const [left, top, right, bottom, to, label] of spots) {
     const spot = document.createElement('button');
     spot.type = 'button';
     spot.className = 'spot';
-    spot.ariaLabel = spot.title = label;
+    spot.ariaLabel = label;
     Object.assign(spot.style, { left: left + '%', top: top + '%', width: right - left + '%', height: bottom - top + '%' });
     spot.onclick = () => show(to);
-    $('screen').append(spot);
+    view.append(spot);
   }
-  // Only two screens have a Hindi picture.
-  $('language').style.visibility = hasHindi ? 'visible' : 'hidden';
-  $('language').textContent = hindi ? 'View in English' : 'हिन्दी में देखें';
-  history.replaceState(null, '', '#' + name);
+  spots.forEach(s => { new Image().src = file(s[4]); });
 }
-$('language').onclick = () => { hindi = !hindi; show(current); };
-$('hint').onclick = () => $('hint').setAttribute('aria-pressed', $('screen').classList.toggle('hint'));
+$('view').onclick = e => {
+  if (e.target.closest('.spot')) return;
+  $('view').classList.remove('hint');
+  void $('view').offsetWidth;
+  $('view').classList.add('hint');
+};
 addEventListener('keydown', e => {
   const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-  if (move) show(names[(names.indexOf(current) + move + names.length) % names.length]);
+  if (move) show(order[(order.indexOf(current) + move + order.length) % order.length]);
 });
-show(screens[location.hash.slice(1)] ? location.hash.slice(1) : 'home');
+const start = () => { const name = location.hash.slice(1); return order.includes(name) ? name : 'home'; };
+addEventListener('hashchange', () => { if (start() !== current) show(start()); });
+show(start());
 </script>
 </body>
 </html>
