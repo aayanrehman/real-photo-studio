@@ -1,10 +1,10 @@
 # Real Photo Studio
 
-An Android camera app that directs you. It checks light, position, pose and expression. It speaks in English or Hindi. It takes the photo when all is correct.
+An Android camera app that directs you. It gives ideas, then checks light, position, pose and expression. It speaks in English or Hindi. It takes the photo when all is correct.
 
 **[See the app in your browser](https://aayanrehman.github.io/real-photo-studio/)** | **[Get the Android app](https://github.com/aayanrehman/real-photo-studio/releases/latest)** | **[Status](docs/STATUS.md)**
 
-<img src="docs/screens/1-home.jpg" width="24%" alt="Home"> <img src="docs/screens/3-camera-pose.jpg" width="24%" alt="Camera"> <img src="docs/screens/4-camera-ready.jpg" width="24%" alt="Ready"> <img src="docs/screens/5-review.jpg" width="24%" alt="Review">
+<img src="docs/screens/home.jpg" width="24%" alt="Home"> <img src="docs/screens/guided.jpg" width="24%" alt="Camera"> <img src="docs/screens/pro.jpg" width="24%" alt="Pro mode"> <img src="docs/screens/ideas-outfits.jpg" width="24%" alt="Ideas">
 
 ## Folders
 
@@ -12,7 +12,7 @@ An Android camera app that directs you. It checks light, position, pose and expr
 | --- | --- |
 | `app/.../director` | Decides what to say and when to take the photo |
 | `app/.../camera` | Reads faces and light from the camera |
-| `app/.../shoot` | The four photos, and photo storage |
+| `app/.../shoot` | Shoots, ideas, edits and photo storage |
 | `app/.../ui` | Screens, colors and fonts |
 | `app/src/test` | Tests |
 | `design` | Design files and font licenses |

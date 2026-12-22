@@ -6,17 +6,38 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import com.aayanrehman.realphotostudio.camera.CameraLimits
+import com.aayanrehman.realphotostudio.camera.ProSettings
+import com.aayanrehman.realphotostudio.camera.moonSettings
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
+import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.Language
-import com.aayanrehman.realphotostudio.shoot.SHOTS
+import com.aayanrehman.realphotostudio.shoot.Edits
+import com.aayanrehman.realphotostudio.shoot.IDEAS
+import com.aayanrehman.realphotostudio.shoot.Idea
+import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -32,33 +53,17 @@ import org.robolectric.annotation.GraphicsMode
 class ShowcaseTest {
     @get:Rule val compose = createComposeRule()
 
-    private val scene = File("../design/art/camera_scene.jpg")
+    @get:Rule val folder = TemporaryFolder()
 
-    private fun save(name: String, content: @Composable () -> Unit) {
-        compose.setContent(content)
+    private val en = Language.ENGLISH
+    private val limits = CameraLimits(0.5f..10f, -12..12, true, 50..6400, 100_000L..1_000_000_000L, 10f)
+    private fun art(name: String) = File("src/main/res/drawable-nodpi/$name.jpg")
+
+    private val copied = copyShot(FaceReading(0.5f, 0.33f, 0.28f, 22f, 0f, 0f, 0.9f, 1f))
+
+    private fun shoot(name: String) {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screens/$name.png")
-    }
-
-    private fun home(name: String, done: Int, language: Language = Language.ENGLISH) {
-        compose.setContent {
-            GalleryTheme {
-                HomeContent(SHOTS.take(done).associate { it.id to scene }, language, Export.IDLE, true, {}, {}, {})
-            }
-        }
-        if (done > 0) waitForPhoto(SHOTS[0].title(language))
-        compose.onRoot().captureRoboImage("build/screens/$name.png")
-    }
-
-    private fun camera(name: String, cue: Cue, hold: Float = 0f, language: Language = Language.ENGLISH) = save(name) {
-        CameraTheme {
-            CameraContent(
-                SHOTS[0], DirectorState(cue, hold, speak = false, capture = false), null, language,
-                voiceOn = true, canSwitch = true, onClose = {}, onVoice = {}, onSwitch = {}, onShutter = {},
-            ) { modifier ->
-                Image(BitmapFactory.decodeFile(scene.path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-            }
-        }
     }
 
     /** Photos load on a different thread, which the test does not wait for by default. */
@@ -66,25 +71,126 @@ class ShowcaseTest {
         compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
     }
 
-    @Test fun homeStart() = home("1-home", done = 0)
-    @Test fun homeHindi() = home("1-home-hindi", done = 0, language = Language.HINDI)
-    @Test fun cameraFind() = camera("2-camera-find", Cue.FIND_FACE)
-    @Test fun cameraPose() = camera("3-camera-pose", Cue.CHIN_DOWN)
-    @Test fun cameraPoseHindi() = camera("3-camera-pose-hindi", Cue.CHIN_DOWN, language = Language.HINDI)
-    @Test fun cameraReady() = camera("4-camera-ready", Cue.HOLD, hold = 0.65f)
-    // These images are for checks only. The preview page does not use them.
-    @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun cameraSmallPhone() = camera("small-camera", Cue.FACE_THE_LIGHT)
+    private fun library() = listOf(
+        "a_portrait" to "portrait", "a_full" to "traditional", "a_formal" to "formal", "moon" to "moon",
+        "a_casual" to "casual", "b_formal" to "formal", "a_candid" to "candid", "b_portrait" to "headshot", "b_full" to "traditional",
+    ).mapIndexed { index, (picture, shot) ->
+        PhotoItem(art(picture).copyTo(File(folder.root, "${1_797_900_000_000 - index * 86_400_000L}-$shot.jpg")))
+    }
 
-    @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun homeSmallPhone() = home("small-home", done = 2)
+    private fun home(name: String, language: Language, photos: List<PhotoItem> = emptyList()) {
+        compose.setContent {
+            GalleryTheme {
+                TabFrame(Tab.HOME, language, {}, {}) { HomeScreen(photos, 17, language, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+            }
+        }
+        shoot(name)
+    }
 
-    @Test fun homeDone() = home("6-home-done", done = SHOTS.size)
+    private fun camera(
+        name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
+        language: Language = en, idea: Idea? = null, reference: String? = null,
+        settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
+    ) {
+        compose.setContent {
+            CameraTheme {
+                CameraContent(
+                    mode, shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false), settings, able, language,
+                    idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
+                ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
+            }
+        }
+        waitForPhoto(language.pick("Open the last photo", "पिछली फ़ोटो खोलें"))
+        if (reference != null) waitForPhoto("The photo to copy")
+        shoot(name)
+    }
+
+    private fun tabs(name: String, tab: Tab, wait: String? = null, content: @Composable () -> Unit) {
+        compose.setContent { GalleryTheme { TabFrame(tab, en, {}, {}, content) } }
+        wait?.let(::waitForPhoto)
+        shoot(name)
+    }
+
+    @Test fun homeEnglish() = home("home", en)
+    @Test fun homeHindi() = home("home-hindi", Language.HINDI)
+
+    @Test fun homeLower() {
+        home("home-lower-start", en, library())
+        compose.onNodeWithText("Your photos").performScrollTo()
+        compose.onRoot().performTouchInput { swipeUp() }
+        waitForPhoto("Portrait")
+        shoot("home-lower")
+    }
+
+    @Test fun ideas() = tabs("ideas", Tab.IDEAS) { IdeasScreen(en) {} }
+
+    @Test fun ideasFilter() {
+        tabs("ideas-all", Tab.IDEAS) { IdeasScreen(en) {} }
+        compose.onNode(hasText("Outfits") and isSelectable()).performClick()
+        shoot("ideas-outfits")
+        compose.onNodeWithText("Wear one plain color").assertExists()
+        compose.onNodeWithText("Laugh and look away").assertDoesNotExist()
+    }
+
+    @Test fun ideaDetail() {
+        var tried = 0
+        compose.setContent { GalleryTheme { IdeaScreen(IDEAS.first { it.id == "saree" }, en, {}) { tried++ } } }
+        shoot("idea")
+        compose.onNodeWithText("Try it now").performClick()
+        assertEquals(1, tried)
+    }
+
+    @Test fun guided() = camera("guided", CameraMode.GUIDED, "a_portrait", cue = Cue.SMILE)
+    @Test fun guidedHindi() = camera("guided-hindi", CameraMode.GUIDED, "a_portrait", cue = Cue.CHIN_DOWN, language = Language.HINDI)
+    @Test fun guidedReady() = camera("guided-ready", CameraMode.GUIDED, "b_portrait", Shots.headshot, Cue.HOLD, hold = 0.65f)
+    @Test fun guidedIdea() =
+        camera("guided-idea", CameraMode.GUIDED, "a_candid", Shots.candid, Cue.TURN_SLIGHTLY, idea = IDEAS.first { it.id == "laugh-away" })
+    @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "b_portrait", copied, Cue.STEP_BACK, reference = "a_candid")
+    @Test fun photo() = camera("photo", CameraMode.PHOTO, "a_casual", settings = CameraSettings(Flash.AUTO, timer = 3, grid = true))
+    @Test fun pro() = camera("pro", CameraMode.PRO, "b_full", settings = CameraSettings(pro = ProSettings(iso = 200, shutter = 8_000_000)))
+    @Test fun moon() = camera("moon", CameraMode.MOON, "moon", settings = CameraSettings(zoom = 10f, pro = moonSettings(limits)))
+
+    @Test fun photos() {
+        val all = library()
+        tabs("photos", Tab.PHOTOS, "Moon") { PhotosScreen(all, en, {}, {}) }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Candid")).fetchSemanticsNodes().isNotEmpty() }
+        shoot("photos")
+    }
+
+    @Test fun photosEmpty() = tabs("photos-empty", Tab.PHOTOS) { PhotosScreen(emptyList(), en, {}, {}) }
+
+    @Test fun viewer() {
+        val all = library()
+        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, en, {}, {}, {}, {}, {}) } }
+        waitForPhoto("Traditional")
+        shoot("viewer")
+    }
+
+    @Test fun editor() {
+        compose.setContent {
+            CameraTheme {
+                EditScreen(BitmapFactory.decodeFile(art("a_candid").path), false, en, {}, {}, Edits(brightness = 0.2f, warmth = 0.3f))
+            }
+        }
+        shoot("edit")
+        compose.onNodeWithText("Crop").performClick()
+        compose.onNodeWithText("Square").performClick()
+        shoot("edit-crop")
+    }
 
     @Test fun review() {
-        compose.setContent { CameraTheme { ReviewScreen(scene, SHOTS[0], Language.ENGLISH, {}, {}) } }
-        waitForPhoto(SHOTS[0].title(Language.ENGLISH))
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/screens/5-review.png")
+        compose.setContent { CameraTheme { ReviewScreen(art("a_portrait"), Shots.portrait, Pack.MATRIMONY, en, {}, {}) } }
+        waitForPhoto("Portrait")
+        shoot("review")
     }
+
+    // A small, low-cost phone. It has no manual control.
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallHome() = home("small-home", en)
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallGuided() = camera("small-guided", CameraMode.GUIDED, "a_portrait", cue = Cue.FACE_THE_LIGHT)
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallPro() = camera("small-pro", CameraMode.PRO, "b_portrait", able = CameraLimits(1f..4f, -6..6, true))
 }

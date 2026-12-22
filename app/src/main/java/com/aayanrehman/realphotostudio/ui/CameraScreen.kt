@@ -9,7 +9,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,19 +51,44 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.FrameAnalyzer
+import com.aayanrehman.realphotostudio.camera.ProSettings
+import com.aayanrehman.realphotostudio.camera.applySettings
+import com.aayanrehman.realphotostudio.camera.moonSettings
+import com.aayanrehman.realphotostudio.camera.readLimits
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.Director
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.Voice
+import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
+import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.quickIdeas
 import java.io.File
+import java.util.Calendar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
-fun CameraScreen(shot: Shot, output: File, language: Language, onClose: () -> Unit, onPhoto: () -> Unit) {
+fun CameraScreen(
+    mode: CameraMode,
+    shot: Shot,
+    shots: List<Shot>,
+    firstIdea: Idea?,
+    reference: File?,
+    lastPhoto: File?,
+    output: File,
+    language: Language,
+    onMode: (CameraMode) -> Unit,
+    onShot: (Shot) -> Unit,
+    onClose: () -> Unit,
+    onLastPhoto: () -> Unit,
+    onPhoto: (CameraMode) -> Unit,
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -74,7 +102,7 @@ fun CameraScreen(shot: Shot, output: File, language: Language, onClose: () -> Un
     }
 
     if (granted) {
-        LiveDirector(shot, output, language, onClose, onPhoto)
+        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, output, language, onMode, onShot, onClose, onLastPhoto, onPhoto)
         return
     }
 
@@ -84,7 +112,7 @@ fun CameraScreen(shot: Shot, output: File, language: Language, onClose: () -> Un
         Arrangement.Bottom,
     ) {
         Text(
-            language.pick("The director needs your camera.", "निर्देशन के लिए कैमरा चाहिए।"),
+            language.pick("Allow the camera to take photos.", "फ़ोटो लेने के लिए कैमरा चालू कीजिए।"),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -113,25 +141,49 @@ fun CameraScreen(shot: Shot, output: File, language: Language, onClose: () -> Un
 }
 
 @Composable
-private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: () -> Unit, onPhoto: () -> Unit) {
+private fun LiveCamera(
+    mode: CameraMode,
+    shot: Shot,
+    shots: List<Shot>,
+    firstIdea: Idea?,
+    reference: File?,
+    lastPhoto: File?,
+    output: File,
+    language: Language,
+    onMode: (CameraMode) -> Unit,
+    onShot: (Shot) -> Unit,
+    onClose: () -> Unit,
+    onLastPhoto: () -> Unit,
+    onPhoto: (CameraMode) -> Unit,
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val currentOnPhoto by rememberUpdatedState(onPhoto)
 
-    var frontCamera by rememberSaveable { mutableStateOf(true) }
+    val currentMode by rememberUpdatedState(mode)
+    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED) }
+    var settings by remember { mutableStateOf(CameraSettings()) }
+    var limits by remember { mutableStateOf(CameraLimits()) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
     var canSwitch by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }
     var taking by remember { mutableStateOf(false) }
-    var voiceOn by rememberSaveable { mutableStateOf(true) }
-    var state by remember { mutableStateOf(DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)) }
+    var countdown by remember { mutableIntStateOf(0) }
+    var timer by remember { mutableStateOf<Job?>(null) }
+    var idea by remember { mutableStateOf(firstIdea) }
+    var ideaTurn by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf(Waiting) }
 
-    val previewView = remember { PreviewView(context).apply {
+    val previewView = remember {
+        PreviewView(context).apply {
             // The glass can blur the live preview only in this mode.
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FIT_CENTER
-        } }
+        }
+    }
     val capture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -148,14 +200,18 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
     }
 
     fun takePhoto() {
-        if (taking) return
+        if (taking || camera == null) return
         taking = true
+        val takenIn = currentMode
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         capture.takePicture(
             ImageCapture.OutputFileOptions.Builder(output).build(),
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(results: ImageCapture.OutputFileResults) = currentOnPhoto()
+                override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+                    currentOnPhoto(takenIn)
+                    taking = false
+                }
 
                 override fun onError(exception: ImageCaptureException) {
                     problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
@@ -166,12 +222,31 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
         )
     }
 
-    LaunchedEffect(frontCamera, attempt, shot.id, language) {
+    /** Starts the timer when it is on. A second tap stops it. */
+    fun shutter() {
+        if (countdown > 0) {
+            timer?.cancel()
+            countdown = 0
+            return
+        }
+        if (settings.timer == 0) return takePhoto()
+        timer = scope.launch {
+            for (second in settings.timer downTo 1) {
+                countdown = second
+                delay(1_000)
+            }
+            countdown = 0
+            takePhoto()
+        }
+    }
+
+    LaunchedEffect(mode, frontCamera, attempt, shot.id, language) {
         // After a failed photo, show the message for a short time. Then start again.
         if (problem != null) {
             delay(2_500)
             problem = null
         }
+        state = Waiting
         val provider = try {
             ProcessCameraProvider.awaitInstance(context)
         } catch (_: IllegalStateException) {
@@ -184,57 +259,107 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
             problem = language.pick("This device has no camera.", "इस डिवाइस में कैमरा नहीं है।")
             return@LaunchedEffect
         }
-        canSwitch = hasFront && hasBack
-        val selector = if ((frontCamera && hasFront) || !hasBack) {
-            CameraSelector.DEFAULT_FRONT_CAMERA
-        } else {
-            CameraSelector.DEFAULT_BACK_CAMERA
-        }
+        canSwitch = hasFront && hasBack && mode != CameraMode.MOON
+        val useFront = !hasBack || (hasFront && frontCamera && mode != CameraMode.MOON)
+        val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
 
-        val director = Director(shot.spec)
         var active = true
-        val analyzer = FrameAnalyzer { reading ->
-            if (active && !taking) {
-                state = director.update(reading, SystemClock.elapsedRealtime())
-                if (state.speak && voiceOn) voice.say(state.cue.text(language))
-                if (state.capture) takePhoto()
-            }
-        }
+        var analyzer: FrameAnalyzer? = null
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).build()
-        analysis.setAnalyzer(ContextCompat.getMainExecutor(context), analyzer)
+        if (mode == CameraMode.GUIDED) {
+            val director = Director(shot.spec)
+            analyzer = FrameAnalyzer { reading ->
+                if (active && !taking && countdown == 0) {
+                    state = director.update(reading, SystemClock.elapsedRealtime())
+                    if (state.speak && settings.voice) voice.say(state.cue.text(language))
+                    if (state.capture) takePhoto()
+                }
+            }
+            analysis.setAnalyzer(ContextCompat.getMainExecutor(context), analyzer)
+        }
         val preview = Preview.Builder().setResolutionSelector(FourByThree).build()
         preview.surfaceProvider = previewView.surfaceProvider
+        val useCases = listOfNotNull(preview, capture, analysis.takeIf { analyzer != null }).toTypedArray()
 
         try {
             provider.unbindAll()
-            provider.bindToLifecycle(owner, selector, preview, analysis, capture)
+            val bound = provider.bindToLifecycle(owner, selector, *useCases)
+            limits = readLimits(bound)
+            settings = settings.copy(
+                zoom = if (mode == CameraMode.MOON) limits.zoom.endInclusive.coerceAtMost(10f) else 1f.coerceIn(limits.zoom),
+                exposure = if (mode == CameraMode.MOON) limits.exposure.first else 0,
+                pro = if (mode == CameraMode.MOON) moonSettings(limits) else ProSettings(),
+            )
+            camera = bound
             awaitCancellation()
         } catch (_: IllegalArgumentException) {
             problem = language.pick("The camera did not start.", "कैमरा शुरू नहीं हुआ।")
         } finally {
             active = false
+            camera = null
+            timer?.cancel()
+            countdown = 0
             analysis.clearAnalyzer()
-            provider.unbind(preview, analysis, capture)
-            analyzer.close()
+            provider.unbind(*useCases)
+            analyzer?.close()
+        }
+    }
+
+    // Each effect sends one value to the camera when that value changes.
+    LaunchedEffect(camera, settings.zoom) { camera?.cameraControl?.setZoomRatio(settings.zoom.coerceIn(limits.zoom)) }
+    LaunchedEffect(camera, settings.exposure) {
+        if (settings.exposure in limits.exposure) camera?.cameraControl?.setExposureCompensationIndex(settings.exposure)
+    }
+    LaunchedEffect(camera, settings.pro) { camera?.let { applySettings(it, settings.pro, limits) } }
+    LaunchedEffect(mode, settings.flash) {
+        capture.flashMode = when {
+            mode == CameraMode.PRO || mode == CameraMode.MOON -> ImageCapture.FLASH_MODE_OFF
+            settings.flash == Flash.ON -> ImageCapture.FLASH_MODE_ON
+            settings.flash == Flash.AUTO -> ImageCapture.FLASH_MODE_AUTO
+            else -> ImageCapture.FLASH_MODE_OFF
         }
     }
 
     CameraContent(
+        mode = mode,
         shot = shot,
+        shots = shots,
         state = state,
-        problem = problem,
+        settings = settings,
+        limits = limits,
         language = language,
-        voiceOn = voiceOn,
+        problem = problem,
+        countdown = countdown,
+        idea = idea.takeIf { mode == CameraMode.GUIDED || mode == CameraMode.PHOTO },
+        reference = reference.takeIf { mode == CameraMode.GUIDED && shot.id == COPY_SHOT_ID },
+        lastPhoto = lastPhoto,
         canSwitch = canSwitch,
-        onClose = onClose,
-        onVoice = {
-            voiceOn = !voiceOn
-            if (!voiceOn) voice.stop()
+        onMode = onMode,
+        onShot = onShot,
+        onSettings = {
+            if (settings.voice && !it.voice) voice.stop()
+            settings = it
         },
+        onIdea = {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            idea = quickIdeas(hour, shot, count = 1, turn = ideaTurn++).firstOrNull()
+        },
+        onIdeaClose = { idea = null },
+        onFocus = { point ->
+            // A manual focus stays where the user put it.
+            if (settings.pro.focus == null) {
+                val spot = previewView.meteringPointFactory.createPoint(point.x * previewView.width, point.y * previewView.height)
+                camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(spot).build())
+            }
+        },
+        onClose = onClose,
         onSwitch = { frontCamera = !frontCamera },
-        onShutter = ::takePhoto,
+        onShutter = ::shutter,
+        onLastPhoto = onLastPhoto,
     ) { modifier -> AndroidView({ previewView }, modifier) }
 }
+
+private val Waiting = DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)
 
 private val FourByThree = ResolutionSelector.Builder()
     .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO))

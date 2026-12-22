@@ -1,0 +1,188 @@
+package com.aayanrehman.realphotostudio.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.aayanrehman.realphotostudio.R
+import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
+import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.Shots
+import com.composables.icons.lucide.R as Lucide
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+fun PhotoItem.title(language: Language): String = Shots.byId(shotId)?.title?.of(language) ?: when (shotId) {
+    COPY_SHOT_ID -> language.pick("Copied pose", "फ़ोटो जैसा पोज़")
+    CameraMode.MOON.photoId -> language.pick("Moon", "चाँद")
+    else -> language.pick("Photo", "फ़ोटो")
+}
+
+@Composable
+fun PhotosScreen(photos: List<PhotoItem>, language: Language, onPhoto: (PhotoItem) -> Unit, onCamera: () -> Unit) {
+    if (photos.isEmpty()) return NoPhotos(language, onCamera)
+    LazyVerticalGrid(
+        GridCells.Fixed(3),
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            ScreenTitle(
+                language.pick("Photos", "फ़ोटो"),
+                language.pick("Only you can see these. They stay on this phone.", "ये सिर्फ़ आप देख सकते हैं। ये इसी फ़ोन में रहती हैं।"),
+            )
+        }
+        items(photos, key = { it.file.name }) { photo ->
+            Photo(
+                photo.file, photo.title(language), 8, ContentScale.Crop,
+                Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).clickable(role = Role.Button) { onPhoto(photo) },
+            )
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.navigationBarsPadding().height(BarSpace)) }
+    }
+}
+
+@Composable
+private fun NoPhotos(language: Language, onCamera: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 32.dp).padding(bottom = BarSpace),
+        Arrangement.Center,
+        Alignment.CenterHorizontally,
+    ) {
+        Image(painterResource(R.drawable.a_candid), null, Modifier.size(190.dp, 240.dp).clip(CardShape), FaceCrop, ContentScale.Crop)
+        Text(
+            language.pick("Your first photo goes here", "आपकी पहली फ़ोटो यहाँ दिखेगी"),
+            Modifier.padding(top = 24.dp),
+            style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+        )
+        Text(
+            language.pick("Take one with the guide, or use the usual camera.", "गाइड के साथ लीजिए, या सामान्य कैमरे से।"),
+            Modifier.padding(top = 6.dp, bottom = 20.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
+        PrimaryButton(language.pick("Open the camera", "कैमरा खोलें"), icon = Lucide.drawable.lucide_ic_camera, onClick = onCamera)
+    }
+}
+
+/** One photo on a dark screen. Swipe to see the next one. */
+@Composable
+fun ViewerScreen(
+    photos: List<PhotoItem>,
+    start: PhotoItem,
+    canExport: Boolean,
+    language: Language,
+    onBack: () -> Unit,
+    onShare: (PhotoItem) -> Unit,
+    onEdit: (PhotoItem) -> Unit,
+    onSave: (PhotoItem) -> Unit,
+    onDelete: (PhotoItem) -> Unit,
+) {
+    val pager = rememberPagerState(photos.indexOf(start).coerceAtLeast(0)) { photos.size }
+    var confirm by remember { mutableStateOf<PhotoItem?>(null) }
+    val photo = photos.getOrNull(pager.currentPage) ?: return
+    val colors = MaterialTheme.colorScheme
+
+    Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ToolButton(Lucide.drawable.lucide_ic_arrow_left, language.pick("Back", "वापस"), onClick = onBack)
+            Column(Modifier.padding(start = 6.dp)) {
+                Text(photo.title(language), style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
+                val locale = if (language == Language.HINDI) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
+                Text(
+                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(photo.takenAt)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].file.name }) { page ->
+            Photo(photos[page].file, photos[page].title(language), 2, ContentScale.Fit, Modifier.fillMaxSize())
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
+            val item = Modifier.weight(1f)
+            LabeledAction(Lucide.drawable.lucide_ic_share_2, language.pick("Share", "शेयर"), item) { onShare(photo) }
+            LabeledAction(Lucide.drawable.lucide_ic_sliders_horizontal, language.pick("Edit", "एडिट"), item) { onEdit(photo) }
+            if (canExport) LabeledAction(Lucide.drawable.lucide_ic_download, language.pick("Save", "सेव"), item) { onSave(photo) }
+            LabeledAction(Lucide.drawable.lucide_ic_trash_2, language.pick("Delete", "हटाएँ"), item) { confirm = photo }
+        }
+    }
+
+    confirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(language.pick("Delete this photo?", "यह फ़ोटो हटाएँ?"), style = MaterialTheme.typography.titleLarge) },
+            text = { Text(language.pick("You cannot get it back from this app.", "यह इस ऐप में वापस नहीं आएगी।"), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton({ confirm = null; onDelete(target) }) {
+                    Text(language.pick("Delete", "हटाएँ"), style = MaterialTheme.typography.labelLarge, color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton({ confirm = null }) { Text(language.pick("Keep", "रखें"), style = MaterialTheme.typography.labelLarge) }
+            },
+        )
+    }
+}
+
+@Composable
+fun LabeledAction(
+    @DrawableRes icon: Int,
+    text: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+    Column(
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick),
+        Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(23.dp), color)
+        Text(text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+    }
+}

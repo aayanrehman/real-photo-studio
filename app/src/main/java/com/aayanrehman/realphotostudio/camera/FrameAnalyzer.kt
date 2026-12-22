@@ -57,20 +57,20 @@ class FrameAnalyzer(private val onReading: (FrameReading) -> Unit) : ImageAnalys
         )
     }
 
-    private fun Face.toReading(width: Int, height: Int): FaceReading {
-        val left = leftEyeOpenProbability
-        val right = rightEyeOpenProbability
-        return FaceReading(
-            centerX = boundingBox.exactCenterX() / width,
-            centerY = boundingBox.exactCenterY() / height,
-            height = boundingBox.height().toFloat() / height,
-            yaw = headEulerAngleY,
-            pitch = headEulerAngleX,
-            roll = headEulerAngleZ,
-            smile = smilingProbability,
-            eyesOpen = if (left != null && right != null) minOf(left, right) else null,
-        )
-    }
-
     override fun close() = detector.close()
+}
+
+internal fun Face.toReading(width: Int, height: Int): FaceReading {
+    val left = leftEyeOpenProbability
+    val right = rightEyeOpenProbability
+    return FaceReading(
+        centerX = boundingBox.exactCenterX() / width,
+        centerY = boundingBox.exactCenterY() / height,
+        height = boundingBox.height().toFloat() / height,
+        yaw = headEulerAngleY,
+        pitch = headEulerAngleX,
+        roll = headEulerAngleZ,
+        smile = smilingProbability,
+        eyesOpen = if (left != null && right != null) minOf(left, right) else null,
+    )
 }

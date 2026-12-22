@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.Shot
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
@@ -28,41 +29,30 @@ import java.io.File
 
 /** The photo is sharp in the middle. The same photo, behind glass, fills the screen. */
 @Composable
-fun ReviewScreen(photo: File, shot: Shot, language: Language, onRetake: () -> Unit, onKeep: () -> Unit) {
+fun ReviewScreen(photo: File, shot: Shot, pack: Pack?, language: Language, onRetake: () -> Unit, onKeep: () -> Unit) {
     val glass = rememberHazeState()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Photo(photo, null, 8, ContentScale.Crop, Modifier.fillMaxSize().hazeSource(glass))
-        Column(
-            Modifier.fillMaxSize().glass(glass, RectangleShape, dark = true, edge = false).safeDrawingPadding().padding(16.dp),
-        ) {
+        Column(Modifier.fillMaxSize().glass(glass, RectangleShape, dark = true, edge = false).safeDrawingPadding().padding(16.dp)) {
             Text(
-                shot.title(language),
-                Modifier.padding(start = 4.dp, top = 4.dp),
-                style = MaterialTheme.typography.headlineSmall,
+                language.pick("Happy with this one?", "यह तस्वीर पसंद आई?"),
+                Modifier.padding(start = 4.dp, top = 8.dp),
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            val place = pack?.let { " · ${it.shots.indexOf(shot) + 1}/${it.shots.size}" }.orEmpty()
             Text(
-                language.pick("Do you like this one?", "क्या यह तस्वीर पसंद है?"),
+                shot.title.of(language) + place,
                 Modifier.padding(start = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
             )
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
-                Photo(
-                    photo,
-                    shot.title(language),
-                    2,
-                    ContentScale.Crop,
-                    Modifier.aspectRatio(3f / 4f).clip(PanelShape),
-                )
+                Photo(photo, shot.title.of(language), 2, ContentScale.Crop, Modifier.aspectRatio(3f / 4f).clip(PanelShape))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton(
-                    language.pick("Retake", "फिर से लें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_rotate_ccw, onClick = onRetake,
-                )
-                PrimaryButton(
-                    language.pick("Keep", "रखें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_check, onClick = onKeep,
-                )
+                SecondaryButton(language.pick("Retake", "फिर से लें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_rotate_ccw, onClick = onRetake)
+                PrimaryButton(language.pick("Keep", "रखें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_check, onClick = onKeep)
             }
         }
     }

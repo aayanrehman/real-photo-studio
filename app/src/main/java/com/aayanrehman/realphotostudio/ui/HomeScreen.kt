@@ -1,12 +1,14 @@
 package com.aayanrehman.realphotostudio.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,230 +19,126 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
-import com.aayanrehman.realphotostudio.shoot.PhotoStore
-import com.aayanrehman.realphotostudio.shoot.SHOTS
-import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.Idea
+import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.quickIdeas
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-enum class Export { IDLE, BUSY, DONE, FAILED }
 
 @Composable
-fun HomeScreen(store: PhotoStore, language: Language, onLanguage: (Language) -> Unit, onShot: (Shot) -> Unit) {
-    val photos = remember { SHOTS.mapNotNull { shot -> store.kept(shot.id)?.let { shot.id to it } }.toMap() }
-    var export by remember { mutableStateOf(Export.IDLE) }
-    val scope = rememberCoroutineScope()
-
-    HomeContent(
-        photos = photos,
-        language = language,
-        export = export,
-        canExport = store.canExport,
-        onLanguage = onLanguage,
-        onShot = onShot,
-        onExport = {
-            export = Export.BUSY
-            scope.launch {
-                export = try {
-                    withContext(Dispatchers.IO) { photos.values.forEach(store::export) }
-                    Export.DONE
-                } catch (_: IOException) {
-                    Export.FAILED
-                }
-            }
-        },
-    )
-}
-
-@Composable
-fun HomeContent(
-    photos: Map<String, File>,
+fun HomeScreen(
+    photos: List<PhotoItem>,
+    hour: Int,
     language: Language,
-    export: Export,
-    canExport: Boolean,
     onLanguage: (Language) -> Unit,
-    onShot: (Shot) -> Unit,
-    onExport: () -> Unit,
+    onPack: (Pack) -> Unit,
+    onIdea: (Idea) -> Unit,
+    onAllIdeas: () -> Unit,
+    onCopy: () -> Unit,
+    onMoon: () -> Unit,
+    onPro: () -> Unit,
+    onPhoto: (PhotoItem) -> Unit,
+    onAllPhotos: () -> Unit,
 ) {
-    val glass = rememberHazeState()
-    val next = SHOTS.firstOrNull { it.id !in photos }
-
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().hazeSource(glass).verticalScroll(rememberScrollState())) {
-            Hero(photos.size, language)
-            Column(Modifier.padding(horizontal = 16.dp).padding(top = 18.dp), Arrangement.spacedBy(12.dp)) {
-                SHOTS.chunked(2).forEach { row ->
-                    Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
-                        row.forEach { shot ->
-                            ShotCard(shot, photos[shot.id], shot == next, language, Modifier.weight(1f).fillMaxHeight()) { onShot(shot) }
-                        }
-                    }
-                }
-            }
-            // Lets the last cards scroll above the glass bar.
-            Box(Modifier.navigationBarsPadding().height(124.dp))
-        }
-
-        Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) {
-            LanguageSwitch(language, glass, onLanguage)
-        }
-        ActionBar(
-            started = photos.isNotEmpty(),
-            finished = next == null,
-            language = language,
-            export = export,
-            canExport = canExport,
-            onNext = { next?.let(onShot) },
-            onExport = onExport,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).glass(glass),
-        )
-    }
-}
-
-@Composable
-private fun Hero(done: Int, language: Language) {
-    val glass = rememberHazeState()
-    Box(Modifier.fillMaxWidth().aspectRatio(0.92f)) {
-        Image(
-            painterResource(R.drawable.home_hero),
-            null,
-            Modifier.fillMaxSize().hazeSource(glass),
-            contentScale = ContentScale.Crop,
-        )
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth().glass(glass).padding(20.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 16.dp, top = 10.dp, bottom = 12.dp),
+            Arrangement.SpaceBetween,
+            Alignment.CenterVertically,
         ) {
+            Text("Real Photo Studio", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            LanguageSwitch(language, onLanguage)
+        }
+        Hero(language) { onPack(Pack.MATRIMONY) }
+
+        SectionTitle(language.pick("Good for right now", "अभी के लिए सही"), Modifier.padding(top = 14.dp), language.pick("All ideas", "सभी आइडिया"), onAllIdeas)
+        CardRow(quickIdeas(hour, count = 6)) { idea ->
+            PictureCard(idea.example, idea.title.of(language), Modifier.size(156.dp, 204.dp), topLabel = idea.kind.title.of(language), icon = idea.kind.icon) { onIdea(idea) }
+        }
+
+        SectionTitle(language.pick("Guided shoots", "निर्देशित शूट"), Modifier.padding(top = 14.dp))
+        CardRow(Pack.entries) { pack ->
+            val done = pack.shots.count { shot -> photos.any { it.shotId == shot.id } }
+            val count = when {
+                done > 0 -> language.pick("$done of ${pack.shots.size} done", "${pack.shots.size} में से $done पूरी")
+                pack.shots.size == 1 -> language.pick("1 photo", "1 फ़ोटो")
+                else -> language.pick("${pack.shots.size} photos", "${pack.shots.size} फ़ोटो")
+            }
+            PictureCard(pack.cover, pack.title.of(language), Modifier.size(248.dp, 190.dp), pack.detail.of(language), count) { onPack(pack) }
+        }
+
+        SectionTitle(language.pick("Tools", "टूल"), Modifier.padding(top = 14.dp))
+        Row(Modifier.padding(horizontal = ScreenEdge).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+            val tile = Modifier.weight(1f).fillMaxHeight()
+            Tool(Lucide.drawable.lucide_ic_image_plus, language.pick("Copy a photo", "फ़ोटो जैसा पोज़"), language.pick("Match its pose", "वही पोज़ बनाइए"), tile, onCopy)
+            Tool(Lucide.drawable.lucide_ic_moon, language.pick("Moon", "चाँद"), language.pick("Clear, not a white dot", "साफ़ चाँद"), tile, onMoon)
+            Tool(Lucide.drawable.lucide_ic_aperture, language.pick("Pro camera", "प्रो कैमरा"), language.pick("ISO, shutter, focus", "ISO, शटर, फ़ोकस"), tile, onPro)
+        }
+
+        if (photos.isNotEmpty()) {
+            SectionTitle(language.pick("Your photos", "आपकी तस्वीरें"), Modifier.padding(top = 14.dp), language.pick("See all", "सभी देखें"), onAllPhotos)
+            CardRow(photos.take(10)) { photo ->
+                Photo(
+                    photo.file, photo.title(language), 8, ContentScale.Crop,
+                    Modifier.size(104.dp, 138.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onPhoto(photo) },
+                )
+            }
+        }
+        Box(Modifier.navigationBarsPadding().height(BarSpace))
+    }
+}
+
+@Composable
+private fun Hero(language: Language, onStart: () -> Unit) {
+    val glass = rememberHazeState()
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(0.86f).clip(RoundedCornerShape(28.dp))) {
+        Image(painterResource(R.drawable.a_casual), null, Modifier.fillMaxSize().hazeSource(glass), Alignment.TopCenter, ContentScale.Crop)
+        Column(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(glass).padding(16.dp)) {
             Text(
-                language.pick("Your real photos,\nwell directed.", "आपकी असली तस्वीरें,\nसही निर्देशन में।"),
-                style = MaterialTheme.typography.displaySmall,
+                language.pick("You, on your best day.", "आप, अपने सबसे अच्छे दिन पर।"),
+                Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            Text(
-                when (done) {
-                    0 -> language.pick("Four photos. A voice guides you.", "चार तस्वीरें। आवाज़ राह दिखाएगी।")
-                    SHOTS.size -> language.pick("Your set is ready.", "आपका सेट तैयार है।")
-                    else -> language.pick("$done of ${SHOTS.size} photos done", "${SHOTS.size} में से $done तस्वीरें पूरी")
-                },
-                Modifier.padding(top = 6.dp, bottom = 14.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-            )
-            StepProgress(done, SHOTS.size)
+
+            PrimaryButton(language.pick("Start a guided shoot", "निर्देशित शूट शुरू करें"), Modifier.fillMaxWidth(), Lucide.drawable.lucide_ic_scan_face, onClick = onStart)
         }
     }
 }
 
 @Composable
-private fun ActionBar(
-    started: Boolean,
-    finished: Boolean,
-    language: Language,
-    export: Export,
-    canExport: Boolean,
-    onNext: () -> Unit,
-    onExport: () -> Unit,
-    modifier: Modifier,
-) {
-    Column(modifier.padding(10.dp)) {
-        val status = when (export) {
-            Export.DONE -> language.pick("Saved to your gallery.", "गैलरी में सेव हो गया।")
-            Export.FAILED -> language.pick("The photos did not save. Try again.", "सेव नहीं हुआ। फिर कोशिश कीजिए।")
-            else -> null
-        }
-        status?.let {
-            Text(
-                it,
-                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp, top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val canSave = export != Export.BUSY && export != Export.DONE
-            val save = language.pick("Save photos", "सेव करें")
-            if (started && canExport && !finished) {
-                SecondaryButton(save, Modifier.weight(1f), Lucide.drawable.lucide_ic_download, canSave, onExport)
-            }
-            if (!finished) {
-                val text = if (started) language.pick("Continue", "आगे बढ़ें") else language.pick("Start the shoot", "शूट शुरू करें")
-                PrimaryButton(text, Modifier.weight(1f), Lucide.drawable.lucide_ic_camera, onClick = onNext)
-            } else if (canExport) {
-                PrimaryButton(save, Modifier.weight(1f), Lucide.drawable.lucide_ic_download, canSave, onExport)
-            }
-        }
+private fun <T> CardRow(list: List<T>, card: @Composable (T) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = ScreenEdge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(list) { card(it) }
     }
 }
 
-/** A print on the contact sheet. An empty print shows the framing of that photo. */
 @Composable
-private fun ShotCard(shot: Shot, photo: File?, isNext: Boolean, language: Language, modifier: Modifier, onClick: () -> Unit) {
+private fun Tool(@DrawableRes icon: Int, title: String, detail: String, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(if (isNext) 1.5.dp else 1.dp, if (isNext) colors.secondary else colors.outline),
-    ) {
-        Column(Modifier.padding(8.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(0.9f).clip(RoundedCornerShape(12.dp)).background(colors.background)) {
-                if (photo != null) {
-                    Photo(photo, shot.title(language), 8, ContentScale.Crop, Modifier.fillMaxSize())
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(colors.primary, CircleShape),
-                        Alignment.Center,
-                    ) {
-                        Icon(painterResource(Lucide.drawable.lucide_ic_check), null, Modifier.size(14.dp), colors.onPrimary)
-                    }
-                } else {
-                    Silhouette(
-                        shot.spec,
-                        colors.secondary.copy(alpha = 0.55f),
-                        Modifier.fillMaxSize(),
-                        fill = colors.outline.copy(alpha = 0.55f),
-                    )
-                }
-            }
-            Text(
-                shot.title(language),
-                Modifier.padding(start = 6.dp, top = 10.dp),
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.onSurface,
-            )
-            Text(
-                shot.tip(language),
-                Modifier.padding(start = 6.dp, end = 4.dp, bottom = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-        }
+    Column(modifier.clip(CardShape).background(colors.surfaceVariant).clickable(role = Role.Button, onClick = onClick).padding(14.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(24.dp), colors.onSurface)
+        Text(title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
