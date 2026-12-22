@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Viewfinder corners around a lens. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36,46 V36 H46 M62,36 H72 V46 M72,62 V72 H62 M46,72 H36 V62"
+        android:strokeWidth="3"
+        android:strokeColor="#D4A853"
+        android:strokeLineCap="square" />
+    <path
+        android:pathData="M54,45 A9,9 0 1,1 53.99,45 Z"
+        android:strokeWidth="3"
+        android:strokeColor="#F3EFE7" />
+    <path
+        android:fillColor="#D4A853"
+        android:pathData="M54,51 A3,3 0 1,1 53.99,51 Z" />
+</vector>
