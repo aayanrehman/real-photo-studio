@@ -19,26 +19,13 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,21 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -147,9 +124,14 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
     var attempt by remember { mutableIntStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }
     var taking by remember { mutableStateOf(false) }
+    var voiceOn by rememberSaveable { mutableStateOf(true) }
     var state by remember { mutableStateOf(DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)) }
 
-    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    val previewView = remember { PreviewView(context).apply {
+            // The glass can blur the live preview only in this mode.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+        } }
     val capture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -214,7 +196,7 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
         val analyzer = FrameAnalyzer { reading ->
             if (active && !taking) {
                 state = director.update(reading, SystemClock.elapsedRealtime())
-                if (state.speak) voice.say(state.cue.text(language))
+                if (state.speak && voiceOn) voice.say(state.cue.text(language))
                 if (state.capture) takePhoto()
             }
         }
@@ -237,100 +219,23 @@ private fun LiveDirector(shot: Shot, output: File, language: Language, onClose: 
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            TextButton(onClose) { Text(language.pick("Close", "बंद करें"), style = MaterialTheme.typography.labelLarge) }
-            Text(
-                shot.title(language),
-                Modifier.padding(end = 12.dp),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            Box(Modifier.aspectRatio(3f / 4f)) {
-                AndroidView({ previewView }, Modifier.fillMaxSize())
-                Brackets(ready = state.cue == Cue.HOLD)
-            }
-        }
-
-        AnimatedContent(problem ?: state.cue.text(language), Modifier.fillMaxWidth(), label = "cue") { text ->
-            Text(
-                text,
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-        }
-
-        Box(Modifier.fillMaxWidth().height(104.dp).padding(bottom = 12.dp)) {
-            Shutter(
-                progress = state.holdProgress,
-                label = language.pick("Take the photo now", "अभी फ़ोटो लें"),
-                modifier = Modifier.align(Alignment.Center),
-                onClick = ::takePhoto,
-            )
-            if (canSwitch) {
-                TextButton({ frontCamera = !frontCamera }, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
-                    Text(language.pick("Flip", "पलटें"), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-    }
+    CameraContent(
+        shot = shot,
+        state = state,
+        problem = problem,
+        language = language,
+        voiceOn = voiceOn,
+        canSwitch = canSwitch,
+        onClose = onClose,
+        onVoice = {
+            voiceOn = !voiceOn
+            if (!voiceOn) voice.stop()
+        },
+        onSwitch = { frontCamera = !frontCamera },
+        onShutter = ::takePhoto,
+    ) { modifier -> AndroidView({ previewView }, modifier) }
 }
 
 private val FourByThree = ResolutionSelector.Builder()
     .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO))
     .build()
-
-private val LockEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-
-/** The viewfinder corners close in and turn green when the pose and light are correct. */
-@Composable
-private fun Brackets(ready: Boolean) {
-    val color by animateColorAsState(
-        if (ready) Ready else MaterialTheme.colorScheme.onBackground, tween(220, easing = LockEasing), label = "color",
-    )
-    val inset by animateDpAsState(if (ready) 26.dp else 20.dp, tween(220, easing = LockEasing), label = "inset")
-    Canvas(Modifier.fillMaxSize()) {
-        val i = inset.toPx()
-        val length = 28.dp.toPx()
-        val width = 2.dp.toPx()
-        for (right in listOf(false, true)) {
-            for (bottom in listOf(false, true)) {
-                val corner = Offset(if (right) size.width - i else i, if (bottom) size.height - i else i)
-                val dx = if (right) -length else length
-                val dy = if (bottom) -length else length
-                drawLine(color, corner, corner.copy(x = corner.x + dx), width, StrokeCap.Square)
-                drawLine(color, corner, corner.copy(y = corner.y + dy), width, StrokeCap.Square)
-            }
-        }
-    }
-}
-
-/** The ring fills during the hold. A tap takes the photo at any time. */
-@Composable
-private fun Shutter(progress: Float, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val track = MaterialTheme.colorScheme.outline
-    val brass = MaterialTheme.colorScheme.primary
-    val button: Color = MaterialTheme.colorScheme.onBackground
-    Canvas(
-        modifier
-            .size(80.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-    ) {
-        val width = 4.dp.toPx()
-        val radius = (size.minDimension - width) / 2
-        val topLeft = Offset(width / 2, width / 2)
-        val arc = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
-        drawCircle(track, radius, style = Stroke(width))
-        drawArc(brass, -90f, 360f * progress, false, topLeft, arc, style = Stroke(width, cap = StrokeCap.Round))
-        drawCircle(button, radius - 8.dp.toPx())
-    }
-}

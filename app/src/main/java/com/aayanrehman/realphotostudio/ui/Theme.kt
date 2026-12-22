@@ -51,6 +51,7 @@ private val StudioType = Typography(
     headlineSmall = TextStyle(fontFamily = Tiro, fontSize = 26.sp, lineHeight = 36.sp),
     titleMedium = TextStyle(fontFamily = Tiro, fontSize = 20.sp, lineHeight = 28.sp),
     bodyMedium = TextStyle(fontFamily = Mukta, fontSize = 15.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontFamily = Mukta, fontSize = 13.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(fontFamily = Mukta, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
     labelMedium = TextStyle(fontFamily = Mukta, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp),
 )

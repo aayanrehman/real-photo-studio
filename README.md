@@ -2,7 +2,9 @@
 
 An Android camera app that directs you. It checks light, position, pose and expression. It speaks in English or Hindi. It takes the photo when all is correct.
 
-Read [docs/STATUS.md](docs/STATUS.md) first.
+**[See the app in your browser](https://aayanrehman.github.io/real-photo-studio/)** | **[Get the Android app](https://github.com/aayanrehman/real-photo-studio/releases/latest)** | **[Status](docs/STATUS.md)**
+
+<img src="docs/screens/1-home.jpg" width="24%" alt="Home"> <img src="docs/screens/3-camera-pose.jpg" width="24%" alt="Camera"> <img src="docs/screens/4-camera-ready.jpg" width="24%" alt="Ready"> <img src="docs/screens/5-review.jpg" width="24%" alt="Review">
 
 ## Folders
 
@@ -30,3 +32,7 @@ The app file is `app/build/outputs/apk/debug/app-debug.apk`.
 2. Connect the phone to the laptop.
 3. Run `.\gradlew.bat installDebug`.
 4. Run `scrcpy` to see and control the phone from the laptop.
+
+## Draw the screens without a phone
+
+Run `.\gradlew.bat recordRoborazziDebug`. The images go to `app/build/screens`.

@@ -10,6 +10,13 @@ Date: 2026-12-22
 - Take the photo when all is correct.
 - Save the photos to the phone gallery.
 
+## New
+
+- Glass panels on the home, camera and review screens.
+- A body outline shows where to stand.
+- A live checklist: light, position, pose, look.
+- A button turns the voice off.
+
 ## Not tested
 
 - We did not test the app on a real phone.

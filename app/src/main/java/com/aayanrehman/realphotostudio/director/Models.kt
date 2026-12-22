@@ -60,3 +60,16 @@ enum class Cue(private val english: String, private val hindi: String) {
     fun text(language: Language): String =
         if (language == Language.HINDI) hindi else english
 }
+
+/** The steps of the live checklist, in the order that the director checks them. */
+enum class Stage { LIGHT, POSITION, POSE, EXPRESSION }
+
+/** The step that this cue corrects, or null when all steps are correct. */
+val Cue.stage: Stage?
+    get() = when (this) {
+        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT -> Stage.LIGHT
+        Cue.COME_CLOSER, Cue.STEP_BACK, Cue.CENTER, Cue.RAISE_CAMERA, Cue.LOWER_CAMERA -> Stage.POSITION
+        Cue.LEVEL_HEAD, Cue.CHIN_DOWN, Cue.CHIN_UP, Cue.LOOK_AT_CAMERA, Cue.TURN_SLIGHTLY -> Stage.POSE
+        Cue.OPEN_EYES, Cue.SMILE -> Stage.EXPRESSION
+        Cue.HOLD -> null
+    }

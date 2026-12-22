@@ -27,5 +27,10 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
         if (ready) engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, text) else pending = text
     }
 
+    fun stop() {
+        pending = null
+        engine.stop()
+    }
+
     override fun close() = engine.shutdown()
 }
