@@ -8,3 +8,4 @@
 - Write messages to the user, and `docs/STATUS.md`, in ASD-STE100 style: short sentences, active voice, simple words, one idea in each sentence. Use as few words as possible.
 - Update `docs/STATUS.md` after each change that the user can see.
 - Do not commit keys, passwords or signing files.
+- In a new session, read `docs/HANDOFF.md` first. Keep it and `CHANGELOG.md` correct after each change.

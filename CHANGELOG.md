@@ -1,0 +1,12 @@
+# Changes
+
+The newest change is first. Each line starts with the commit. All dates are 2026-12-22.
+
+- `b25aac1` (build 8) Eight types of photo: one person, two people, group, child, pet, food, product, view. New background and styles in the editor. Filters, burst, focus lock, level line, 1:1, selfie flash, 4K, 60 fps, steady video, photo during a video, paper scanner. Corrected: sideways photos, and two people in the guide.
+- `fb785df` (build 7) Scan the place, tips for that place, automatic night mode, switch for the automatic photo.
+- `95bd2fd` Missing product features.
+- `c03ab92` New browser preview.
+- `dcca0b8` Video, direct share, story editor, QR codes, settings.
+- `3c893c6` Ideas, shoots, Pro and Moon camera, gallery, editor.
+- `8bca5cd` Glass design, live checklist, browser preview.
+- `37d4628` First guided camera app, tests, GitHub builds.
