@@ -4,12 +4,14 @@ import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.aayanrehman.realphotostudio.director.Around
 import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
 import com.aayanrehman.realphotostudio.director.SceneReading
 import com.aayanrehman.realphotostudio.director.Spot
+import com.aayanrehman.realphotostudio.director.Thing
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
@@ -43,8 +45,11 @@ class FrameAnalyzer(
     } else {
         null
     }
+    private val finder = if (withBody) ThingFinder() else null
     private var frame = 0
     private var body: BodyReading? = null
+    /** The things in the last two looks. One look can miss a thing. */
+    private var things: Pair<Set<Thing>, Set<Thing>> = emptySet<Thing>() to emptySet()
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(proxy: ImageProxy) {
@@ -57,11 +62,15 @@ class FrameAnalyzer(
 
         val faceTask = faces.process(input)
         // A body moves slowly, and this model is the slow one. One of three frames is enough.
-        val poseTask = if (frame++ % 3 == 0) poses?.process(input) else null
+        val poseTask = if (frame % 3 == 0) poses?.process(input) else null
+        // The place changes slowly. A look every two seconds is enough.
+        val thingTask = if (frame % 40 == 1) finder?.find(input) else null
+        frame++
         // The listener runs on the main thread. The frame stays open until it finishes.
-        Tasks.whenAllComplete(listOfNotNull(faceTask, poseTask)).addOnCompleteListener {
+        Tasks.whenAllComplete(listOfNotNull(faceTask, poseTask, thingTask)).addOnCompleteListener {
             proxy.use {
                 if (poseTask?.isSuccessful == true) body = poseTask.result.toReading(width, height)
+                if (thingTask?.isSuccessful == true) things = things.second to thingTask.result.toThings()
                 if (faceTask.isSuccessful) onReading(read(proxy, faceTask.result, width, height, rotation))
             }
         }
@@ -78,12 +87,14 @@ class FrameAnalyzer(
             light = lightOf(grid, box, ev()),
             body = body,
             scene = sceneOf(grid, box) { a, b -> proxy.colorDifference(a.toBuffer(rotation), b.toBuffer(rotation)) },
+            around = Around(things = things.first + things.second),
         )
     }
 
     override fun close() {
         faces.close()
         poses?.close()
+        finder?.close()
     }
 }
 
@@ -92,6 +103,12 @@ private fun Region.head(): Region {
     val w = right - left
     val h = bottom - top
     return Region(left - w * 0.4f, top - h * 0.5f, right + w * 0.4f, bottom + h * 0.3f)
+}
+
+/** The head and the body below it. White clothes are not a light. */
+private fun Region.person(): Region {
+    val w = right - left
+    return Region(left - w * 0.9f, top - (bottom - top) * 0.4f, right + w * 0.9f, 1f)
 }
 
 internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?): LightReading {
@@ -103,6 +120,7 @@ internal fun lightOf(grid: LumaGrid, face: Region?, ev: Float?): LightReading {
         blownBackground = grid.blown(Region(0f, 0f, 1f, face.bottom), face.head()),
         blownFace = grid.blown(face),
         side = grid.side(face),
+        spot = grid.brightSpot(face.person()),
     )
 }
 

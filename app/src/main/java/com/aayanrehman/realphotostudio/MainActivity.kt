@@ -363,7 +363,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                     val choices = taken?.takeIf { new -> new.files.all { it.exists() } }
                     if (choices != null) {
                         ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, onKeep = { file ->
-                            val photo = added(store.keep(file, shot.id))
+                            val photo = added(store.keep(file, shot.id), if (choices.joined && file == choices.files.first()) Source.JOINED else Source.CAPTURE)
                             taken = null
                             val next = current.pack?.shots?.firstOrNull { store.latest(it.id) == null }
                             if (next != null && isLocked(current.pack, 1, plans.offers, plans.owned)) {
@@ -397,7 +397,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             onLastPhoto = { viewing = store.photos.firstOrNull()?.file?.name },
                             onPhoto = { new ->
                                 if (new.mode != CameraMode.GUIDED) {
-                                    val source = if (new.mode == CameraMode.MOON) Source.JOINED else Source.CAPTURE
+                                    val source = if (new.mode == CameraMode.MOON || new.joined) Source.JOINED else Source.CAPTURE
                                     added(store.keep(new.files.first(), new.mode.photoId, new.raw), source)
                                 } else if (job != null) {
                                     // A photo can finish after the user closes the camera. Ignore it then.

@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -52,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +63,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,13 +78,17 @@ import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.CodeKind
 import com.aayanrehman.realphotostudio.camera.FrameAnalyzer
 import com.aayanrehman.realphotostudio.camera.FrameReader
+import com.aayanrehman.realphotostudio.camera.Heading
 import com.aayanrehman.realphotostudio.camera.Metered
 import com.aayanrehman.realphotostudio.camera.MoonAnalyzer
 import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.Motion
+import com.aayanrehman.realphotostudio.camera.NightSensor
+import com.aayanrehman.realphotostudio.camera.RoomAnalyzer
 import com.aayanrehman.realphotostudio.camera.SharedAnalyzer
 import com.aayanrehman.realphotostudio.camera.canSaveRaw
 import com.aayanrehman.realphotostudio.camera.joinMoon
+import com.aayanrehman.realphotostudio.camera.joinNight
 import com.aayanrehman.realphotostudio.camera.measureLight
 import com.aayanrehman.realphotostudio.camera.pickBest
 import com.aayanrehman.realphotostudio.camera.planMoon
@@ -92,13 +99,18 @@ import com.aayanrehman.realphotostudio.camera.applySettings
 import com.aayanrehman.realphotostudio.camera.codeKind
 import com.aayanrehman.realphotostudio.camera.moonSettings
 import com.aayanrehman.realphotostudio.camera.readLimits
+import com.aayanrehman.realphotostudio.camera.turnTo
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.Director
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
+import com.aayanrehman.realphotostudio.director.RoomScan
 import com.aayanrehman.realphotostudio.director.Voice
+import com.aayanrehman.realphotostudio.director.describe
+import com.aayanrehman.realphotostudio.director.isLate
+import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.placeScore
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
@@ -115,6 +127,7 @@ import java.util.Calendar
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,13 +139,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /** New photos from the camera. Guided mode takes some, and [best] is the one that the app prefers. */
-data class Taken(val mode: CameraMode, val files: List<File>, val best: Int = 0, val raw: File? = null) : Serializable
+data class Taken(val mode: CameraMode, val files: List<File>, val best: Int = 0, val raw: File? = null, /** The first photo comes from many photos. */ val joined: Boolean = false) : Serializable
 
 /** The camera writes the light here from its own thread. */
 private class LightMeter { @Volatile var now: Metered? = null }
 
 private const val GUIDED_BURST = 3
 private const val MOON_BURST = 20
+private const val NIGHT_BURST = 6
 
 @Composable
 fun CameraScreen(
@@ -268,7 +282,22 @@ private fun LiveCamera(
     var tip by remember(mode, app.tips) { mutableStateOf<Tip?>(null) }
     /** The last automatic change, with the settings before it. */
     var changed by remember(mode, app.tips) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
-    var placing by rememberSaveable { mutableStateOf(startWithPlace) }
+    val heading = remember { Heading(context) }
+    DisposableEffect(heading) { onDispose { heading.close() } }
+    /** The search with one number is for phones that cannot tell their direction. */
+    var placing by rememberSaveable { mutableStateOf(startWithPlace && !heading.available) }
+    var room by remember { mutableStateOf<RoomScan?>(if (startWithPlace && heading.available) RoomScan() else null) }
+    var scan by remember { mutableStateOf<ScanView?>(room?.let { ScanView.Looking(it.seen, null, null) }) }
+    /** The best direction, in degrees. */
+    var target by remember { mutableFloatStateOf(0f) }
+    val looking = scan is ScanView.Looking
+    /** True when the camera that is open now is the front camera. */
+    var selfie by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf<FrameReading?>(null) }
+    val nightNow = dark && settings.night && settings.flash != Flash.ON && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)
+    val currentNight by rememberUpdatedState(nightNow)
+    val currentScan by rememberUpdatedState(scan)
     var place by remember { mutableStateOf<PlaceScore?>(null) }
     var bestPlace by remember { mutableIntStateOf(0) }
     var moonStep by remember { mutableStateOf(MoonStep.FIND) }
@@ -334,7 +363,29 @@ private fun LiveCamera(
         val draft = File(drafts, "draft.jpg")
         scope.launch {
             try {
-                when (takenIn) {
+                if (currentNight) {
+                    val files = List(NIGHT_BURST) { File(drafts, "night-$it.jpg") }
+                    try {
+                        files.forEachIndexed { index, file ->
+                            busy = language.pick("Night mode. Hold still: ${index + 1} of $NIGHT_BURST", "नाइट मोड। स्थिर रहिए: $NIGHT_BURST में से ${index + 1}")
+                            capture.save(executor, file)
+                        }
+                        busy = language.pick("Making the photo clear", "फ़ोटो साफ़ कर रहे हैं")
+                        val best = pickBest(files, takenIn == CameraMode.GUIDED && shot.spec.wantsSmile)
+                        val single = File(drafts, "draft-1.jpg")
+                        withContext(Dispatchers.Default) {
+                            val joined = joinNight(files, best)
+                            val saved = draft.outputStream().use { joined.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                            joined.recycle()
+                            if (!saved) throw IOException("Cannot write the photo")
+                            files[best].copyTo(single, overwrite = true)
+                        }
+                        // In Guided mode the user can also select the photo without the night work.
+                        currentOnPhoto(Taken(takenIn, if (takenIn == CameraMode.GUIDED) listOf(draft, single) else listOf(draft), joined = true))
+                    } finally {
+                        files.forEach { it.delete() }
+                    }
+                } else when (takenIn) {
                     CameraMode.GUIDED -> {
                         busy = language.pick("Hold still", "स्थिर रहिए")
                         val files = List(GUIDED_BURST) { File(drafts, "draft-$it.jpg") }
@@ -381,10 +432,11 @@ private fun LiveCamera(
 
     fun useTip(new: Tip) {
         val before = settings
-        settings = new.apply(settings)
+        val apply = new.apply
+        if (apply != null) settings = apply(settings)
         picker.finish(new.kind)
         tip = null
-        if (currentApp.tips == TipMode.AUTO) changed = new to before else memory.answer(new.kind.name, accepted = true)
+        if (apply != null && currentApp.tips == TipMode.AUTO) changed = new to before else memory.answer(new.kind.name, accepted = true)
     }
 
     // An automatic change that the user does not undo counts as a "yes".
@@ -467,12 +519,12 @@ private fun LiveCamera(
     }
 
     // A volume button is also a shutter. In Guided mode it changes the volume of the voice.
-    DisposableEffect(mode, shape) {
-        VolumeShutter.onPress = if (mode == CameraMode.GUIDED) null else ::shutter
+    DisposableEffect(mode, shape, app.autoPhoto) {
+        VolumeShutter.onPress = if (mode == CameraMode.GUIDED && app.autoPhoto) null else ::shutter
         onDispose { VolumeShutter.onPress = null }
     }
 
-    LaunchedEffect(mode, shape, frontCamera, attempt, shot.id, language, raw, app.suggestions) {
+    LaunchedEffect(mode, shape, frontCamera, attempt, shot.id, language, raw, app.suggestions, looking) {
         // After a failed photo, show the message for a short time. Then start again.
         if (problem != null) {
             delay(2_500)
@@ -492,7 +544,9 @@ private fun LiveCamera(
             return@LaunchedEffect
         }
         canSwitch = hasFront && hasBack && mode != CameraMode.MOON
-        val useFront = !hasBack || (hasFront && frontCamera && mode != CameraMode.MOON)
+        // The back camera shows the place while the user turns.
+        val useFront = !hasBack || (hasFront && frontCamera && mode != CameraMode.MOON && !looking)
+        selfie = useFront
         val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
 
         if (raw && !canSaveRaw(provider.getCameraInfo(selector))) {
@@ -506,21 +560,41 @@ private fun LiveCamera(
         moonByHand = false
         meter.now = null
         val light = { meter.now?.ev }
-        fun offerTip(reading: FrameReading) {
-            if (!active || taking || changed != null) return
-            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still), SystemClock.elapsedRealtime())
-            if (found != null && currentApp.tips == TipMode.AUTO) useTip(found) else tip = found
+        fun complete(reading: FrameReading) =
+            reading.copy(around = reading.around.copy(late = isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)), mirror = useFront, nightMode = currentNight))
+        fun offerTip(raw: FrameReading) {
+            if (!active || taking || changed != null || currentScan != null) return
+            val reading = complete(raw)
+            last = reading
+            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, picker.done), SystemClock.elapsedRealtime())
+            if (found?.apply != null && currentApp.tips == TipMode.AUTO) useTip(found) else tip = found
         }
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).build()
-        if (mode == CameraMode.GUIDED) {
+        if (looking) {
+            val place = room ?: RoomScan().also { room = it }
+            var sees: Txt? = null
+            var seesAt = 0L
+            if (settings.voice) voice.say(language.pick("Turn around slowly. Show me the place.", "धीरे-धीरे पूरा घूमिए। मुझे जगह दिखाइए।"))
+            analyzer = RoomAnalyzer(light) { look ->
+                if (active && currentScan is ScanView.Looking) {
+                    val degrees = heading.degrees?.let { if (useFront) (it + 180f) % 360f else it }
+                    if (degrees != null) place.add(degrees, look)
+                    val now = SystemClock.elapsedRealtime()
+                    // Keep the words for a moment, so that the user can read them.
+                    if (now - seesAt > 1_500) { sees = look.describe(isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))); seesAt = now }
+                    scan = ScanView.Looking(place.seen, degrees?.let(RoomScan::sectorOf), sees)
+                }
+            }
+        } else if (mode == CameraMode.GUIDED) {
             val stopped = memory.stopped()
             val guide = Director(shot.spec, Cue.entries.filter { it.name in stopped }.toSet())
+            guide.auto = currentApp.autoPhoto
             director = guide
             var spoken: Txt? = null
             var spokenAt = 0L
             analyzer = FrameAnalyzer(withBody = true, light) { reading ->
                 val now = SystemClock.elapsedRealtime()
-                if (active && !taking && countdown == 0) {
+                if (active && !taking && countdown == 0 && currentScan == null) {
                     if (placing) {
                         val score = placeScore(reading)
                         // Move slowly to the new value, so that the number is easy to read.
@@ -533,8 +607,10 @@ private fun LiveCamera(
                             voice.say(score.tip.of(language))
                         }
                     } else {
-                        state = guide.update(reading, now)
-                        if (state.speak && settings.voice) voice.say(state.cue.text(language, currentApp.friend))
+                        val full = complete(reading)
+                        last = full
+                        state = guide.update(full, now)
+                        if (state.speak && settings.voice) voice.say(state.words(full, currentApp).of(language))
                         if (state.capture) takePhoto()
                     }
                 }
@@ -594,6 +670,53 @@ private fun LiveCamera(
         }
     }
 
+    // Night mode follows the light that the camera measures.
+    LaunchedEffect(camera, mode) {
+        val sensor = NightSensor()
+        while (camera != null) {
+            val now = sensor.update(meter.now?.ev)
+            if (now && !dark && mode == CameraMode.GUIDED && settings.voice && settings.night && scan == null) {
+                voice.say(language.pick("It is dark. Night mode is on.", "यहाँ अँधेरा है। नाइट मोड चालू है।"))
+            }
+            dark = now
+            delay(400)
+        }
+    }
+
+    fun showPlan() {
+        val plan = room?.plan(shot.spec.takeIf { mode == CameraMode.GUIDED }, isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) ?: return
+        target = plan.best * RoomScan.STEP
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (settings.voice) voice.say(plan.items.first().let { "${it.title.of(language)}. ${it.detail.of(language)}" })
+        scan = ScanView.Ready(plan)
+    }
+    LaunchedEffect(scan) { if (scan is ScanView.Looking && room?.complete == true) showPlan() }
+
+    // Shows the way to the best direction, and stops there.
+    LaunchedEffect(scan is ScanView.Turning) {
+        var good = 0
+        var said: Boolean? = null
+        while (scan is ScanView.Turning) {
+            val left = heading.degrees?.let { turnTo(target, if (selfie) (it + 180f) % 360f else it) }
+            good = if (left != null && abs(left) < 14f) good + 1 else 0
+            if (good >= 5) {
+                scan = ScanView.Turning(0, there = true)
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (settings.voice) voice.say(language.pick("Stop. This is the place.", "रुकिए। यही जगह है।"))
+                delay(1_500)
+                scan = null
+            } else {
+                scan = ScanView.Turning(left?.roundToInt(), there = false)
+                val right = left?.let { it > 0 }
+                if (right != null && right != said && abs(left) >= 14f && settings.voice) {
+                    said = right
+                    voice.say(if (right) language.pick("Turn right", "दाईं तरफ़ घूमिए") else language.pick("Turn left", "बाईं तरफ़ घूमिए"))
+                }
+                delay(100)
+            }
+        }
+    }
+
     // Each effect sends one value to the camera when that value changes.
     LaunchedEffect(camera, settings.zoom) { camera?.cameraControl?.setZoomRatio(settings.zoom.coerceIn(limits.zoom)) }
     LaunchedEffect(camera, settings.exposure) {
@@ -612,6 +735,9 @@ private fun LiveCamera(
         }
     }
 
+    BackHandler(enabled = scan != null) { scan = null }
+
+    val warnedLight = last?.takeIf { (mode == CameraMode.GUIDED && (state.cue == Cue.REMOVE_LIGHT || state.cue == Cue.FACE_THE_LIGHT)) || tip?.kind == TipKind.LIGHT_BEHIND }
     CameraContent(
         mode = mode,
         shot = shot,
@@ -635,6 +761,29 @@ private fun LiveCamera(
         friend = app.friend,
         place = place.takeIf { placing },
         bestPlace = bestPlace,
+        cueText = last?.takeIf { mode == CameraMode.GUIDED }?.let { state.words(it, app).of(language) },
+        autoPhoto = app.autoPhoto,
+        dark = dark,
+        mark = warnedLight?.light?.spot?.let { Offset(if (selfie) 1f - it.x else it.x, it.y) },
+        canScan = heading.available,
+        scan = scan,
+        onAutoPhoto = {
+            director?.auto = it
+            onApp(app.copy(autoPhoto = it))
+        },
+        onScan = { action ->
+            when (action) {
+                ScanAction.START -> if (scan is ScanView.Looking) scan = null else {
+                    val new = RoomScan()
+                    room = new
+                    tip = null
+                    scan = ScanView.Looking(new.seen, null, null)
+                }
+                ScanAction.FINISH -> showPlan()
+                ScanAction.TURN -> scan = ScanView.Turning(null, there = false)
+                ScanAction.CLOSE -> scan = null
+            }
+        },
         moon = moonStep,
         onTip = { yes ->
             val (used, before) = changed ?: (tip to null)
@@ -747,6 +896,9 @@ private suspend fun ImageCapture.save(executor: Executor, file: File, raw: File?
     val options = ImageCapture.OutputFileOptions.Builder(file).build()
     if (raw == null) takePicture(options, executor, callback) else takePicture(ImageCapture.OutputFileOptions.Builder(raw).build(), options, executor, callback)
 }
+
+/** The words for the cue in this place. Each repeat gives the next solution. */
+private fun DirectorState.words(reading: FrameReading, app: AppSettings): Txt = cue.lines(reading, app.friend, app.autoPhoto).let { it[turn % it.size] }
 
 private val Waiting = DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)
 

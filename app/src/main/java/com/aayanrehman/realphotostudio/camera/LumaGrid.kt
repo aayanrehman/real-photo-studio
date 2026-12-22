@@ -1,6 +1,7 @@
 package com.aayanrehman.realphotostudio.camera
 
 import android.graphics.Bitmap
+import com.aayanrehman.realphotostudio.director.BrightSpot
 import java.nio.ByteBuffer
 import kotlin.math.abs
 
@@ -43,6 +44,43 @@ class LumaGrid(val width: Int, val height: Int, private val values: IntArray) {
             }
         }
         return if (count == 0) 0f else hits.toFloat() / count
+    }
+
+    /** The largest group of pure white points outside [without], such as a lamp or a window. */
+    fun brightSpot(without: Region?): BrightSpot? {
+        val free = BooleanArray(width * height) { i ->
+            val fx = (i % width).toFloat() / width
+            val fy = (i / width).toFloat() / height
+            values[i] >= 245 && (without == null || fx !in without.left..without.right || fy !in without.top..without.bottom)
+        }
+        val queue = IntArray(width * height)
+        var most = 0
+        var best: BrightSpot? = null
+        for (start in free.indices) {
+            if (!free[start]) continue
+            var end = 0
+            var sumX = 0L
+            var sumY = 0L
+            queue[end++] = start
+            free[start] = false
+            var next = 0
+            while (next < end) {
+                val i = queue[next++]
+                val x = i % width
+                val y = i / width
+                sumX += x
+                sumY += y
+                if (x > 0 && free[i - 1]) { free[i - 1] = false; queue[end++] = i - 1 }
+                if (x < width - 1 && free[i + 1]) { free[i + 1] = false; queue[end++] = i + 1 }
+                if (y > 0 && free[i - width]) { free[i - width] = false; queue[end++] = i - width }
+                if (y < height - 1 && free[i + width]) { free[i + width] = false; queue[end++] = i + width }
+            }
+            if (end > most) {
+                most = end
+                best = BrightSpot((sumX.toFloat() / end + 0.5f) / width, (sumY.toFloat() / end + 0.5f) / height, end.toFloat() / (width * height))
+            }
+        }
+        return best
     }
 
     /** -1 to 1: which half of the face has more light. It compares a face with itself, so skin color has no effect. */

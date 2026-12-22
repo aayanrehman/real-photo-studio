@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.mlkit.face)
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.pose)
+    implementation(libs.mlkit.labels)
     implementation(libs.c2pa)
     implementation(libs.bouncycastle)
     implementation(libs.billing)

@@ -4,17 +4,29 @@ import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.Metered
 import com.aayanrehman.realphotostudio.camera.Scene
 import com.aayanrehman.realphotostudio.camera.sceneFor
+import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.FrameReading
+import com.aayanrehman.realphotostudio.director.ThingType
+import com.aayanrehman.realphotostudio.director.isOutside
+import com.aayanrehman.realphotostudio.director.lightToRemove
+import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.shoot.Txt
 import kotlin.math.abs
 
-enum class TipKind { DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE }
+enum class TipKind { LIGHT_BEHIND, LESS_LIGHT, MESS, DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE }
 
-/** One change to the camera, with the reason for it. */
-data class Tip(val kind: TipKind, val title: Txt, val reason: Txt, val apply: (CameraSettings) -> CameraSettings)
+/** One change to the camera, with the reason for it. Without [apply], only the user can do it, for example turn off a lamp. */
+data class Tip(val kind: TipKind, val title: Txt, val reason: Txt, val apply: ((CameraSettings) -> CameraSettings)?)
+
+/** The same words as in the Guided mode: the best solution, and a different one. */
+private fun advice(kind: TipKind, cue: Cue, reading: FrameReading): Tip = cue.lines(reading).let { Tip(kind, it[0], it.getOrElse(1) { _ -> it[0] }, null) }
 
 /** The most useful change for this frame, or null when the settings are good. The user always decides, or can undo it. */
-fun findTip(mode: CameraMode, reading: FrameReading, settings: CameraSettings, limits: CameraLimits, metered: Metered?, still: Boolean?): Tip? {
+fun findTip(
+    mode: CameraMode, reading: FrameReading, settings: CameraSettings, limits: CameraLimits, metered: Metered?, still: Boolean?,
+    /** The kinds that the user already answered. */
+    done: Set<TipKind> = emptySet(),
+): Tip? {
     if (mode == CameraMode.PRO) {
         if (!limits.manual || metered == null || settings.pro.iso != null || settings.pro.shutter != null) return null
         val scene: Scene = sceneFor(metered, reading.faces.size, still) ?: return null
@@ -26,6 +38,10 @@ fun findTip(mode: CameraMode, reading: FrameReading, settings: CameraSettings, l
     // One tip moves the brightness by about one sixth of the range of the camera.
     val step = ((limits.exposure.last - limits.exposure.first) / 6).coerceAtLeast(1)
     return when {
+        // Remove the cause first. A camera setting only hides it.
+        TipKind.LIGHT_BEHIND !in done && reading.lightToRemove() != null -> advice(TipKind.LIGHT_BEHIND, Cue.REMOVE_LIGHT, reading)
+        TipKind.LESS_LIGHT !in done && light.blownFace > 0.15f && reading.isOutside() == true -> advice(TipKind.LESS_LIGHT, Cue.LESS_LIGHT, reading)
+
         light.blownFace > 0.15f && settings.exposure > limits.exposure.first -> Tip(
             TipKind.DARKER, Txt("Make it darker", "रोशनी कम करें"),
             Txt("A part of the face is pure white.", "चेहरे का एक हिस्सा बिल्कुल सफ़ेद है।"),
@@ -36,10 +52,13 @@ fun findTip(mode: CameraMode, reading: FrameReading, settings: CameraSettings, l
             Txt("The light is behind the face.", "रोशनी चेहरे के पीछे है।"),
         ) { it.copy(exposure = (it.exposure + step).coerceIn(limits.exposure)) }
 
-        (light.ev ?: 9f) < 2.5f && limits.hasFlash && settings.flash == Flash.OFF -> Tip(
+        !reading.around.nightMode && (light.ev ?: 9f) < 2.5f && limits.hasFlash && settings.flash == Flash.OFF -> Tip(
             TipKind.FLASH, Txt("Turn the flash on", "फ़्लैश चालू करें"),
             Txt("This place is very dark.", "यहाँ बहुत अँधेरा है।"),
         ) { it.copy(flash = Flash.ON) }
+
+        TipKind.MESS !in done && (reading.scene.busy ?: 0f) > 0.35f && reading.around.things.any { it.type == ThingType.MESS } ->
+            advice(TipKind.MESS, Cue.PLAIN_BACKGROUND, reading)
 
         reading.body?.showsFeet == true && !settings.tall -> Tip(
             TipKind.TALL, Txt("Use the tall shape", "लंबा आकार चुनें"),
@@ -57,7 +76,7 @@ fun findTip(mode: CameraMode, reading: FrameReading, settings: CameraSettings, l
 
 /** Shows a tip only when it stays correct for a moment, so that tips do not flicker. */
 class TipPicker(stopped: Set<String>) {
-    private val done = TipKind.entries.filter { it.name in stopped }.toMutableSet()
+    val done = TipKind.entries.filter { it.name in stopped }.toMutableSet()
     private var next: TipKind? = null
     private var since = 0L
     private var shown: Tip? = null

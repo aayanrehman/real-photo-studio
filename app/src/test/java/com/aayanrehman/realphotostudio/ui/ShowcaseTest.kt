@@ -4,6 +4,10 @@ import android.app.Application
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.click
@@ -23,9 +27,17 @@ import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.moonSettings
+import com.aayanrehman.realphotostudio.director.Around
+import com.aayanrehman.realphotostudio.director.BrightSpot
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FaceReading
+import com.aayanrehman.realphotostudio.director.FrameReading
+import com.aayanrehman.realphotostudio.director.LightReading
+import com.aayanrehman.realphotostudio.director.RoomLook
+import com.aayanrehman.realphotostudio.director.RoomScan
+import com.aayanrehman.realphotostudio.director.Thing
+import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.shoot.AppSettings
@@ -104,7 +116,9 @@ class ShowcaseTest {
         language: Language = en, idea: Idea? = null, reference: String? = null,
         settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
         suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, tip: Tip? = null, tipDone: Boolean = false,
-        friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
+        friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY,
+        cueText: String? = null, autoPhoto: Boolean = true, dark: Boolean = false, mark: Offset? = null, scan: ScanView? = null,
+        onAutoPhoto: (Boolean) -> Unit = {}, onScan: (ScanAction) -> Unit = {}, onSettings: (CameraSettings) -> Unit = {}, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
     ) {
         compose.setContent {
             CameraTheme {
@@ -112,8 +126,9 @@ class ShowcaseTest {
                     mode, shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false), settings, able, language,
                     idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
                     suggestions = suggestions, recording = recording, code = code, tip = tip, tipDone = tipDone,
-                    friend = friend, place = place, bestPlace = 91, moon = moon, onTip = onTip, onSkip = onSkip,
-                ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
+                    friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
+                    onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
+                ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop, colorFilter = if (dark) ColorFilter.tint(Color(0xFF5A5650), BlendMode.Modulate) else null) }
             }
         }
         if (recording == null) waitForPhoto(language.pick("Open the last photo", "पिछली फ़ोटो खोलें"))
@@ -225,6 +240,62 @@ class ShowcaseTest {
         compose.onNodeWithText("Undo").performClick()
         assertEquals(listOf(false), answers)
     }
+    private fun words(cue: Cue, spot: BrightSpot? = null, around: Around) =
+        cue.lines(FrameReading(emptyList(), LightReading(118f, 110f, 6f, spot = spot), around = around)).first().of(en)
+
+    /** The window of the cafe is on the left. The wall is on the other side. */
+    private fun cafe() = RoomScan().apply {
+        for (index in 0..11) repeat(2) {
+            add(index * 30f, when (index) {
+                3 -> RoomLook(9.5f, 0.3f, 0.2f)
+                2, 4 -> RoomLook(8f, 0.05f, 0.2f)
+                9 -> RoomLook(6f, 0f, 0.3f, 120f, 108f, 114f, setOf(Thing.PLANTS, Thing.CHAIR))
+                6, 7 -> RoomLook(5.5f, 0f, 0.6f, things = setOf(Thing.SHELF))
+                else -> RoomLook(6f, 0f, 0.35f)
+            })
+        }
+    }.plan(null, late = false)!!
+
+    @Test fun scanLook() {
+        val actions = mutableListOf<ScanAction>()
+        camera("scan", CameraMode.GUIDED, "a_casual", scan = ScanView.Looking(List(12) { it < 7 }, 7, Txt("I see: plants", "")), onScan = { actions += it })
+        compose.onNodeWithText("Show the plan now").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        assertEquals(listOf(ScanAction.FINISH, ScanAction.CLOSE), actions)
+    }
+    @Test fun scanPlan() {
+        val actions = mutableListOf<ScanAction>()
+        camera("scan-plan", CameraMode.GUIDED, "a_casual", scan = ScanView.Ready(cafe()), onScan = { actions += it })
+        compose.onNodeWithText("Show me").performClick()
+        assertEquals(listOf(ScanAction.TURN), actions)
+    }
+    @Test fun scanTurn() = camera("scan-turn", CameraMode.GUIDED, "a_casual", scan = ScanView.Turning(64, false))
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallScanPlan() = camera("small-scan-plan", CameraMode.GUIDED, "a_portrait", scan = ScanView.Ready(cafe()), language = Language.HINDI)
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallScan() = camera("small-scan", CameraMode.PHOTO, "a_portrait", scan = ScanView.Looking(List(12) { it < 3 }, 3, null))
+
+    @Test fun removeTheLight() = camera(
+        "light-behind", CameraMode.GUIDED, "a_casual", cue = Cue.REMOVE_LIGHT, mark = Offset(0.12f, 0.2f),
+        cueText = words(Cue.REMOVE_LIGHT, BrightSpot(0.12f, 0.2f, 0.05f), Around()),
+    )
+    @Test fun nightMode() {
+        var settings = CameraSettings()
+        camera("night", CameraMode.GUIDED, "a_full", Shots.full, Cue.USE_LIGHT, dark = true, onSettings = { settings = it },
+            cueText = words(Cue.USE_LIGHT, around = Around(late = true, things = setOf(Thing.ROOM), nightMode = true)))
+        compose.onNodeWithText("Night mode is on").performClick()
+        assertEquals(false, settings.night)
+    }
+    @Test fun manualPhoto() {
+        val changes = mutableListOf<Boolean>()
+        camera("manual", CameraMode.GUIDED, "a_portrait", cue = Cue.HOLD, autoPhoto = false, cueText = "Perfect. Take the photo now", onAutoPhoto = { changes += it })
+        compose.onNode(hasContentDescription("Automatic photo")).performClick()
+        assertEquals(listOf(true), changes)
+    }
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallNight() = camera("small-night", CameraMode.PHOTO, "a_portrait", dark = true,
+        tip = Tip(TipKind.LIGHT_BEHIND, Txt("Bright light behind you, on the left. Turn it off", ""), Txt("Or move the phone until that light is not in the picture", ""), null))
+
     @Test fun findPlace() = camera("place", CameraMode.GUIDED, "a_casual", place = PlaceScore(88, Txt("Good light and a clean background", "")))
     @Test fun friendMode() = camera("friend", CameraMode.GUIDED, "a_full", Shots.full, Cue.SHOW_FEET, friend = true)
     @Test fun outfitAdvice() {

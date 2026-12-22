@@ -1,5 +1,7 @@
 package com.aayanrehman.realphotostudio.director
 
+import kotlin.math.log2
+
 /** All positions and sizes are fractions (0 to 1) of the upright camera frame. */
 data class FaceReading(
     val centerX: Float,
@@ -14,6 +16,9 @@ data class FaceReading(
     val eyesOpen: Float?,
 )
 
+/** A small area of pure white light in the background. The position and the size are fractions of the picture. */
+data class BrightSpot(val x: Float, val y: Float, val size: Float)
+
 /** Mean brightness values from 0 (black) to 255 (white). */
 data class LightReading(
     val frame: Float,
@@ -25,7 +30,12 @@ data class LightReading(
     val blownFace: Float = 0f,
     /** -1 to 1. The light comes from the left of the picture (-) or from the right (+). */
     val side: Float = 0f,
-)
+    /** The largest bright light in the background. */
+    val spot: BrightSpot? = null,
+) {
+    /** The light in this direction. The camera makes dark places brighter, so [frame] alone does not tell it. */
+    val level: Float? get() = ev?.let { it + log2(maxOf(frame, 4f) / 118f) }
+}
 
 /** What the clothes and the background look like. Null means that the app cannot tell. */
 data class SceneReading(
@@ -42,6 +52,7 @@ data class FrameReading(
     val light: LightReading,
     val body: BodyReading? = null,
     val scene: SceneReading = SceneReading(),
+    val around: Around = Around(),
 )
 
 /** The target for one photo in the set. */
@@ -75,6 +86,8 @@ enum class Cue(private val english: String, private val hindi: String) {
     RAISE_CAMERA("Raise the phone a little", "फ़ोन थोड़ा ऊपर कीजिए"),
     LOWER_CAMERA("Lower the phone a little", "फ़ोन थोड़ा नीचे कीजिए"),
     SHOW_FEET("Show your feet too. Step back", "पैर भी दिखें। थोड़ा पीछे जाइए"),
+    REMOVE_LIGHT("Bright light behind you. Turn it off", "पीछे तेज़ लाइट है। उसे बंद कीजिए"),
+    USE_LIGHT("Turn on a light in front of you", "अपने सामने एक लाइट जलाइए"),
     EVEN_LIGHT("Turn a little toward the light", "थोड़ा रोशनी की तरफ़ मुड़िए"),
     MATCH_LIGHT("Turn until the light is on the other side", "घूमिए, ताकि रोशनी दूसरी तरफ़ से आए"),
     PLAIN_BACKGROUND("Busy background. Find a plain wall", "पीछे बहुत सामान है। सादी दीवार ढूँढिए"),
@@ -96,7 +109,7 @@ enum class Cue(private val english: String, private val hindi: String) {
     /** A question of taste, not a fault. The user can skip it, and it never stops the photo for long. */
     val advice: Boolean
         get() = when (this) {
-            SHOW_FEET, EVEN_LIGHT, MATCH_LIGHT, PLAIN_BACKGROUND, PLAIN_CLOTHES, OTHER_COLOR, LEVEL_SHOULDERS, HANDS_DOWN, LEFT_ARM, RIGHT_ARM -> true
+            REMOVE_LIGHT, USE_LIGHT, SHOW_FEET, EVEN_LIGHT, MATCH_LIGHT, PLAIN_BACKGROUND, PLAIN_CLOTHES, OTHER_COLOR, LEVEL_SHOULDERS, HANDS_DOWN, LEFT_ARM, RIGHT_ARM -> true
             else -> false
         }
 
@@ -125,7 +138,8 @@ enum class Stage { LIGHT, POSITION, POSE, EXPRESSION }
 /** The step that this cue corrects, or null when all steps are correct. */
 val Cue.stage: Stage?
     get() = when (this) {
-        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT, Cue.EVEN_LIGHT, Cue.MATCH_LIGHT -> Stage.LIGHT
+        Cue.FIND_FACE, Cue.ONE_PERSON, Cue.MORE_LIGHT, Cue.LESS_LIGHT, Cue.FACE_THE_LIGHT,
+        Cue.REMOVE_LIGHT, Cue.USE_LIGHT, Cue.EVEN_LIGHT, Cue.MATCH_LIGHT -> Stage.LIGHT
         Cue.COME_CLOSER, Cue.STEP_BACK, Cue.CENTER, Cue.RAISE_CAMERA, Cue.LOWER_CAMERA, Cue.SHOW_FEET,
         Cue.PLAIN_BACKGROUND, Cue.PLAIN_CLOTHES, Cue.OTHER_COLOR -> Stage.POSITION
         Cue.LEVEL_HEAD, Cue.CHIN_DOWN, Cue.CHIN_UP, Cue.LOOK_AT_CAMERA, Cue.TURN_SLIGHTLY,

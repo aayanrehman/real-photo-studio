@@ -5,7 +5,7 @@
 | Source | Use | License |
 | --- | --- | --- |
 | AndroidX, CameraX, Jetpack Compose | Camera and screens | Apache-2.0 |
-| Google ML Kit face, pose (beta) and barcode | Face, head angle, smile, eyes, body, QR codes | Google ML Kit terms (free, not open source) |
+| Google ML Kit face, pose (beta), image labels and barcode | Face, head angle, smile, eyes, body, things in the room, QR codes | Google ML Kit terms (free, not open source) |
 | [contentauth/c2pa-android](https://github.com/contentauth/c2pa-android) 0.1.2 | "Captured Real" signature | Apache-2.0 or MIT |
 | [Bouncy Castle](https://www.bouncycastle.org) | The certificate of the phone | Bouncy Castle License (MIT type) |
 | Google Play Billing | Payments (off now) | Android SDK terms (free, not open source) |

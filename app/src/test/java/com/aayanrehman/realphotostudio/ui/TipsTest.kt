@@ -11,6 +11,8 @@ import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.Region
 import com.aayanrehman.realphotostudio.camera.ShotCheck
 import com.aayanrehman.realphotostudio.camera.bestShot
+import com.aayanrehman.realphotostudio.director.Around
+import com.aayanrehman.realphotostudio.director.BrightSpot
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
@@ -51,6 +53,18 @@ class TipsTest {
         assertNull(tip(face.copy(height = 0.15f), settings = CameraSettings(zoom = 2f)))
         assertEquals(TipKind.SCENE, tip(mode = CameraMode.PRO)?.kind)
         assertNull("the user already set it", tip(settings = CameraSettings(pro = ProSettings(iso = 100)), mode = CameraMode.PRO))
+    }
+
+    @Test fun removesTheCauseBeforeItChangesTheCamera() {
+        val lamp = light.copy(blownFace = 0.3f, spot = BrightSpot(0.2f, 0.2f, 0.03f))
+        val found = tip(light = lamp)!!
+        assertEquals(TipKind.LIGHT_BEHIND, found.kind)
+        assertNull("the app cannot turn off a lamp", found.apply)
+        fun after(done: Set<TipKind>, around: Around = Around()) =
+            findTip(CameraMode.PHOTO, FrameReading(listOf(face), lamp, around = around), CameraSettings(), limits, day, false, done)?.kind
+        assertEquals(TipKind.DARKER, after(setOf(TipKind.LIGHT_BEHIND)))
+        val dark = FrameReading(listOf(face), light.copy(ev = 1f), around = Around(nightMode = true))
+        assertNull("night mode is better than the flash", findTip(CameraMode.PHOTO, dark, CameraSettings(), limits, day, false))
     }
 
     /** The brightness of the skin alone must never start a tip. */

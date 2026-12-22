@@ -107,8 +107,8 @@ nav [aria-current=true] { background: var(--ink); color: var(--on-ink); }
 // The color of each feature comes from its example photo.
 const features = [
   { name: 'Ideas', color: '#FFB938', title: 'You, on your best day.', text: 'Ideas that fit this hour: poses, outfits, light and places.', screens: ['home', 'ideas', 'ideas-outfits', 'idea'] },
-  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It finds a good place, then checks light, clothes and pose. It takes three photos and picks the best.', screens: ['place', 'guided', 'advice', 'friend', 'guided-idea', 'guided-ready', 'review', 'copy'] },
-  { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Tips with a reason. You say yes, or let it work alone. Pro, Moon and QR too.', screens: ['tip-ask', 'tip-auto', 'photo', 'pro', 'moon', 'qr', 'photo-plain'] },
+  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It scans your room and says what to change: the light, the background, the clothes, the pose.', screens: ['scan', 'scan-plan', 'scan-turn', 'light-behind', 'guided', 'manual', 'advice', 'friend', 'guided-idea', 'guided-ready', 'review', 'copy'] },
+  { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Night mode turns on alone. Tips give a reason. Pro, Moon and QR too.', screens: ['night', 'tip-ask', 'tip-auto', 'photo', 'pro', 'moon', 'qr', 'photo-plain'] },
   { name: 'Video', color: '#741B33', light: true, title: 'Switch cameras while you record.', text: 'Start with your face. End with the view. It stays one video.', screens: ['video', 'video-recording', 'video-flipped'] },
   { name: 'Edit', color: '#12666E', light: true, title: 'Change the photo, not your face.', text: 'Looks, text, stickers, drawing and crop.', screens: ['edit', 'edit-story', 'edit-crop'] },
   { name: 'Share', color: '#FF8D66', title: 'Send it. Prove it is real.', text: 'One tap to Instagram, WhatsApp and more. A signature shows that nobody changed the photo.', screens: ['viewer', 'photos', 'home-lower', 'settings', 'home-plain'] },
@@ -121,6 +121,7 @@ const shutter = to => [40, 79, 60, 90, to, 'Take the photo'];
 // Video and the tall shape have the shutter lower on the screen.
 const record = (to, label) => [40, 83, 60, 93, to, label];
 const flip = to => [76, 83, 95, 93, to, 'Change the camera'];
+const scanner = [44, 0, 56, 6, 'scan', 'Scan this place'];
 const bulb = [90, 0, 100, 6, 'guided-idea', 'Give me an idea'];
 const screens = {
   home: { title: 'Home', text: 'Ideas for this hour, shoots and tools.', hindi: true,
@@ -132,11 +133,16 @@ const screens = {
   'ideas-outfits': { title: 'Outfit ideas', text: 'One tap shows one type of idea.',
     spots: [[4, 13, 16, 18, 'ideas', 'All'], [4, 19, 96, 90, 'idea', 'Open an idea'], ...tabs] },
   idea: { title: 'One idea', text: 'Three steps, then try it.', spots: [[0, 0, 17, 8, 'ideas', 'Back'], [4, 92, 96, 99, 'guided-idea', 'Try it now']] },
-  guided: { title: 'Guided camera', text: 'A voice and a checklist guide you.', hindi: true, spots: [...modes, bulb, shutter('guided-ready')] },
+  guided: { title: 'Guided camera', text: 'A voice and a checklist guide you.', hindi: true, spots: [[25, 81, 38, 88, 'manual', 'Automatic photo'], ...modes, scanner, bulb, shutter('guided-ready')] },
   'guided-idea': { title: 'Quick idea', text: 'Tap the bulb for an idea. Turn suggestions off here.', spots: [[28, 13, 60, 18, 'photo-plain', 'Turn suggestions off'], ...modes, bulb, shutter('guided-ready')] },
   'guided-ready': { title: 'Automatic photo', text: 'All correct: the ring fills.', spots: [...modes, bulb, shutter('review')] },
   review: { title: 'Keep or retake', text: 'Three photos. The star is the best one. You decide.', spots: [[4, 92, 48, 99, 'guided', 'Retake'], [51, 92, 96, 99, 'photos', 'Keep']] },
-  place: { title: 'Find a place', text: 'Turn slowly. The highest number wins.', spots: [[6, 57, 94, 66, 'guided', 'Take the photo here'], ...modes, bulb] },
+  scan: { title: 'Scan this place', text: 'Turn around one time. The app looks at the light and the things.', spots: [[55, 58, 97, 66, 'scan-plan', 'Show the plan now'], [4, 58, 24, 66, 'guided', 'Skip']] },
+  'scan-plan': { title: 'Your plan', text: 'The best direction, and what to do in this place.', spots: [[4, 92, 49, 99, 'scan', 'Scan again'], [51, 92, 96, 99, 'scan-turn', 'Show me'], [86, 0, 100, 6, 'guided', 'Close the plan']] },
+  'scan-turn': { title: 'Turn to the light', text: 'An arrow and the voice show the way.', spots: [[4, 56, 96, 66, 'guided', 'Turn right']] },
+  'light-behind': { title: 'Remove a light', text: 'A ring shows the light that makes the photo bad.', spots: [[35, 59, 65, 65, 'guided', 'Skip this'], ...modes, scanner, bulb] },
+  manual: { title: 'Automatic photo off', text: 'The guide helps. Only you press the button.', spots: [[25, 81, 38, 88, 'guided', 'Automatic photo'], ...modes, scanner, bulb, shutter('review')] },
+  night: { title: 'Night mode', text: 'It turns on alone, and it joins 6 photos.', spots: [...modes, scanner, bulb, shutter('review')] },
   advice: { title: 'Outfit check', text: 'Advice for clothes and background. You can skip it.', spots: [[35, 58, 65, 66, 'guided-ready', 'Skip this'], ...modes, bulb, shutter('review')] },
   friend: { title: 'A friend helps', text: 'The voice tells your friend where to stand.', spots: [...modes, bulb, shutter('review')] },
   'tip-ask': { title: 'Ask me', text: 'A tip with its reason. You decide.', spots: [[79, 51, 96, 58, 'tip-auto', 'Use'], [64, 51, 77, 58, 'photo', 'Not now'], ...modes, bulb, shutter('photos')] },
@@ -162,7 +168,7 @@ const screens = {
   settings: { title: 'Settings', text: 'Suggestions: off, ask me or auto. Proof, alerts, gallery.', spots: [[0, 0, 16, 7, 'home', 'Back'], [5, 25, 33, 31, 'home-plain', 'Turn suggestions off'], [62, 25, 97, 31, 'tip-auto', 'Automatic tips'], [33, 25, 62, 31, 'tip-ask', 'Ask me']] },
   'home-plain': { title: 'Home without ideas', text: 'Suggestions are off.', spots: [[86, 1, 99, 7, 'settings', 'Settings'], [10, 48, 90, 55, 'photo-plain', 'Open the camera'], ...tabs] },
 };
-const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', place: 'Find a place', advice: 'Outfit check', friend: 'A friend helps', 'tip-ask': 'Ask me', 'tip-auto': 'Auto', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
+const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', scan: 'Scan', 'scan-plan': 'Your plan', 'scan-turn': 'Turn', 'light-behind': 'Remove a light', manual: 'Auto off', night: 'Night mode', advice: 'Outfit check', friend: 'A friend helps', 'tip-ask': 'Ask me', 'tip-auto': 'Auto', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
   photo: 'Photo', pro: 'Pro', moon: 'Moon', video: 'Ready', 'video-flipped': 'Other camera', edit: 'Looks', viewer: 'Share' };
 const whiteTop = new Set(['home', 'home-lower', 'home-plain', 'ideas', 'ideas-outfits', 'idea', 'photos', 'settings']);
 const order = features.flatMap(f => f.screens);

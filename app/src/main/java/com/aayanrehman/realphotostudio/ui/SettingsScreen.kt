@@ -62,6 +62,13 @@ fun SettingsScreen(
         TipChoice(settings.tips, language) { onSettings(settings.copy(tips = it)) }
         if (settings.suggestions) {
             Setting(
+                Lucide.drawable.lucide_ic_aperture,
+                language.pick("Automatic photo", "अपने आप फ़ोटो"),
+                if (settings.autoPhoto) language.pick("The guide takes the photo when all is correct.", "सब सही होने पर गाइड खुद फ़ोटो लेगा।")
+                else language.pick("Only you take the photo, with the button.", "फ़ोटो सिर्फ़ आप बटन से लेंगे।"),
+                settings.autoPhoto,
+            ) { onSettings(settings.copy(autoPhoto = it)) }
+            Setting(
                 Lucide.drawable.lucide_ic_volume_2,
                 language.pick("Voice", "आवाज़"),
                 language.pick("The guide speaks to you.", "गाइड आपसे बोलकर कहेगा।"),

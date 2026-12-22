@@ -11,6 +11,8 @@ data class AppSettings(
     val language: Language = Language.ENGLISH,
     val tips: TipMode = TipMode.ASK,
     val voice: Boolean = true,
+    /** The guide takes the photo when all is correct. Off: the user always presses the button. */
+    val autoPhoto: Boolean = true,
     /** Copies each new photo and video to the phone gallery, as a usual camera does. */
     val autoSave: Boolean = true,
     val openCamera: Boolean = false,
@@ -33,6 +35,7 @@ fun SharedPreferences.readSettings(): AppSettings {
         language = if (getString("language", null) == Language.HINDI.name) Language.HINDI else Language.ENGLISH,
         tips = TipMode.entries.find { it.name == tips } ?: usual.tips,
         voice = getBoolean("voice", usual.voice),
+        autoPhoto = getBoolean("autoPhoto", usual.autoPhoto),
         autoSave = getBoolean("autoSave", usual.autoSave),
         openCamera = getBoolean("openCamera", usual.openCamera),
         friend = getBoolean("friend", usual.friend),
@@ -46,6 +49,7 @@ fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putString("language", settings.language.name)
     .putString("tips", settings.tips.name)
     .putBoolean("voice", settings.voice)
+    .putBoolean("autoPhoto", settings.autoPhoto)
     .putBoolean("autoSave", settings.autoSave)
     .putBoolean("openCamera", settings.openCamera)
     .putBoolean("friend", settings.friend)

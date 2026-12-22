@@ -20,7 +20,8 @@ fun nextCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue> = emptySet()):
 
 private fun fault(reading: FrameReading, face: FaceReading, shot: ShotSpec): Cue? {
     val light = reading.light
-    val dark = light.ev?.let { it < DARK_ROOM } ?: (light.frame < 45f)
+    // Night mode joins many photos, so it needs much less light.
+    val dark = if (reading.around.nightMode) light.level?.let { it < 0f } ?: (light.frame < 15f) else light.ev?.let { it < DARK_ROOM } ?: (light.frame < 45f)
     return when {
         // The camera cannot keep both the face and the background, because the light is behind the person.
         light.blownBackground > 0.18f && light.frame - (light.face ?: light.frame) > 45f -> Cue.FACE_THE_LIGHT
@@ -51,6 +52,8 @@ private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): Li
     val scene = reading.scene
     val body = reading.body
     val wanted = shot.lightSide
+    if (reading.lightToRemove() != null) add(Cue.REMOVE_LIGHT)
+    if (reading.around.nightMode && (light.level ?: 9f) < 2.5f) add(Cue.USE_LIGHT)
     if (wanted == null) {
         if (abs(light.side) > 0.35f) add(Cue.EVEN_LIGHT)
     } else if (abs(wanted) > 0.15f && abs(light.side) > 0.1f && wanted * light.side < 0f) {
@@ -72,7 +75,7 @@ private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): Li
 }
 
 /** Below this value a phone must use a high ISO, and the photo becomes grainy. */
-private const val DARK_ROOM = 4.5f
+const val DARK_ROOM = 4.5f
 
 data class DirectorState(
     val cue: Cue,
@@ -80,6 +83,8 @@ data class DirectorState(
     val holdProgress: Float,
     val speak: Boolean,
     val capture: Boolean,
+    /** How many times the app already gave this cue. It selects the next solution. */
+    val turn: Int = 0,
 )
 
 /** Adds time to the cues, so that the guidance is calm and the photo is steady. */
@@ -98,6 +103,16 @@ class Director(
     private var lastSpokenCue: Cue? = null
     private var lastSpokenAt = 0L
     private var captured = false
+    private var turn = 0
+
+    /** False when the user wants to press the shutter alone. */
+    var auto = true
+        set(value) {
+            // Give the person the full time again after the change.
+            if (value != field) holdSince = null
+            field = value
+        }
+
     private var lastAdvice: Cue? = null
 
     fun update(reading: FrameReading, nowMs: Long): DirectorState {
@@ -116,7 +131,7 @@ class Director(
         }
 
         // The hold uses the raw cue. One bad frame starts the hold again.
-        if (raw == Cue.HOLD) {
+        if (raw == Cue.HOLD && auto) {
             if (holdSince == null) holdSince = nowMs
         } else {
             holdSince = null
@@ -126,7 +141,8 @@ class Director(
         val capture = progress >= 1f && !captured
         if (capture) captured = true
 
-        return DirectorState(shown, progress, shouldSpeak(nowMs), capture)
+        val speak = shouldSpeak(nowMs)
+        return DirectorState(shown, progress, speak, capture, if (shown == lastSpokenCue) turn else 0)
     }
 
     /** The user does not want this advice for this photo. */
@@ -141,9 +157,11 @@ class Director(
             lastSpokenCue == null -> nowMs - candidateSince!! >= SETTLE_MS
             shown != lastSpokenCue -> quietFor >= MIN_GAP_MS
             shown == Cue.HOLD -> false
-            else -> quietFor >= REPEAT_MS
+            // The app gives a different solution each time, and it waits longer each time.
+            else -> quietFor >= REPEAT_MS * (turn + 1)
         }
         if (speak) {
+            turn = if (shown == lastSpokenCue) turn + 1 else 0
             lastSpokenCue = shown
             lastSpokenAt = nowMs
         }
