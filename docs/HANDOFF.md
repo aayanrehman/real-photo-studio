@@ -4,7 +4,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
-- Build 8 is released. 144 tests pass. Nobody tested the app on a real phone.
+- Build 9 is released. 146 tests pass. Nobody tested the app on a real phone.
 - The app name is still "Real Photo Studio".
 
 ## Open questions for the owner
@@ -12,6 +12,8 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 1. The name. Suggestion: Asli. Others: Khichik, Truframe, Sachcam. Do not rename the app before the owner selects one.
 2. AI that makes new pictures (new scene from words, moving photo, object removal). It needs a paid server, and photos leave the phone.
 3. Keep the product document (`PRD.md`) public or not.
+
+4. The paid photos. Now they are traditional, formal and full length (`PAID_SHOTS` in `Plans.kt`). "Copy a photo" is free, but the PRD says Pro.
 
 ## Only the owner can supply
 
@@ -27,6 +29,8 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - The light rule never uses the brightness of the skin alone.
 - No Ultra HDR and no phone-brand camera modes now. They conflict with the signature or the live checks.
 - Filters, styles, stickers, text and a new background remove the Captured Real badge.
+- The badge needs the certificate of this phone and a camera source in all versions of the photo (`CapturedReal.owns`). C2PA data alone is not enough.
+- The paywall locks a photo, not a pack. The first photo of each pack is free.
 
 ## Build on the owner's laptop
 

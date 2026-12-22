@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. All dates are 2026-12-22.
 
+- Build 9. Corrected: an AI picture could get the Captured Real badge, and the check page showed it as good. Corrected: the paywall was easy to avoid, and it could come before the free photo.
 - `b25aac1` (build 8) Eight types of photo: one person, two people, group, child, pet, food, product, view. New background and styles in the editor. Filters, burst, focus lock, level line, 1:1, selfie flash, 4K, 60 fps, steady video, photo during a video, paper scanner. Corrected: sideways photos, and two people in the guide.
 - `fb785df` (build 7) Scan the place, tips for that place, automatic night mode, switch for the automatic photo.
 - `95bd2fd` Missing product features.

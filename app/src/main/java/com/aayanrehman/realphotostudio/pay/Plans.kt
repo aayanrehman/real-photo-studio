@@ -5,7 +5,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.Shots
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -24,12 +25,16 @@ data class Offer(val id: String, val name: String, val price: String, val yearly
 const val PACK_PRODUCT = "matrimony_pack"
 const val YEAR_PRODUCT = "yearly"
 
+/** The photos that need the pack. Portrait, casual and all others are free, so the first photo of the pack is free too. */
+private val PAID_SHOTS = setOf(Shots.traditional.id, Shots.formal.id, Shots.full.id)
+
 /**
- * True when the user must pay before the next photo of [pack]. The first photo is free.
+ * True when the user must pay before the guide helps with [shot]. The lock is on the photo, not on the pack,
+ * because the same photo is also in other packs, in the ideas and in the list of the camera.
  * With no offers from Google Play, nothing is locked. This is so for all builds that do not come from the store.
  */
-fun isLocked(pack: Pack, photosDone: Int, offers: List<Offer>, owned: Set<String>): Boolean =
-    pack == Pack.MATRIMONY && photosDone > 0 && offers.isNotEmpty() && owned.isEmpty()
+fun isLocked(shot: Shot, offers: List<Offer>, owned: Set<String>): Boolean =
+    shot.id in PAID_SHOTS && offers.isNotEmpty() && owned.isEmpty()
 
 /** Reads the offers and the purchases from Google Play. */
 class Plans(context: Context) {

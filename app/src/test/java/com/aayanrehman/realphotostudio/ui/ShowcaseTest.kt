@@ -366,8 +366,7 @@ class ShowcaseTest {
 
     @Test fun viewer() {
         val all = library()
-        all[1].file.appendBytes("c2pa".toByteArray())
-        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}) } }
+        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}, isReal = { it == all[1].file }) } }
         waitForPhoto("Traditional")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Captured Real")).fetchSemanticsNodes().isNotEmpty() }
         shoot("viewer")

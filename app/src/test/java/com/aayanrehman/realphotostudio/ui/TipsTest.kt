@@ -18,7 +18,9 @@ import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
 import com.aayanrehman.realphotostudio.pay.Offer
 import com.aayanrehman.realphotostudio.pay.isLocked
+import com.aayanrehman.realphotostudio.shoot.IDEAS
 import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.TipMemory
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -108,11 +110,23 @@ class TipsTest {
 
     @Test fun nothingIsLockedWithoutOffers() {
         val offers = listOf(Offer("matrimony_pack", "Pack", "₹399", false))
-        assertFalse(isLocked(Pack.MATRIMONY, 1, emptyList(), emptySet()))
-        assertFalse("the first photo is free", isLocked(Pack.MATRIMONY, 0, offers, emptySet()))
-        assertTrue(isLocked(Pack.MATRIMONY, 1, offers, emptySet()))
-        assertFalse(isLocked(Pack.MATRIMONY, 1, offers, setOf("matrimony_pack")))
-        assertFalse(isLocked(Pack.DATING, 3, offers, emptySet()))
+        for (shot in Shots.all) {
+            assertFalse(shot.id, isLocked(shot, emptyList(), emptySet()))
+            assertFalse(shot.id, isLocked(shot, offers, setOf("matrimony_pack")))
+            assertFalse(shot.id, isLocked(shot, offers, setOf("yearly")))
+        }
+        for (pack in Pack.entries) assertFalse("the first photo of ${pack.name} is free", isLocked(pack.shots.first(), offers, emptySet()))
+    }
+
+    /** The same photo is in many places. The lock must be the same in all of them. */
+    @Test fun thePaidPhotosAreLockedInAllPlaces() {
+        val offers = listOf(Offer("matrimony_pack", "Pack", "₹399", false))
+        fun lockedIn(pack: Pack) = pack.shots.filter { isLocked(it, offers, emptySet()) }.map { it.id }
+        assertEquals(listOf("traditional", "formal", "full"), lockedIn(Pack.MATRIMONY))
+        assertEquals(listOf("formal"), lockedIn(Pack.WORK))
+        assertEquals(listOf("full"), lockedIn(Pack.DATING))
+        assertEquals(emptyList<String>(), lockedIn(Pack.EVERYDAY))
+        assertTrue(isLocked(IDEAS.first { it.id == "saree" }.shot, offers, emptySet()))
     }
 
     /** The limit for "busy" must agree with pictures, not only with drawings. */

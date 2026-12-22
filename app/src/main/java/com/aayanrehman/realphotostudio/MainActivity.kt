@@ -51,7 +51,6 @@ import com.aayanrehman.realphotostudio.pay.isLocked
 import com.aayanrehman.realphotostudio.proof.CapturedReal
 import com.aayanrehman.realphotostudio.proof.Source
 import com.aayanrehman.realphotostudio.proof.VERIFY_PAGE
-import com.aayanrehman.realphotostudio.proof.hasProof
 import com.aayanrehman.realphotostudio.proof.honest
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
@@ -261,13 +260,18 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         }
     }
 
+    fun locked(shot: Shot) = isLocked(shot, plans.offers, plans.owned)
+
+    /** Opens the guide, or the offers when the user must pay for this photo. */
+    fun guide(shot: Shot, pack: Pack? = null, ideaId: String? = null) {
+        if (locked(shot)) paying = true else job = CameraJob(CameraMode.GUIDED, shot.id, pack, ideaId)
+    }
+
     fun startPack(pack: Pack) {
-        if (isLocked(pack, pack.shots.count { store.latest(it.id) != null }, plans.offers, plans.owned)) {
-            paying = true
-            return
-        }
-        val next = pack.shots.firstOrNull { store.latest(it.id) == null } ?: pack.shots.first()
-        job = CameraJob(CameraMode.GUIDED, next.id, pack)
+        val first = pack.shots.first()
+        val next = pack.shots.firstOrNull { store.latest(it.id) == null } ?: first
+        // A photo from a different pack does not use the free photo of this pack.
+        guide(if (locked(next) && !prefs.getBoolean(startedKey(pack), false)) first else next, pack)
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -367,7 +371,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         when {
             edited != null -> CameraTheme {
                 val preview by produceState<Bitmap?>(null, edited) { value = loadBitmap(edited.file, 1_280) }
-                val real by produceState(false, edited, signed) { value = withContext(Dispatchers.IO) { hasProof(edited.file) } }
+                val real by produceState(false, edited, signed) { value = withContext(Dispatchers.IO) { signer.owns(edited.file) } }
                 EditScreen(preview, saving, language, real = real, firstTool = editTool, onMask = { photo ->
                     try {
                         findMask(context, photo)
@@ -415,6 +419,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                     },
                     onSave = { scope.launch { export(it, tell = true) } },
                     signed = signed,
+                    isReal = signer::owns,
                     onShareProof = { shareAsFile(context, it) },
                     onCheckProof = {
                         try {
@@ -441,8 +446,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                         ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, onKeep = { file ->
                             val photo = added(store.keep(file, shot.id), if (choices.joined && file == choices.files.first()) Source.JOINED else Source.CAPTURE)
                             taken = null
+                            current.pack?.let { prefs.edit().putBoolean(startedKey(it), true).apply() }
                             val next = current.pack?.shots?.firstOrNull { store.latest(it.id) == null }
-                            if (next != null && isLocked(current.pack, 1, plans.offers, plans.owned)) {
+                            if (next != null && locked(next)) {
                                 job = null
                                 paying = true
                             } else if (next != null) {
@@ -469,7 +475,15 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             startWithPlace = current.pack != null && current.pack != Pack.SHOP && current.pack.shots.none { store.latest(it.id) != null },
                             onApp = change,
                             onMode = { job = job?.copy(mode = it) },
-                            onShot = { job = current.copy(shotId = it.id) },
+                            onShot = {
+                                // The camera closes, so that it does not take a photo behind the offers.
+                                if (locked(it)) {
+                                    job = null
+                                    paying = true
+                                } else {
+                                    job = current.copy(shotId = it.id)
+                                }
+                            },
                             onClose = { job = null },
                             onLastPhoto = { viewing = store.photos.firstOrNull()?.file?.name },
                             onPhoto = { new ->
@@ -498,9 +512,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             }
 
             idea != null -> GalleryTheme {
-                IdeaScreen(idea, language, onBack = { ideaId = null }, onTry = {
-                    job = CameraJob(CameraMode.GUIDED, idea.shot.id, ideaId = idea.id)
-                })
+                IdeaScreen(idea, language, onBack = { ideaId = null }, onTry = { guide(idea.shot, ideaId = idea.id) })
             }
 
             else -> GalleryTheme {
@@ -525,7 +537,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 onPro = { job = CameraJob(CameraMode.PRO) },
                                 onPhoto = open,
                                 onAllPhotos = { tab = Tab.PHOTOS },
-                                onSubject = { job = CameraJob(CameraMode.GUIDED, Shots.of(it).id) },
+                                onSubject = { guide(Shots.of(it)) },
                                 onEditAny = { anyPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onScan = ::scanPaper,
                             )
@@ -543,6 +555,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         GalleryTheme { SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = BarSpace)) }
     }
 }
+
+/** Remembers that the user kept a photo of this pack. */
+private fun startedKey(pack: Pack) = "started-${pack.name}"
 
 /** Loads a photo that the app can edit. [longSide] limits the size, to keep the memory use safe. */
 private suspend fun loadBitmap(file: File, longSide: Int): Bitmap? = withContext(Dispatchers.IO) {

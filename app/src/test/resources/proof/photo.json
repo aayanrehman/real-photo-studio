@@ -1,0 +1,93 @@
+{
+  "active_manifest": "urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8",
+  "manifests": {
+    "urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8": {
+      "claim_generator_info": [
+        {
+          "name": "Real Photo Studio",
+          "version": "0.1",
+          "org.contentauth.c2pa_rs": "0.90.23"
+        }
+      ],
+      "title": "Photo",
+      "instance_id": "xmp:iid:5209b5a7-f044-41e2-aae8-a7b6351ac80a",
+      "thumbnail": {
+        "format": "image/jpeg",
+        "identifier": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.assertions/c2pa.thumbnail.claim"
+      },
+      "assertions": [
+        {
+          "label": "c2pa.actions.v2",
+          "data": {
+            "actions": [
+              {
+                "action": "c2pa.created",
+                "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
+              }
+            ]
+          }
+        }
+      ],
+      "signature_info": {
+        "alg": "Es256",
+        "issuer": "Real Photo Studio",
+        "common_name": "Real Photo Studio camera",
+        "cert_serial_number": "1269597278053964646902798231146134244"
+      },
+      "label": "urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8",
+      "claim_version": 2
+    }
+  },
+  "validation_status": [
+    {
+      "code": "signingCredential.untrusted",
+      "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.signature",
+      "explanation": "signing certificate untrusted"
+    }
+  ],
+  "validation_results": {
+    "activeManifest": {
+      "success": [
+        {
+          "code": "claimSignature.insideValidity",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.signature",
+          "explanation": "claim signature valid"
+        },
+        {
+          "code": "claimSignature.validated",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.signature",
+          "explanation": "claim signature valid"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.assertions/c2pa.hash.data",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.hash.data"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.assertions/c2pa.thumbnail.claim",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.thumbnail.claim"
+        },
+        {
+          "code": "assertion.hashedURI.match",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.assertions/c2pa.actions.v2",
+          "explanation": "hashed uri matched: self#jumbf=c2pa.assertions/c2pa.actions.v2"
+        },
+        {
+          "code": "assertion.dataHash.match",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.assertions/c2pa.hash.data",
+          "explanation": "data hash valid"
+        }
+      ],
+      "informational": [],
+      "failure": [
+        {
+          "code": "signingCredential.untrusted",
+          "url": "self#jumbf=/c2pa/urn:c2pa:63d22d2a-ae64-4064-8828-54b1883a2fe8/c2pa.signature",
+          "explanation": "signing certificate untrusted"
+        }
+      ]
+    }
+  },
+  "validation_state": "Valid"
+}

@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
-import com.aayanrehman.realphotostudio.proof.hasProof
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.ShareTarget
@@ -150,13 +149,15 @@ fun ViewerScreen(
     onDelete: (PhotoItem) -> Unit,
     /** Changes when the app signs a photo. The badge then appears. */
     signed: Int = 0,
+    /** True when this app took and signed the photo. It runs off the main thread. */
+    isReal: (File) -> Boolean = { false },
     onShareProof: (PhotoItem) -> Unit = {},
     onCheckProof: () -> Unit = {},
 ) {
     val pager = rememberPagerState(photos.indexOf(start).coerceAtLeast(0)) { photos.size }
     var confirm by remember { mutableStateOf<PhotoItem?>(null) }
     val photo = photos.getOrNull(pager.currentPage) ?: return
-    val real by produceState(false, photo, signed) { value = withContext(Dispatchers.IO) { !photo.isVideo && photo.file.exists() && hasProof(photo.file) } }
+    val real by produceState(false, photo, signed) { value = withContext(Dispatchers.IO) { !photo.isVideo && photo.file.exists() && isReal(photo.file) } }
     var explaining by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 

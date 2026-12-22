@@ -47,7 +47,8 @@ Date: 2026-12-22
 **Captured Real**
 - Sign each photo with a key in the phone (C2PA standard).
 - Light, color and crop changes keep the badge. Text, stickers, filters, styles and a new background remove it.
-- [Check page](https://aayanrehman.github.io/real-photo-studio/verify/): anyone can check a photo. The photo stays on the device.
+- The badge is only for photos that this app took and signed on this phone. A signed picture from an AI tool does not get it.
+- [Check page](https://aayanrehman.github.io/real-photo-studio/verify/): anyone can check a photo. The photo stays on the device. The page gives a warning when the signature names an AI tool.
 
 **More**
 - **New background** for any photo: blur, 5 scenes, 3 colors, or your own picture. The phone does this work. The photo does not go to a server.
@@ -72,7 +73,7 @@ Date: 2026-12-22
 - Google ML Kit reads the pictures on the phone. It sends use data, but no pictures, to Google. The privacy text in Google Play must say this.
 - The signature proves that a photo did not change. It does not prove who made it. For that, we need a certificate from a trusted company, and a server.
 - Chat apps remove the signature from usual photos. Use "Send as a file".
-- Payments are ready in the code, but off. Nothing is locked. They start when the products exist in Google Play.
+- Payments are ready in the code, but off. Nothing is locked. They start when the products exist in Google Play. Then three guided photos need the pack: traditional, formal and full length. The lock is the same in all shoots and ideas. All other photos are free.
 
 ## Not in the app
 

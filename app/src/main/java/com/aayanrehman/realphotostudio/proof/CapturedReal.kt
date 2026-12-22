@@ -10,6 +10,8 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import kotlin.math.abs
 import org.contentauth.c2pa.Builder
@@ -17,8 +19,10 @@ import org.contentauth.c2pa.BuilderIntent
 import org.contentauth.c2pa.C2PAError
 import org.contentauth.c2pa.FileStream
 import org.contentauth.c2pa.KeyStoreSigner
+import org.contentauth.c2pa.Reader
 import org.contentauth.c2pa.SigningAlgorithm
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** The public page that checks a photo. */
@@ -55,7 +59,32 @@ fun manifest(app: String, version: String, source: Source, edits: Edits? = null)
 
 fun parentJson(): String = JSONObject().put("title", "Original photo").put("relationship", "parentOf").toString()
 
-/** True when the file holds C2PA data. The [VERIFY_PAGE] does the full check. */
+/**
+ * Reads the [report] of the C2PA library. True only when the phone with the certificate [serial] signed the photo,
+ * nobody changed it later, and all its versions came from a camera. AI tools also sign their pictures, so a
+ * signature alone is not enough.
+ */
+fun isCapturedReal(report: String, serial: String): Boolean = try {
+    val store = JSONObject(report)
+    val manifests = store.getJSONObject("manifests")
+    val signer = manifests.getJSONObject(store.getString("active_manifest")).getJSONObject("signature_info").optString("cert_serial_number")
+    // No program trusts the certificate of this phone yet. All other problems are real.
+    val clean = store.optString("validation_state") != "Invalid" &&
+        store.optJSONArray("validation_status").objects().all { it.optString("code") == "signingCredential.untrusted" }
+    val sources = manifests.keys().asSequence().map(manifests::getJSONObject)
+        .flatMap { it.optJSONArray("assertions").objects() }
+        .filter { it.optString("label").startsWith("c2pa.actions") }
+        .flatMap { it.optJSONObject("data")?.optJSONArray("actions").objects() }
+        .map { it.optString("digitalSourceType").substringAfterLast('/') }
+        .filter { it.isNotEmpty() }.toList()
+    clean && signer == serial && sources.isNotEmpty() && sources.all { found -> Source.entries.any { it.id == found } }
+} catch (_: JSONException) {
+    false
+}
+
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
+
+/** A quick look: true when the file holds C2PA data from any program. [CapturedReal.owns] does the real check. */
 fun hasProof(photo: File): Boolean {
     val mark = "c2pa".toByteArray()
     val bytes = photo.inputStream().use { input ->
@@ -107,6 +136,25 @@ class CapturedReal(private val context: Context) {
         } finally {
             signed.delete()
         }
+    }
+
+    /** True when this app took and signed [photo], and nobody changed it. Call this off the main thread. */
+    fun owns(photo: File): Boolean = try {
+        if (!certificates.exists() || !hasProof(photo)) {
+            false
+        } else {
+            val phone = certificates.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it) } as X509Certificate
+            val report = FileStream(photo, FileStream.Mode.READ).use { file -> Reader.fromStream(TYPE, file).use { it.json() } }
+            isCapturedReal(report, phone.serialNumber.toString())
+        }
+    } catch (_: C2PAError) {
+        false
+    } catch (_: GeneralSecurityException) {
+        false
+    } catch (_: IOException) {
+        false
+    } catch (_: LinkageError) {
+        false
     }
 
     @Synchronized

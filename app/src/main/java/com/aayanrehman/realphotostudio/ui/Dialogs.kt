@@ -41,7 +41,7 @@ fun PlansDialog(offers: List<Offer>, language: Language, onBuy: (Offer) -> Unit,
     title = { Text(language.pick("Finish your pack", "अपना पैक पूरा करें"), style = MaterialTheme.typography.titleLarge) },
     text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(language.pick("The first photo was free. The camera, video and editing stay free.", "पहली फ़ोटो मुफ़्त थी। कैमरा, वीडियो और एडिट मुफ़्त रहेंगे।"), style = MaterialTheme.typography.bodyMedium)
+            Text(language.pick("This photo is part of the pack. Portraits, the camera, video and editing stay free.", "यह फ़ोटो पैक में है। पोर्ट्रेट, कैमरा, वीडियो और एडिट मुफ़्त रहेंगे।"), style = MaterialTheme.typography.bodyMedium)
             offers.forEach { offer ->
                 PrimaryButton(offer.name + " · " + offer.price + if (offer.yearly) language.pick(" a year", " हर साल") else "", Modifier.fillMaxWidth()) { onBuy(offer) }
             }

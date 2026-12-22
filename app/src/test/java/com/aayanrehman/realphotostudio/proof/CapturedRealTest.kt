@@ -49,6 +49,20 @@ class CapturedRealTest {
         assertFalse(Edits(warmth = 0.8f).honest)
     }
 
+    /** The reports are from c2patool. The app must not give its badge to a picture that a different program signed. */
+    @Test fun onlyPhotosOfThisPhoneGetTheBadge() {
+        fun report(name: String) = File("src/test/resources/proof/$name.json").readText()
+        val phone = "1269597278053964646902798231146134244"
+        assertTrue(isCapturedReal(report("photo"), phone))
+        assertTrue("an honest edit", isCapturedReal(report("edit"), phone))
+        assertFalse("a different phone", isCapturedReal(report("photo"), "1"))
+        assertFalse("changed after the signature", isCapturedReal(report("changed"), phone))
+        assertFalse("an AI picture", isCapturedReal(report("ai"), phone))
+        assertFalse("an AI picture that an older build signed after an edit", isCapturedReal(report("ai-edit"), phone))
+        assertFalse(isCapturedReal("{}", phone))
+        assertFalse(isCapturedReal("", phone))
+    }
+
     @Test fun findsTheProofInAFile() {
         val file = File.createTempFile("photo", ".jpg")
         file.writeBytes(ByteArray(5_000))
