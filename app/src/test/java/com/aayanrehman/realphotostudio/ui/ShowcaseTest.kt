@@ -6,10 +6,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,13 +26,19 @@ import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.IDEAS
 import com.aayanrehman.realphotostudio.shoot.Idea
+import com.aayanrehman.realphotostudio.shoot.Look
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.ShareTarget
 import com.aayanrehman.realphotostudio.shoot.Shot
 import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.SocialApp
+import com.aayanrehman.realphotostudio.shoot.StrokeLayer
+import com.aayanrehman.realphotostudio.shoot.TextLayer
 import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -78,10 +86,10 @@ class ShowcaseTest {
         PhotoItem(art(picture).copyTo(File(folder.root, "${1_797_900_000_000 - index * 86_400_000L}-$shot.jpg")))
     }
 
-    private fun home(name: String, language: Language, photos: List<PhotoItem> = emptyList()) {
+    private fun home(name: String, language: Language, photos: List<PhotoItem> = emptyList(), suggestions: Boolean = true) {
         compose.setContent {
             GalleryTheme {
-                TabFrame(Tab.HOME, language, {}, {}) { HomeScreen(photos, 17, language, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+                TabFrame(Tab.HOME, language, {}, {}) { HomeScreen(photos, 17, language, suggestions, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
             }
         }
         shoot(name)
@@ -91,16 +99,18 @@ class ShowcaseTest {
         name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
         language: Language = en, idea: Idea? = null, reference: String? = null,
         settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
+        suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null,
     ) {
         compose.setContent {
             CameraTheme {
                 CameraContent(
                     mode, shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false), settings, able, language,
                     idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
+                    suggestions = suggestions, recording = recording, code = code,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
             }
         }
-        waitForPhoto(language.pick("Open the last photo", "पिछली फ़ोटो खोलें"))
+        if (recording == null) waitForPhoto(language.pick("Open the last photo", "पिछली फ़ोटो खोलें"))
         if (reference != null) waitForPhoto("The photo to copy")
         shoot(name)
     }
@@ -147,6 +157,56 @@ class ShowcaseTest {
         camera("guided-idea", CameraMode.GUIDED, "a_candid", Shots.candid, Cue.TURN_SLIGHTLY, idea = IDEAS.first { it.id == "laugh-away" })
     @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "b_portrait", copied, Cue.STEP_BACK, reference = "a_candid")
     @Test fun photo() = camera("photo", CameraMode.PHOTO, "a_casual", settings = CameraSettings(Flash.AUTO, timer = 3, grid = true))
+    @Test fun photoWithoutSuggestions() {
+        camera("photo-plain", CameraMode.PHOTO, "a_full", suggestions = false, settings = CameraSettings(tall = true))
+        compose.onNodeWithText("Guided").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Turn suggestions on")).assertExists()
+    }
+    @Test fun qrCode() {
+        camera("qr", CameraMode.PHOTO, "a_casual", code = "upi://pay?pa=shop@bank&pn=Corner%20Cafe")
+        compose.onNodeWithText("shop@bank · Corner Cafe").assertExists()
+    }
+    @Test fun video() = camera("video", CameraMode.VIDEO, "a_candid")
+    @Test fun videoRecording() {
+        camera("video-recording", CameraMode.VIDEO, "a_candid", recording = RecordingState(14))
+        compose.onNode(hasContentDescription("Change the camera")).assertExists()
+        compose.onNodeWithText("0:14").assertExists()
+    }
+    @Test fun videoFlipped() = camera("video-flipped", CameraMode.VIDEO, "b_portrait", recording = RecordingState(19))
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallVideo() = camera("small-video", CameraMode.VIDEO, "b_portrait", able = CameraLimits(1f..4f, -6..6, true))
+
+    @Test fun shutterTapAndHold() {
+        val events = mutableListOf<String>()
+        compose.setContent {
+            CameraTheme {
+                CameraContent(
+                    CameraMode.PHOTO, Shots.portrait, Shots.all, DirectorState(Cue.FIND_FACE, 0f, false, false), CameraSettings(), limits, en,
+                    onShutter = { events += "tap" }, onHold = { events += "hold $it" },
+                ) {}
+            }
+        }
+        val shutter = compose.onNode(hasContentDescription("Take the photo now"))
+        shutter.performTouchInput { click() }
+        assertEquals(1, events.count { it == "tap" })
+        events.clear()
+        shutter.performTouchInput { longClick() }
+        assertEquals(listOf("hold true", "hold false"), events)
+    }
+
+    @Test fun settingsScreen() {
+        var settings = AppSettings()
+        compose.setContent { GalleryTheme { SettingsScreen(settings, true, { settings = it }) {} } }
+        shoot("settings")
+        compose.onNodeWithText("Suggestions").performClick()
+        assertEquals(false, settings.suggestions)
+    }
+
+    @Test fun homeWithoutSuggestions() {
+        home("home-plain", en, suggestions = false)
+        compose.onNodeWithText("Good for right now").assertDoesNotExist()
+    }
+
     @Test fun pro() = camera("pro", CameraMode.PRO, "b_full", settings = CameraSettings(pro = ProSettings(iso = 200, shutter = 8_000_000)))
     @Test fun moon() = camera("moon", CameraMode.MOON, "moon", settings = CameraSettings(zoom = 10f, pro = moonSettings(limits)))
 
@@ -161,7 +221,7 @@ class ShowcaseTest {
 
     @Test fun viewer() {
         val all = library()
-        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, en, {}, {}, {}, {}, {}) } }
+        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}) } }
         waitForPhoto("Traditional")
         shoot("viewer")
     }
@@ -169,13 +229,26 @@ class ShowcaseTest {
     @Test fun editor() {
         compose.setContent {
             CameraTheme {
-                EditScreen(BitmapFactory.decodeFile(art("a_candid").path), false, en, {}, {}, Edits(brightness = 0.2f, warmth = 0.3f))
+                EditScreen(BitmapFactory.decodeFile(art("a_candid").path), false, en, {}, {}, Edits().with(Look.WARM))
             }
         }
         shoot("edit")
         compose.onNodeWithText("Crop").performClick()
         compose.onNodeWithText("Square").performClick()
         shoot("edit-crop")
+    }
+
+    @Test fun editorStory() {
+        val ink = android.graphics.Color.WHITE
+        val layers = listOf(
+            StrokeLayer(listOf(0.2f to 0.87f, 0.4f to 0.885f, 0.6f to 0.875f, 0.8f to 0.885f), 0xFFFFC93C.toInt()),
+            TextLayer("☕", ink, 0.82f, 0.2f, 0.2f, 12f),
+            TextLayer("Sunday, slowly", ink, 0.5f, 0.8f, 0.11f),
+        )
+        compose.setContent {
+            CameraTheme { EditScreen(BitmapFactory.decodeFile(art("a_casual").path), false, en, {}, {}, Edits(layers = layers), EditTool.STICKER) }
+        }
+        shoot("edit-story")
     }
 
     @Test fun review() {

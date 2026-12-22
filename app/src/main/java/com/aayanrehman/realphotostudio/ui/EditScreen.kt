@@ -2,93 +2,182 @@ package com.aayanrehman.realphotostudio.ui
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.Crop
 import com.aayanrehman.realphotostudio.shoot.Edits
+import com.aayanrehman.realphotostudio.shoot.Look
+import com.aayanrehman.realphotostudio.shoot.StrokeLayer
+import com.aayanrehman.realphotostudio.shoot.TextLayer
 import com.aayanrehman.realphotostudio.shoot.Txt
+import com.aayanrehman.realphotostudio.shoot.drawLayers
 import com.aayanrehman.realphotostudio.shoot.reshape
+import com.aayanrehman.realphotostudio.shoot.textAt
 import com.composables.icons.lucide.R as Lucide
 import kotlin.math.roundToInt
 
-private enum class EditTool(val title: Txt, @DrawableRes val icon: Int, val get: (Edits) -> Float, val set: (Edits, Float) -> Edits) {
-    LIGHT(Txt("Light", "रोशनी"), Lucide.drawable.lucide_ic_sun_medium, { it.brightness }, { e, v -> e.copy(brightness = v) }),
-    CONTRAST(Txt("Contrast", "कंट्रास्ट"), Lucide.drawable.lucide_ic_contrast, { it.contrast }, { e, v -> e.copy(contrast = v) }),
-    WARMTH(Txt("Warmth", "गर्माहट"), Lucide.drawable.lucide_ic_thermometer, { it.warmth }, { e, v -> e.copy(warmth = v) }),
-    COLOR(Txt("Color", "रंग"), Lucide.drawable.lucide_ic_droplet, { it.color }, { e, v -> e.copy(color = v) }),
-    CROP(Txt("Crop", "क्रॉप"), Lucide.drawable.lucide_ic_crop, { 0f }, { e, _ -> e }),
+enum class EditTool(val title: Txt, @DrawableRes val icon: Int) {
+    LOOK(Txt("Looks", "लुक"), Lucide.drawable.lucide_ic_wand_sparkles),
+    TEXT(Txt("Text", "टेक्स्ट"), Lucide.drawable.lucide_ic_type),
+    STICKER(Txt("Stickers", "स्टिकर"), Lucide.drawable.lucide_ic_smile),
+    DRAW(Txt("Draw", "ड्रॉ"), Lucide.drawable.lucide_ic_pencil),
+    CROP(Txt("Crop", "क्रॉप"), Lucide.drawable.lucide_ic_crop),
+    LIGHT(Txt("Light", "रोशनी"), Lucide.drawable.lucide_ic_sun_medium),
+    CONTRAST(Txt("Contrast", "कंट्रास्ट"), Lucide.drawable.lucide_ic_contrast),
+    WARMTH(Txt("Warmth", "गर्माहट"), Lucide.drawable.lucide_ic_thermometer),
+    COLOR(Txt("Color", "रंग"), Lucide.drawable.lucide_ic_droplet),
 }
+
+private data class InkColor(val name: Txt, val color: Color)
+
+private val Inks = listOf(
+    InkColor(Txt("White", "सफ़ेद"), Color.White), InkColor(Txt("Black", "काला"), Color(0xFF141414)),
+    InkColor(Txt("Yellow", "पीला"), Color(0xFFFFC93C)), InkColor(Txt("Red", "लाल"), Color(0xFFF0443E)),
+    InkColor(Txt("Pink", "गुलाबी"), Color(0xFFFF6FAE)), InkColor(Txt("Green", "हरा"), Color(0xFF3DBE74)),
+    InkColor(Txt("Blue", "नीला"), Color(0xFF3B8CFF)),
+)
+
+private val Stickers = listOf("❤️", "😂", "😍", "🔥", "✨", "🎉", "😎", "🙏", "👍", "🥳", "🌸", "🌙", "⭐", "☕", "🎂", "💯", "📍", "🇮🇳")
 
 /** [preview] is a small copy of the photo. The save uses the full photo. */
 @Composable
-fun EditScreen(preview: Bitmap?, saving: Boolean, language: Language, onCancel: () -> Unit, onSave: (Edits) -> Unit, first: Edits = Edits()) {
+fun EditScreen(
+    preview: Bitmap?,
+    saving: Boolean,
+    language: Language,
+    onCancel: () -> Unit,
+    onSave: (Edits) -> Unit,
+    first: Edits = Edits(),
+    firstTool: EditTool = EditTool.LOOK,
+) {
     var edits by remember { mutableStateOf(first) }
-    var tool by remember { mutableStateOf(EditTool.LIGHT) }
+    var tool by remember { mutableStateOf(firstTool) }
+    var ink by remember { mutableStateOf(Inks.first()) }
+    var selected by remember { mutableStateOf(first.layers.indexOfLast { it is TextLayer }.takeIf { it >= 0 }) }
+    var typing by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
+    /** Changes the text or sticker that the user selected. */
+    fun changeText(change: (TextLayer) -> TextLayer) {
+        val index = selected ?: return
+        val layer = edits.layers.getOrNull(index) as? TextLayer ?: return
+        edits = edits.copy(layers = edits.layers.toMutableList().also { it[index] = change(layer) })
+    }
+
+    fun addText(text: String, color: Color, size: Float) {
+        // Each new item goes a little lower, so that it does not hide the last one.
+        val place = 0.3f + 0.12f * (edits.layers.count { it is TextLayer } % 5)
+        edits = edits.copy(layers = edits.layers + TextLayer(text, color.toArgb(), y = place, size = size))
+        selected = edits.layers.lastIndex
+    }
+
     Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Close without a save", "बिना सेव बंद करें"), onClick = onCancel)
-            TextButton({ edits = Edits() }, enabled = edits != Edits() && !saving) {
+            Box(Modifier.weight(1f))
+            if (edits.layers.isNotEmpty()) {
+                ToolButton(Lucide.drawable.lucide_ic_undo_2, language.pick("Remove the last item", "पिछली चीज़ हटाएँ")) {
+                    edits = edits.copy(layers = edits.layers.dropLast(1))
+                    selected = null
+                }
+            }
+            TextButton({ edits = Edits(); selected = null }, enabled = edits != Edits() && !saving) {
                 Text(language.pick("Reset", "रीसेट"), style = MaterialTheme.typography.labelLarge)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), Alignment.Center) {
             if (preview != null) {
-                val shaped = remember(preview, edits.quarterTurns, edits.crop) { preview.reshape(edits).asImageBitmap() }
-                Image(
-                    shaped, language.pick("Preview", "प्रीव्यू"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.colorMatrix(ColorMatrix(edits.matrix())),
-                )
+                Picture(preview, edits, tool, ink.color, language, { edits = it }, { selected = it }, ::changeText)
             }
         }
-        Box(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp), Alignment.Center) {
-            if (tool == EditTool.CROP) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    ToolButton(
-                        Lucide.drawable.lucide_ic_rotate_cw, language.pick("Rotate", "घुमाएँ"), background = colors.surfaceVariant,
-                    ) { edits = edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4) }
+        Box(Modifier.fillMaxWidth().height(96.dp), Alignment.Center) {
+            when (tool) {
+                EditTool.LOOK -> LookRow(preview, edits, language) { edits = edits.with(it) }
+                EditTool.TEXT -> ToolRow {
+                    Chip(language.pick("Add text", "टेक्स्ट जोड़ें"), true, icon = Lucide.drawable.lucide_ic_plus) { typing = true }
+                    TextTools(selected != null, language, ::changeText)
+                    InkRow(ink, language) { new ->
+                        ink = new
+                        changeText { it.copy(color = new.color.toArgb()) }
+                    }
+                }
+                EditTool.STICKER -> ToolRow {
+                    TextTools(selected != null, language, ::changeText)
+                    Stickers.forEach { emoji ->
+                        Box(Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { addText(emoji, Color.White, 0.2f) }, Alignment.Center) {
+                            Text(emoji, fontSize = 30.sp)
+                        }
+                    }
+                }
+                EditTool.DRAW -> ToolRow { InkRow(ink, language) { ink = it } }
+                EditTool.CROP -> ToolRow {
+                    ToolButton(Lucide.drawable.lucide_ic_rotate_cw, language.pick("Rotate", "घुमाएँ"), background = colors.surfaceVariant) {
+                        edits = edits.copy(quarterTurns = (edits.quarterTurns + 1) % 4)
+                    }
                     Crop.entries.forEach { crop -> Chip(crop.title.of(language), edits.crop == crop) { edits = edits.copy(crop = crop) } }
                 }
-            } else {
-                val value = tool.get(edits)
-                val name = tool.title.of(language)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$name ${(value * 100).roundToInt()}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    StudioSlider(value, name, -1f..1f) { edits = tool.set(edits, it) }
-                }
+                EditTool.LIGHT -> ValueSlider(tool, edits.brightness, language) { edits = edits.copy(brightness = it) }
+                EditTool.CONTRAST -> ValueSlider(tool, edits.contrast, language) { edits = edits.copy(contrast = it) }
+                EditTool.WARMTH -> ValueSlider(tool, edits.warmth, language) { edits = edits.copy(warmth = it) }
+                EditTool.COLOR -> ValueSlider(tool, edits.color, language) { edits = edits.copy(color = it) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             EditTool.entries.forEach { item ->
-                LabeledAction(item.icon, item.title.of(language), Modifier.weight(1f), active = item == tool) { tool = item }
+                LabeledAction(item.icon, item.title.of(language), Modifier.width(72.dp), active = item == tool) { tool = item }
             }
         }
         PrimaryButton(
@@ -96,4 +185,159 @@ fun EditScreen(preview: Bitmap?, saving: Boolean, language: Language, onCancel: 
             Modifier.fillMaxWidth().padding(16.dp), Lucide.drawable.lucide_ic_check, enabled = preview != null && !saving && edits != Edits(),
         ) { onSave(edits) }
     }
+
+    if (typing) {
+        TextDialog(language, onClose = { typing = false }) {
+            typing = false
+            addText(it, ink.color, 0.1f)
+        }
+    }
+}
+
+@Composable
+private fun Picture(
+    preview: Bitmap,
+    edits: Edits,
+    tool: EditTool,
+    ink: Color,
+    language: Language,
+    onEdits: (Edits) -> Unit,
+    onSelect: (Int?) -> Unit,
+    onText: ((TextLayer) -> TextLayer) -> Unit,
+) {
+    val shaped = remember(preview, edits.quarterTurns, edits.crop) { preview.reshape(edits).asImageBitmap() }
+    val font = rememberTitleFont()
+    val current by rememberUpdatedState(edits)
+    val change by rememberUpdatedState(onEdits)
+    val text by rememberUpdatedState(onText)
+
+    val touch = when (tool) {
+        EditTool.DRAW -> Modifier.pointerInput(ink) {
+            fun point(x: Float, y: Float) = (x / size.width).coerceIn(0f, 1f) to (y / size.height).coerceIn(0f, 1f)
+            detectDragGestures(
+                onDragStart = { change(current.copy(layers = current.layers + StrokeLayer(listOf(point(it.x, it.y)), ink.toArgb()))) },
+            ) { event, _ ->
+                val line = current.layers.lastOrNull() as? StrokeLayer ?: return@detectDragGestures
+                val longer = line.copy(points = line.points + point(event.position.x, event.position.y))
+                change(current.copy(layers = current.layers.dropLast(1) + longer))
+            }
+        }
+        // Drag to move. Pinch to change the size. Turn two fingers to rotate.
+        EditTool.TEXT, EditTool.STICKER -> Modifier
+            .pointerInput(Unit) { detectTapGestures { onSelect(current.layers.textAt(it.x / size.width, it.y / size.height)) } }
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, turn ->
+                    text {
+                        it.copy(
+                            x = (it.x + pan.x / size.width).coerceIn(0f, 1f),
+                            y = (it.y + pan.y / size.height).coerceIn(0f, 1f),
+                            size = (it.size * zoom).coerceIn(TextSizes),
+                            rotation = it.rotation + turn,
+                        )
+                    }
+                }
+            }
+        else -> Modifier
+    }
+    Box(Modifier.aspectRatio(shaped.width.toFloat() / shaped.height).clip(RoundedCornerShape(12.dp)).clipToBounds().then(touch)) {
+        Image(
+            shaped, language.pick("Preview", "प्रीव्यू"), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
+            colorFilter = ColorFilter.colorMatrix(ColorMatrix(edits.matrix())),
+        )
+        Canvas(Modifier.fillMaxSize()) { drawContext.canvas.nativeCanvas.drawLayers(edits.layers, size.width, size.height, font) }
+    }
+}
+
+private val TextSizes = 0.04f..0.6f
+
+/** Buttons for the item that the user selected. They do the same as the gestures. */
+@Composable
+private fun TextTools(visible: Boolean, language: Language, onText: ((TextLayer) -> TextLayer) -> Unit) {
+    if (!visible) return
+    ToolButton(Lucide.drawable.lucide_ic_minus, language.pick("Smaller", "छोटा")) { onText { it.copy(size = (it.size / 1.2f).coerceIn(TextSizes)) } }
+    ToolButton(Lucide.drawable.lucide_ic_plus, language.pick("Larger", "बड़ा")) { onText { it.copy(size = (it.size * 1.2f).coerceIn(TextSizes)) } }
+}
+
+@Composable
+private fun ToolRow(content: @Composable () -> Unit) = Row(
+    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterVertically,
+) { content() }
+
+@Composable
+private fun InkRow(selected: InkColor, language: Language, onInk: (InkColor) -> Unit) {
+    Inks.forEach { ink ->
+        val name = ink.name.of(language)
+        Box(
+            Modifier.size(48.dp).selectable(ink == selected, role = Role.RadioButton) { onInk(ink) }.semantics { contentDescription = name },
+            Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(if (ink == selected) 38.dp else 30.dp).background(ink.color, CircleShape)
+                    .border(if (ink == selected) 3.dp else 1.dp, if (ink == selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.5f), CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LookRow(preview: Bitmap?, edits: Edits, language: Language, onLook: (Look) -> Unit) {
+    val small = remember(preview) { preview?.let { Bitmap.createScaledBitmap(it, 120, 120 * it.height / it.width, true).asImageBitmap() } }
+    ToolRow {
+        Look.entries.forEach { look ->
+            val selected = edits.has(look)
+            Column(
+                Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).selectable(selected, role = Role.RadioButton) { onLook(look) },
+                Arrangement.spacedBy(4.dp),
+                Alignment.CenterHorizontally,
+            ) {
+                val shape = RoundedCornerShape(12.dp)
+                Box(Modifier.size(64.dp).clip(shape).border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, shape)) {
+                    if (small != null) {
+                        Image(
+                            small, null, Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(9.dp)), FaceCrop, ContentScale.Crop,
+                            colorFilter = ColorFilter.colorMatrix(ColorMatrix(Edits().with(look).matrix())),
+                        )
+                    }
+                }
+                Text(
+                    look.title.of(language), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValueSlider(tool: EditTool, value: Float, language: Language, onValue: (Float) -> Unit) {
+    val name = tool.title.of(language)
+    Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("$name ${(value * 100).roundToInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StudioSlider(value, name, -1f..1f, onValue = onValue)
+    }
+}
+
+@Composable
+private fun TextDialog(language: Language, onClose: () -> Unit, onDone: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val label = language.pick("Your text", "आपका टेक्स्ट")
+    AlertDialog(
+        onDismissRequest = onClose,
+        text = { OutlinedTextField(text, { text = it.take(120) }, label = { Text(label) }, maxLines = 4) },
+        confirmButton = {
+            TextButton({ onDone(text.trim()) }, enabled = text.isNotBlank()) {
+                Text(language.pick("Add", "जोड़ें"), style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        dismissButton = { TextButton(onClose) { Text(language.pick("Cancel", "रद्द करें"), style = MaterialTheme.typography.labelLarge) } },
+    )
+}
+
+/** The bold font of the app, for text on photos. It has Latin and Hindi letters. */
+@Composable
+fun rememberTitleFont(): android.graphics.Typeface {
+    val context = LocalContext.current
+    return remember { titleFont(context) }
 }

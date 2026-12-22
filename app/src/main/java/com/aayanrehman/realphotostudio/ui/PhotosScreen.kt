@@ -1,9 +1,11 @@
 package com.aayanrehman.realphotostudio.ui
 
+import android.widget.VideoView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -39,17 +44,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.ShareTarget
 import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.SocialApp
 import com.composables.icons.lucide.R as Lucide
+import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,6 +67,7 @@ import java.util.Locale
 fun PhotoItem.title(language: Language): String = Shots.byId(shotId)?.title?.of(language) ?: when (shotId) {
     COPY_SHOT_ID -> language.pick("Copied pose", "फ़ोटो जैसा पोज़")
     CameraMode.MOON.photoId -> language.pick("Moon", "चाँद")
+    CameraMode.VIDEO.photoId -> language.pick("Video", "वीडियो")
     else -> language.pick("Photo", "फ़ोटो")
 }
 
@@ -73,15 +84,21 @@ fun PhotosScreen(photos: List<PhotoItem>, language: Language, onPhoto: (PhotoIte
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScreenTitle(
                 language.pick("Photos", "फ़ोटो"),
-                language.pick("Only you can see these. They stay on this phone.", "ये सिर्फ़ आप देख सकते हैं। ये इसी फ़ोन में रहती हैं।"),
+                language.pick("Your photos and videos. They stay on this phone.", "आपकी तस्वीरें और वीडियो। ये इसी फ़ोन में रहते हैं।"),
             )
         }
         items(photos, key = { it.file.name }) { photo ->
-            Photo(
-                photo.file, photo.title(language), 8, ContentScale.Crop,
+            Box(
                 Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant).clickable(role = Role.Button) { onPhoto(photo) },
-            )
+            ) {
+                Photo(photo.file, photo.title(language), 8, ContentScale.Crop, Modifier.fillMaxSize())
+                if (photo.isVideo) {
+                    Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(28.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape), Alignment.Center) {
+                        Icon(painterResource(Lucide.drawable.lucide_ic_play), null, Modifier.size(14.dp), Color.White)
+                    }
+                }
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.navigationBarsPadding().height(BarSpace)) }
     }
@@ -115,9 +132,11 @@ fun ViewerScreen(
     photos: List<PhotoItem>,
     start: PhotoItem,
     canExport: Boolean,
+    targets: List<ShareTarget>,
     language: Language,
     onBack: () -> Unit,
-    onShare: (PhotoItem) -> Unit,
+    /** Null opens the full share list of Android. */
+    onShare: (PhotoItem, SocialApp?) -> Unit,
     onEdit: (PhotoItem) -> Unit,
     onSave: (PhotoItem) -> Unit,
     onDelete: (PhotoItem) -> Unit,
@@ -140,12 +159,20 @@ fun ViewerScreen(
             }
         }
         HorizontalPager(pager, Modifier.weight(1f), key = { photos[it].file.name }) { page ->
-            Photo(photos[page].file, photos[page].title(language), 2, ContentScale.Fit, Modifier.fillMaxSize())
+            val item = photos[page]
+            if (item.isVideo && page == pager.currentPage) {
+                VideoPlayer(item.file, language, Modifier.fillMaxSize())
+            } else {
+                Photo(item.file, item.title(language), 2, ContentScale.Fit, Modifier.fillMaxSize())
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            targets.forEach { ShareButton(it) { onShare(photo, it.app) } }
+            LabeledAction(Lucide.drawable.lucide_ic_share_2, language.pick("More", "और"), Modifier.width(76.dp)) { onShare(photo, null) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
             val item = Modifier.weight(1f)
-            LabeledAction(Lucide.drawable.lucide_ic_share_2, language.pick("Share", "शेयर"), item) { onShare(photo) }
-            LabeledAction(Lucide.drawable.lucide_ic_sliders_horizontal, language.pick("Edit", "एडिट"), item) { onEdit(photo) }
+            if (!photo.isVideo) LabeledAction(Lucide.drawable.lucide_ic_wand_sparkles, language.pick("Edit", "एडिट"), item) { onEdit(photo) }
             if (canExport) LabeledAction(Lucide.drawable.lucide_ic_download, language.pick("Save", "सेव"), item) { onSave(photo) }
             LabeledAction(Lucide.drawable.lucide_ic_trash_2, language.pick("Delete", "हटाएँ"), item) { confirm = photo }
         }
@@ -154,7 +181,7 @@ fun ViewerScreen(
     confirm?.let { target ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(language.pick("Delete this photo?", "यह फ़ोटो हटाएँ?"), style = MaterialTheme.typography.titleLarge) },
+            title = { Text(language.pick("Delete this?", "इसे हटाएँ?"), style = MaterialTheme.typography.titleLarge) },
             text = { Text(language.pick("You cannot get it back from this app.", "यह इस ऐप में वापस नहीं आएगी।"), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton({ confirm = null; onDelete(target) }) {
@@ -165,6 +192,49 @@ fun ViewerScreen(
                 TextButton({ confirm = null }) { Text(language.pick("Keep", "रखें"), style = MaterialTheme.typography.labelLarge) }
             },
         )
+    }
+}
+
+/** Opens the other app with the photo. The icon comes from that app. */
+@Composable
+private fun ShareButton(target: ShareTarget, onClick: () -> Unit) {
+    Column(
+        Modifier.width(76.dp).heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick),
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
+    ) {
+        if (target.icon != null) {
+            Image(target.icon, null, Modifier.size(42.dp))
+        } else {
+            Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), Alignment.Center) {
+                Text(target.app.title.take(1), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        Text(target.app.title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+    }
+}
+
+/** Plays the video again and again. A tap stops and starts it. */
+@Composable
+private fun VideoPlayer(file: File, language: Language, modifier: Modifier) {
+    var playing by remember(file) { mutableStateOf(true) }
+    val label = if (playing) language.pick("Pause the video", "वीडियो रोकें") else language.pick("Play the video", "वीडियो चलाएँ")
+    Box(modifier.clickable(onClickLabel = label) { playing = !playing }, Alignment.Center) {
+        AndroidView(
+            factory = { context ->
+                VideoView(context).apply {
+                    setOnPreparedListener { it.isLooping = true }
+                    setVideoPath(file.path)
+                }
+            },
+            update = { if (playing) it.start() else it.pause() },
+            onRelease = { it.stopPlayback() },
+        )
+        if (!playing) {
+            Box(Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), Alignment.Center) {
+                Icon(painterResource(Lucide.drawable.lucide_ic_play), null, Modifier.size(32.dp), Color.White)
+            }
+        }
     }
 }
 

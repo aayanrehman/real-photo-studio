@@ -50,7 +50,11 @@ fun HomeScreen(
     photos: List<PhotoItem>,
     hour: Int,
     language: Language,
+    suggestions: Boolean,
     onLanguage: (Language) -> Unit,
+    onSettings: () -> Unit,
+    onCamera: () -> Unit,
+    onVideo: () -> Unit,
     onPack: (Pack) -> Unit,
     onIdea: (Idea) -> Unit,
     onAllIdeas: () -> Unit,
@@ -62,18 +66,24 @@ fun HomeScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 16.dp, top = 10.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 8.dp, top = 10.dp, bottom = 12.dp),
             Arrangement.SpaceBetween,
             Alignment.CenterVertically,
         ) {
             Text("Real Photo Studio", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-            LanguageSwitch(language, onLanguage)
+            Row {
+                val other = if (language == Language.HINDI) Language.ENGLISH else Language.HINDI
+                ToolButton(Lucide.drawable.lucide_ic_languages, language.pick("हिन्दी में बदलें", "Change to English")) { onLanguage(other) }
+                ToolButton(Lucide.drawable.lucide_ic_settings, language.pick("Settings", "सेटिंग्स"), onClick = onSettings)
+            }
         }
-        Hero(language) { onPack(Pack.MATRIMONY) }
+        Hero(language, suggestions) { if (suggestions) onPack(Pack.MATRIMONY) else onCamera() }
 
-        SectionTitle(language.pick("Good for right now", "अभी के लिए सही"), Modifier.padding(top = 14.dp), language.pick("All ideas", "सभी आइडिया"), onAllIdeas)
-        CardRow(quickIdeas(hour, count = 6)) { idea ->
-            PictureCard(idea.example, idea.title.of(language), Modifier.size(156.dp, 204.dp), topLabel = idea.kind.title.of(language), icon = idea.kind.icon) { onIdea(idea) }
+        if (suggestions) {
+            SectionTitle(language.pick("Good for right now", "अभी के लिए सही"), Modifier.padding(top = 14.dp), language.pick("All ideas", "सभी आइडिया"), onAllIdeas)
+            CardRow(quickIdeas(hour, count = 6)) { idea ->
+                PictureCard(idea.example, idea.title.of(language), Modifier.size(156.dp, 204.dp), topLabel = idea.kind.title.of(language), icon = idea.kind.icon) { onIdea(idea) }
+            }
         }
 
         SectionTitle(language.pick("Guided shoots", "निर्देशित शूट"), Modifier.padding(top = 14.dp))
@@ -91,6 +101,10 @@ fun HomeScreen(
         Row(Modifier.padding(horizontal = ScreenEdge).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
             val tile = Modifier.weight(1f).fillMaxHeight()
             Tool(Lucide.drawable.lucide_ic_image_plus, language.pick("Copy a photo", "फ़ोटो जैसा पोज़"), language.pick("Match its pose", "वही पोज़ बनाइए"), tile, onCopy)
+            Tool(Lucide.drawable.lucide_ic_video, language.pick("Video", "वीडियो"), language.pick("Flip while you record", "रिकॉर्डिंग में कैमरा बदलें"), tile, onVideo)
+        }
+        Row(Modifier.padding(horizontal = ScreenEdge).padding(top = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+            val tile = Modifier.weight(1f).fillMaxHeight()
             Tool(Lucide.drawable.lucide_ic_moon, language.pick("Moon", "चाँद"), language.pick("Clear, not a white dot", "साफ़ चाँद"), tile, onMoon)
             Tool(Lucide.drawable.lucide_ic_aperture, language.pick("Pro camera", "प्रो कैमरा"), language.pick("ISO, shutter, focus", "ISO, शटर, फ़ोकस"), tile, onPro)
         }
@@ -109,7 +123,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Hero(language: Language, onStart: () -> Unit) {
+private fun Hero(language: Language, suggestions: Boolean, onStart: () -> Unit) {
     val glass = rememberHazeState()
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(0.86f).clip(RoundedCornerShape(28.dp))) {
         Image(painterResource(R.drawable.a_casual), null, Modifier.fillMaxSize().hazeSource(glass), Alignment.TopCenter, ContentScale.Crop)
@@ -121,7 +135,12 @@ private fun Hero(language: Language, onStart: () -> Unit) {
                 color = MaterialTheme.colorScheme.onBackground,
             )
 
-            PrimaryButton(language.pick("Start a guided shoot", "निर्देशित शूट शुरू करें"), Modifier.fillMaxWidth(), Lucide.drawable.lucide_ic_scan_face, onClick = onStart)
+            PrimaryButton(
+                if (suggestions) language.pick("Start a guided shoot", "निर्देशित शूट शुरू करें") else language.pick("Open the camera", "कैमरा खोलें"),
+                Modifier.fillMaxWidth(),
+                if (suggestions) Lucide.drawable.lucide_ic_scan_face else Lucide.drawable.lucide_ic_camera,
+                onClick = onStart,
+            )
         }
     }
 }

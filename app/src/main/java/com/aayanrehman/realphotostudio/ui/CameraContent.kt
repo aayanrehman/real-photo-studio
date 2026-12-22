@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,8 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -61,14 +64,20 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
+import com.aayanrehman.realphotostudio.camera.CodeKind
 import com.aayanrehman.realphotostudio.camera.ProControl
 import com.aayanrehman.realphotostudio.camera.ProSettings
+import com.aayanrehman.realphotostudio.camera.codeKind
+import com.aayanrehman.realphotostudio.camera.codeLabel
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.Language
@@ -89,6 +98,7 @@ import kotlinx.coroutines.delay
 enum class CameraMode(val title: Txt, val photoId: String) {
     GUIDED(Txt("Guided", "गाइड"), "guided"),
     PHOTO(Txt("Photo", "फ़ोटो"), "photo"),
+    VIDEO(Txt("Video", "वीडियो"), "video"),
     PRO(Txt("Pro", "प्रो"), "pro"),
     MOON(Txt("Moon", "चाँद"), "moon"),
 }
@@ -104,7 +114,13 @@ data class CameraSettings(
     val exposure: Int = 0,
     val pro: ProSettings = ProSettings(),
     val voice: Boolean = true,
+    /** The tall 9:16 shape, for stories. Video always uses it. */
+    val tall: Boolean = false,
+    val mic: Boolean = true,
 )
+
+/** The video that the camera records now. */
+data class RecordingState(val seconds: Long, val paused: Boolean = false)
 
 /** The layout of the camera screen. [viewfinder] draws the live picture. */
 @Composable
@@ -122,36 +138,64 @@ fun CameraContent(
     reference: File? = null,
     lastPhoto: File? = null,
     canSwitch: Boolean = true,
+    suggestions: Boolean = true,
+    recording: RecordingState? = null,
+    /** The QR code that the camera sees. */
+    code: String? = null,
     onMode: (CameraMode) -> Unit = {},
     onShot: (Shot) -> Unit = {},
     onSettings: (CameraSettings) -> Unit = {},
     onIdea: () -> Unit = {},
     onIdeaClose: () -> Unit = {},
+    onSuggestions: (Boolean) -> Unit = {},
     /** The position is a fraction (0 to 1) of the live picture. */
     onFocus: (Offset) -> Unit = {},
     onClose: () -> Unit = {},
     onSwitch: () -> Unit = {},
     onShutter: () -> Unit = {},
+    /** True when a long press starts. False when the finger goes up. */
+    onHold: (Boolean) -> Unit = {},
+    onPause: () -> Unit = {},
+    onCode: (String) -> Unit = {},
     onLastPhoto: () -> Unit = {},
     viewfinder: @Composable (Modifier) -> Unit,
 ) {
     val glass = rememberHazeState()
     var control by remember { mutableStateOf(ProControl.ISO) }
+    val tall = mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         // The preview keeps the shape of the photo. The user sees exactly what the camera takes.
-        // On a short screen it becomes smaller, so that all controls always have space.
-        val previewHeight = minOf(maxWidth * 4 / 3, maxHeight - 254.dp)
+        // The usual shape becomes smaller on a short screen, so that all controls always have space.
+        // The tall shape goes behind the controls.
+        val previewHeight = if (tall) minOf(maxWidth * 16 / 9, maxHeight) else minOf(maxWidth * 4 / 3, maxHeight - 254.dp)
+        val shape = Modifier.height(previewHeight).aspectRatio(if (tall) 9f / 16f else 3f / 4f)
+        Box(Modifier.align(Alignment.TopCenter).offset(y = if (tall) 0.dp else 56.dp).then(shape).clip(PanelShape)) {
+            viewfinder(Modifier.fillMaxSize().hazeSource(glass))
+            TouchLayer(settings, limits, onSettings, onFocus, onFlip = { if (canSwitch) onSwitch() })
+            if (settings.grid) Grid()
+            if (tall) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.5f), 0.14f to Color.Transparent,
+                            0.7f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f),
+                        ),
+                    ),
+                )
+            }
+        }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            TopTools(mode, settings, limits, language, onSettings, onIdea, onClose)
-            Box(Modifier.height(previewHeight).aspectRatio(3f / 4f).clip(PanelShape)) {
-                viewfinder(Modifier.fillMaxSize().hazeSource(glass))
-                TouchLayer(settings, limits, onSettings, onFocus)
-                if (settings.grid) Grid()
+            if (recording != null) {
+                RecordingTime(recording, language)
+            } else {
+                TopTools(mode, settings, limits, suggestions, language, onSettings, onIdea, onSuggestions, onClose)
+            }
+            Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
                 if (mode == CameraMode.GUIDED && countdown == 0) {
                     val ready = state.cue == Cue.HOLD && problem == null
                     val color by animateColorAsState(if (ready) Ready else Color.White, tween(220), label = "outline")
-                    Silhouette(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize(), dashed = !ready)
+                    Silhouette(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize().clip(PanelShape), dashed = !ready)
                 }
                 if (reference != null) {
                     Photo(
@@ -160,7 +204,9 @@ fun CameraContent(
                             .border(2.dp, Color.White, RoundedCornerShape(14.dp)),
                     )
                 }
-                if (idea != null) QuickIdea(idea, language, glass, onIdea, onIdeaClose, if (reference != null) 108 else 12)
+                if (idea != null) {
+                    QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
+                }
                 if (countdown > 0) {
                     Text(
                         "$countdown", Modifier.align(Alignment.Center).semantics { liveRegion = LiveRegionMode.Assertive },
@@ -172,6 +218,7 @@ fun CameraContent(
                     Arrangement.spacedBy(10.dp),
                     Alignment.CenterHorizontally,
                 ) {
+                    if (code != null) CodeCard(code, language, glass) { onCode(code) }
                     if (mode != CameraMode.GUIDED) ZoomRow(settings, limits, glass, onSettings)
                     when {
                         problem != null -> MessagePanel(problem, glass)
@@ -194,12 +241,59 @@ fun CameraContent(
                     CameraMode.PRO -> ProRow(control, settings, limits, language) { control = it }
                     // The moon needs less light than the camera selects. Phones with manual control do this alone.
                     CameraMode.MOON -> if (!limits.manual) ExposureSlider(settings, limits, language, onSettings)
-                    CameraMode.PHOTO -> ExposureSlider(settings, limits, language, onSettings)
+                    CameraMode.PHOTO, CameraMode.VIDEO -> ExposureSlider(settings, limits, language, onSettings)
                 }
             }
-            ShutterRow(state.holdProgress, language, lastPhoto, canSwitch, Modifier.weight(1f), onShutter, onSwitch, onLastPhoto)
-            ModeRow(mode, language, onMode)
+            ShutterRow(
+                mode, state.holdProgress, recording, language, lastPhoto, canSwitch,
+                if (tall) Modifier.height(112.dp) else Modifier.weight(1f), onShutter, onHold, onPause, onSwitch, onLastPhoto,
+            )
+            Box(Modifier.height(52.dp)) {
+                if (recording == null) {
+                    ModeRow(CameraMode.entries.filter { suggestions || it != CameraMode.GUIDED || it == mode }, mode, language, onMode)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun RecordingTime(recording: RecordingState, language: Language) {
+    Row(Modifier.height(56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(
+            Modifier.background(if (recording.paused) Color.Black.copy(alpha = 0.6f) else Red, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            val time = String.format(Locale.US, "%d:%02d", recording.seconds / 60, recording.seconds % 60)
+            Text(if (recording.paused) language.pick("Paused $time", "रुका है $time") else time, style = MaterialTheme.typography.labelLarge, color = Color.White)
+        }
+    }
+}
+
+private val Red = Color(0xFFE5383B)
+
+/** Shows where the code goes before the user opens it. */
+@Composable
+private fun CodeCard(code: String, language: Language, glass: HazeState, onOpen: () -> Unit) {
+    val kind = codeKind(code)
+    Row(
+        Modifier.fillMaxWidth().glass(glass, RoundedCornerShape(18.dp), dark = true).clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(Lucide.drawable.lucide_ic_qr_code), null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(
+                when (kind) {
+                    CodeKind.LINK -> language.pick("Open the link", "लिंक खोलें")
+                    CodeKind.PAYMENT -> language.pick("Pay with UPI", "UPI से भुगतान करें")
+                    CodeKind.TEXT -> language.pick("Copy the text", "टेक्स्ट कॉपी करें")
+                },
+                style = MaterialTheme.typography.labelLarge, color = Color.White,
+            )
+            Text(codeLabel(code), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(painterResource(Lucide.drawable.lucide_ic_chevron_right), null, Modifier.size(20.dp), Color.White)
     }
 }
 
@@ -208,15 +302,22 @@ private fun TopTools(
     mode: CameraMode,
     settings: CameraSettings,
     limits: CameraLimits,
+    suggestions: Boolean,
     language: Language,
     onSettings: (CameraSettings) -> Unit,
     onIdea: () -> Unit,
+    onSuggestions: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Close", "बंद करें"), onClick = onClose)
-        if (limits.hasFlash && (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO)) {
-            val next = Flash.entries[(settings.flash.ordinal + 1) % Flash.entries.size]
+        if (limits.hasFlash && mode != CameraMode.PRO && mode != CameraMode.MOON) {
+            // A video light is only on or off.
+            val next = when (settings.flash) {
+                Flash.OFF -> if (mode == CameraMode.VIDEO) Flash.ON else Flash.AUTO
+                Flash.AUTO -> Flash.ON
+                Flash.ON -> Flash.OFF
+            }
             ToolButton(
                 if (settings.flash == Flash.OFF) Lucide.drawable.lucide_ic_zap_off else Lucide.drawable.lucide_ic_zap,
                 when (settings.flash) {
@@ -239,6 +340,19 @@ private fun TopTools(
             if (settings.grid) language.pick("Hide the grid", "ग्रिड हटाएँ") else language.pick("Show the grid", "ग्रिड दिखाएँ"),
             active = settings.grid,
         ) { onSettings(settings.copy(grid = !settings.grid)) }
+        if (mode == CameraMode.PHOTO) {
+            ToolButton(
+                Lucide.drawable.lucide_ic_ratio,
+                if (settings.tall) language.pick("Use the usual shape", "सामान्य आकार") else language.pick("Use the tall story shape", "लंबा स्टोरी आकार"),
+                active = settings.tall,
+            ) { onSettings(settings.copy(tall = !settings.tall)) }
+        }
+        if (mode == CameraMode.VIDEO) {
+            ToolButton(
+                if (settings.mic) Lucide.drawable.lucide_ic_mic else Lucide.drawable.lucide_ic_mic_off,
+                if (settings.mic) language.pick("Record without sound", "बिना आवाज़ के रिकॉर्ड करें") else language.pick("Record with sound", "आवाज़ के साथ रिकॉर्ड करें"),
+            ) { onSettings(settings.copy(mic = !settings.mic)) }
+        }
         if (mode == CameraMode.GUIDED) {
             ToolButton(
                 if (settings.voice) Lucide.drawable.lucide_ic_volume_2 else Lucide.drawable.lucide_ic_volume_x,
@@ -246,19 +360,25 @@ private fun TopTools(
             ) { onSettings(settings.copy(voice = !settings.voice)) }
         }
         if (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) {
-            ToolButton(Lucide.drawable.lucide_ic_lightbulb, language.pick("Give me an idea", "एक आइडिया दीजिए"), onClick = onIdea)
+            if (suggestions) {
+                ToolButton(Lucide.drawable.lucide_ic_lightbulb, language.pick("Give me an idea", "एक आइडिया दीजिए"), onClick = onIdea)
+            } else {
+                ToolButton(Lucide.drawable.lucide_ic_lightbulb_off, language.pick("Turn suggestions on", "सुझाव चालू करें")) { onSuggestions(true) }
+            }
         }
     }
 }
 
-/** Tap to focus. Pinch to zoom. The buttons on the screen do the same, so no gesture is necessary. */
+/** Tap to focus. Pinch to zoom. Tap two times to change the camera, also during a video. The buttons on the screen do the same, so no gesture is necessary. */
 @Composable
 private fun BoxScope.TouchLayer(
     settings: CameraSettings,
     limits: CameraLimits,
     onSettings: (CameraSettings) -> Unit,
     onFocus: (Offset) -> Unit,
+    onFlip: () -> Unit,
 ) {
+    val flip by rememberUpdatedState(onFlip)
     val current by rememberUpdatedState(settings)
     val change by rememberUpdatedState(onSettings)
     val focus by rememberUpdatedState(onFocus)
@@ -272,7 +392,7 @@ private fun BoxScope.TouchLayer(
     Box(
         Modifier.matchParentSize()
             .pointerInput(Unit) {
-                detectTapGestures {
+                detectTapGestures(onDoubleTap = { flip() }) {
                     spot = it
                     focus(Offset(it.x / size.width, it.y / size.height))
                 }
@@ -306,18 +426,22 @@ private fun Grid() {
 
 /** A suggestion for this moment. A tap shows the next one. */
 @Composable
-private fun BoxScope.QuickIdea(idea: Idea, language: Language, glass: HazeState, onNext: () -> Unit, onClose: () -> Unit, end: Int) {
-    Row(
+private fun BoxScope.QuickIdea(idea: Idea, language: Language, glass: HazeState, onNext: () -> Unit, onClose: () -> Unit, onOff: () -> Unit, end: Int) {
+    Column(
         Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = end.dp)
-            .glass(glass, RoundedCornerShape(18.dp), dark = true).clickable(role = Role.Button, onClick = onNext).padding(start = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .glass(glass, RoundedCornerShape(18.dp), dark = true),
     ) {
-        Icon(painterResource(Lucide.drawable.lucide_ic_lightbulb), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(idea.quick.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
-            Text(language.pick("Tap for another idea", "दूसरे आइडिया के लिए टैप करें"), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+        Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(Lucide.drawable.lucide_ic_lightbulb), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+            Text(idea.quick.of(language), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
+            ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Hide the idea", "आइडिया हटाएँ"), onClick = onClose)
         }
-        ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Hide the idea", "आइडिया हटाएँ"), onClick = onClose)
+        Row(Modifier.padding(start = 2.dp)) {
+            TextButton(onNext) { Text(language.pick("Another idea", "दूसरा आइडिया"), style = MaterialTheme.typography.labelMedium) }
+            TextButton(onOff) {
+                Text(language.pick("Turn suggestions off", "सुझाव बंद करें"), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
     }
 }
 
@@ -482,25 +606,40 @@ private fun ProPanel(
 
 @Composable
 private fun ShutterRow(
+    mode: CameraMode,
     progress: Float,
+    recording: RecordingState?,
     language: Language,
     lastPhoto: File?,
     canSwitch: Boolean,
     modifier: Modifier,
     onShutter: () -> Unit,
+    onHold: (Boolean) -> Unit,
+    onPause: () -> Unit,
     onSwitch: () -> Unit,
     onLastPhoto: () -> Unit,
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 32.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Box(Modifier.size(56.dp)) {
-            if (lastPhoto != null) {
+            if (recording != null) {
+                ToolButton(
+                    if (recording.paused) Lucide.drawable.lucide_ic_play else Lucide.drawable.lucide_ic_pause,
+                    if (recording.paused) language.pick("Continue the video", "वीडियो जारी रखें") else language.pick("Pause the video", "वीडियो रोकें"),
+                    Modifier.fillMaxSize(), background = Color.Black.copy(alpha = 0.55f), onClick = onPause,
+                )
+            } else if (lastPhoto != null) {
                 Photo(
                     lastPhoto, language.pick("Open the last photo", "पिछली फ़ोटो खोलें"), 16, ContentScale.Crop,
                     Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onLastPhoto),
                 )
             }
         }
-        Shutter(progress, language.pick("Take the photo now", "अभी फ़ोटो लें"), onShutter)
+        val label = when {
+            recording != null -> language.pick("Stop the video", "वीडियो खत्म करें")
+            mode == CameraMode.VIDEO -> language.pick("Start the video", "वीडियो शुरू करें")
+            else -> language.pick("Take the photo now", "अभी फ़ोटो लें")
+        }
+        Shutter(progress, mode == CameraMode.VIDEO, recording != null, label, onShutter, onHold)
         Box(Modifier.size(56.dp), Alignment.Center) {
             if (canSwitch) {
                 ToolButton(
@@ -512,11 +651,28 @@ private fun ShutterRow(
     }
 }
 
-/** The ring fills during the hold. A tap takes the photo at any time. */
+/** The ring fills during the hold. A tap takes the photo at any time. A long press records a video. */
 @Composable
-private fun Shutter(progress: Float, label: String, onClick: () -> Unit) {
+private fun Shutter(progress: Float, video: Boolean, recording: Boolean, label: String, onClick: () -> Unit, onHold: (Boolean) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(78.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }) {
+    val click by rememberUpdatedState(onClick)
+    val hold by rememberUpdatedState(onHold)
+    val touch = Modifier.pointerInput(Unit) {
+        detectTapGestures(
+            onPress = {
+                tryAwaitRelease()
+                hold(false)
+            },
+            onLongPress = { hold(true) },
+            onTap = { click() },
+        )
+    }
+    val action = Modifier.semantics(mergeDescendants = true) {
+        contentDescription = label
+        role = Role.Button
+        onClick { click(); true }
+    }
+    Canvas(Modifier.size(78.dp).clip(CircleShape).then(touch).then(action)) {
         val width = 4.dp.toPx()
         val radius = (size.minDimension - width) / 2
         drawCircle(Color.White.copy(alpha = 0.35f), radius, style = Stroke(width))
@@ -524,17 +680,22 @@ private fun Shutter(progress: Float, label: String, onClick: () -> Unit) {
             accent, -90f, 360f * progress, false, Offset(width / 2, width / 2), Size(radius * 2, radius * 2),
             style = Stroke(width, cap = StrokeCap.Round),
         )
-        drawCircle(Color.White, radius - 7.dp.toPx())
+        if (recording) {
+            val side = 28.dp.toPx()
+            drawRoundRect(Red, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side), CornerRadius(7.dp.toPx()))
+        } else {
+            drawCircle(if (video) Red else Color.White, radius - 7.dp.toPx())
+        }
     }
 }
 
 @Composable
-private fun ModeRow(mode: CameraMode, language: Language, onMode: (CameraMode) -> Unit) {
+private fun ModeRow(modes: List<CameraMode>, mode: CameraMode, language: Language, onMode: (CameraMode) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp)) {
-        CameraMode.entries.forEach { item ->
+        modes.forEach { item ->
             val selected = item == mode
             Box(
-                Modifier.height(48.dp).clip(CircleShape).selectable(selected, role = Role.Tab) { onMode(item) }.padding(horizontal = 18.dp),
+                Modifier.height(48.dp).clip(CircleShape).selectable(selected, role = Role.Tab) { onMode(item) }.padding(horizontal = 14.dp),
                 Alignment.Center,
             ) {
                 Text(

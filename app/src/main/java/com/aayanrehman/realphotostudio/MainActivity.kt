@@ -1,9 +1,12 @@
 package com.aayanrehman.realphotostudio
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.os.Bundle
+import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -30,8 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.aayanrehman.realphotostudio.camera.VolumeShutter
 import com.aayanrehman.realphotostudio.camera.readReference
-import com.aayanrehman.realphotostudio.director.Language
+import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.IDEAS
 import com.aayanrehman.realphotostudio.shoot.Pack
@@ -41,6 +46,10 @@ import com.aayanrehman.realphotostudio.shoot.Shot
 import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.applyEdits
 import com.aayanrehman.realphotostudio.shoot.copyShot
+import com.aayanrehman.realphotostudio.shoot.installedApps
+import com.aayanrehman.realphotostudio.shoot.readSettings
+import com.aayanrehman.realphotostudio.shoot.share
+import com.aayanrehman.realphotostudio.shoot.writeSettings
 import com.aayanrehman.realphotostudio.ui.BarSpace
 import com.aayanrehman.realphotostudio.ui.CameraMode
 import com.aayanrehman.realphotostudio.ui.CameraScreen
@@ -52,11 +61,13 @@ import com.aayanrehman.realphotostudio.ui.IdeaScreen
 import com.aayanrehman.realphotostudio.ui.IdeasScreen
 import com.aayanrehman.realphotostudio.ui.PhotosScreen
 import com.aayanrehman.realphotostudio.ui.ReviewScreen
+import com.aayanrehman.realphotostudio.ui.SettingsScreen
 import com.aayanrehman.realphotostudio.ui.SystemBars
 import com.aayanrehman.realphotostudio.ui.Tab
 import com.aayanrehman.realphotostudio.ui.TabFrame
 import com.aayanrehman.realphotostudio.ui.ViewerScreen
 import com.aayanrehman.realphotostudio.ui.pick
+import com.aayanrehman.realphotostudio.ui.titleFont
 import com.google.mlkit.common.MlKitException
 import java.io.File
 import java.io.IOException
@@ -67,10 +78,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    /** The camera that Android asks for, for example with a double press of the power button. */
+    private var asked by mutableStateOf<CameraMode?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App() }
+        if (savedInstanceState == null) asked = intent.cameraMode()
+        setContent { App(asked) { asked = null } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked = intent.cameraMode()
+    }
+
+    private fun Intent.cameraMode() = when (action) {
+        MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> CameraMode.PHOTO
+        MediaStore.INTENT_ACTION_VIDEO_CAMERA -> CameraMode.VIDEO
+        else -> null
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val shutter = VolumeShutter.onPress
+        if (shutter == null || (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.onKeyDown(keyCode, event)
+        }
+        if (event.repeatCount == 0) shutter()
+        return true
     }
 }
 
@@ -83,7 +118,7 @@ private data class CameraJob(
 ) : Serializable
 
 @Composable
-private fun App() {
+private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { PhotoStore(context.applicationContext) }
@@ -92,13 +127,17 @@ private fun App() {
     val tabStates = rememberSaveableStateHolder()
     val reference = remember { File(context.cacheDir, "reference.jpg") }
 
-    var language by remember {
-        mutableStateOf(if (prefs.getString("language", null) == "HINDI") Language.HINDI else Language.ENGLISH)
+    var settings by remember { mutableStateOf(prefs.readSettings()) }
+    val language = settings.language
+    val change = { new: AppSettings ->
+        settings = new
+        prefs.writeSettings(new)
     }
     // The screens, from the bottom to the top. The first one that is set, from the top, is visible.
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var ideaId by rememberSaveable { mutableStateOf<String?>(null) }
-    var job by rememberSaveable { mutableStateOf<CameraJob?>(null) }
+    var job by rememberSaveable { mutableStateOf(if (settings.openCamera) CameraJob(CameraMode.PHOTO) else null) }
+    var changing by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,6 +149,32 @@ private fun App() {
         scope.launch {
             messages.currentSnackbarData?.dismiss()
             messages.showSnackbar(text)
+        }
+    }
+
+    fun export(photo: PhotoItem, tell: Boolean) = scope.launch {
+        try {
+            withContext(Dispatchers.IO) { store.export(photo) }
+            if (tell) say("Saved to your gallery.", "गैलरी में सेव हो गई।")
+        } catch (_: IOException) {
+            say("The gallery did not accept the file. It is safe in this app.", "गैलरी में सेव नहीं हुई। यह इस ऐप में सुरक्षित है।")
+        }
+    }
+
+    /** Each new photo and video goes to the phone gallery too, when the user wants that. */
+    fun added(photo: PhotoItem): PhotoItem {
+        if (settings.autoSave && store.canExport) export(photo, tell = false)
+        return photo
+    }
+
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            changing = false
+            reviewing = false
+            viewing = null
+            editing = null
+            job = CameraJob(asked)
+            onAsked()
         }
     }
 
@@ -150,11 +215,12 @@ private fun App() {
             viewed != null -> viewing = null
             reviewing -> reviewing = false
             job != null -> job = null
+            changing -> changing = false
             idea != null -> ideaId = null
             else -> tab = Tab.HOME
         }
     }
-    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || idea != null || tab != Tab.HOME)) { back() }
+    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || changing || idea != null || tab != Tab.HOME)) { back() }
 
     val dark = edited != null || viewed != null || job != null
     SystemBars(lightBackground = !dark)
@@ -169,9 +235,10 @@ private fun App() {
                         try {
                             val result = withContext(Dispatchers.Default) {
                                 val full = loadBitmap(edited.file, 4_096) ?: throw IOException("Cannot read the photo")
-                                store.saveEdit(edited, full.applyEdits(edits))
+                                store.saveEdit(edited, full.applyEdits(edits, titleFont(context)))
                             }
                             store.reload()
+                            added(result)
                             editing = null
                             viewing = result.file.name
                             say("Saved as a new photo.", "नई फ़ोटो के रूप में सेव हो गई।")
@@ -185,24 +252,16 @@ private fun App() {
             }
 
             viewed != null -> CameraTheme {
+                val targets = remember { installedApps(context) }
                 ViewerScreen(
-                    store.photos, viewed, store.canExport, language,
+                    store.photos, viewed, store.canExport, targets, language,
                     onBack = { viewing = null },
-                    onShare = { context.startActivity(store.shareIntent(it)) },
+                    onShare = { photo, app -> share(context, photo, app) },
                     onEdit = {
                         viewing = it.file.name
                         editing = it.file.name
                     },
-                    onSave = { photo ->
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) { store.export(photo) }
-                                say("Saved to your gallery.", "गैलरी में सेव हो गई।")
-                            } catch (_: IOException) {
-                                say("The photo did not save. Try again.", "सेव नहीं हुई। फिर कोशिश कीजिए।")
-                            }
-                        }
-                    },
+                    onSave = { export(it, tell = true) },
                     onDelete = { photo ->
                         // Show the next photo after a delete, or close when there are no more.
                         val index = store.photos.indexOf(photo)
@@ -217,7 +276,7 @@ private fun App() {
                 CameraTheme {
                     if (reviewing) {
                         ReviewScreen(store.draft, shot, current.pack, language, onRetake = { reviewing = false }, onKeep = {
-                            val photo = store.keepDraft(shot.id)
+                            val photo = added(store.keepDraft(shot.id))
                             reviewing = false
                             val next = current.pack?.shots?.firstOrNull { store.latest(it.id) == null }
                             if (next != null) {
@@ -238,23 +297,27 @@ private fun App() {
                             reference = reference,
                             lastPhoto = store.photos.firstOrNull()?.file,
                             output = store.draft,
-                            language = language,
-                            onMode = { job = current.copy(mode = it) },
+                            app = settings,
+                            onApp = change,
+                            onMode = { job = job?.copy(mode = it) },
                             onShot = { job = current.copy(shotId = it.id) },
                             onClose = { job = null },
                             onLastPhoto = { viewing = store.photos.firstOrNull()?.file?.name },
                             onPhoto = { mode ->
                                 if (mode != CameraMode.GUIDED) {
-                                    store.keepDraft(mode.photoId)
+                                    added(store.keepDraft(mode.photoId))
                                 } else if (job != null) {
                                     // A photo can finish after the user closes the camera. Ignore it then.
                                     reviewing = true
                                 }
                             },
+                            onVideo = { added(store.keep(it, CameraMode.VIDEO.photoId)) },
                         )
                     }
                 }
             }
+
+            changing -> GalleryTheme { SettingsScreen(settings, store.canExport, change) { changing = false } }
 
             idea != null -> GalleryTheme {
                 IdeaScreen(idea, language, onBack = { ideaId = null }, onTry = {
@@ -271,10 +334,11 @@ private fun App() {
                                 photos = store.photos,
                                 hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) },
                                 language = language,
-                                onLanguage = {
-                                    language = it
-                                    prefs.edit().putString("language", it.name).apply()
-                                },
+                                suggestions = settings.suggestions,
+                                onLanguage = { change(settings.copy(language = it)) },
+                                onSettings = { changing = true },
+                                onCamera = { job = CameraJob(CameraMode.PHOTO) },
+                                onVideo = { job = CameraJob(CameraMode.VIDEO) },
                                 onPack = ::startPack,
                                 onIdea = { ideaId = it.id },
                                 onAllIdeas = { tab = Tab.IDEAS },

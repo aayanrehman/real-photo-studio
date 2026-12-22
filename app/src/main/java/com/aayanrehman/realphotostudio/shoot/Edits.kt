@@ -6,6 +6,9 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import kotlin.math.hypot
 
 /** Shapes for the crop. [ratio] is width divided by height. Null keeps the shape of the photo. */
 enum class Crop(val title: Txt, val ratio: Float?) {
@@ -16,9 +19,35 @@ enum class Crop(val title: Txt, val ratio: Float?) {
     PASSPORT(Txt("Passport", "पासपोर्ट"), 35f / 45f),
 }
 
+/** Something on top of the photo. Positions and sizes are fractions of the photo, so they fit each resolution. */
+sealed interface Layer
+
+/** Text or an emoji. [x] and [y] are the center. [size] is a fraction of the photo width. */
+data class TextLayer(
+    val text: String,
+    val color: Int,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val size: Float = 0.1f,
+    val rotation: Float = 0f,
+) : Layer
+
+data class StrokeLayer(val points: List<Pair<Float, Float>>, val color: Int, val width: Float = 0.014f) : Layer
+
+/** A ready-made color style. */
+enum class Look(val title: Txt, val brightness: Float, val contrast: Float, val warmth: Float, val color: Float) {
+    REAL(Txt("Real", "असली"), 0f, 0f, 0f, 0f),
+    BRIGHT(Txt("Bright", "चमक"), 0.25f, 0.1f, 0f, 0.1f),
+    VIVID(Txt("Vivid", "गहरे रंग"), 0.05f, 0.25f, 0f, 0.5f),
+    WARM(Txt("Warm", "गर्म"), 0.08f, 0.05f, 0.6f, 0.1f),
+    COOL(Txt("Cool", "ठंडा"), 0.05f, 0.1f, -0.6f, 0f),
+    FILM(Txt("Film", "फ़िल्म"), 0.18f, -0.35f, 0.3f, -0.25f),
+    MONO(Txt("Mono", "ब्लैक एंड व्हाइट"), 0f, 0.25f, 0f, -1f),
+}
+
 /**
- * Honest edits only: light, color, crop and rotation. No edit changes the face or the body.
- * Each value goes from -1 to 1. Zero means no change.
+ * Honest edits only: light, color, crop, text and drawing. No edit changes the face or the body.
+ * Each color value goes from -1 to 1. Zero means no change.
  */
 data class Edits(
     val brightness: Float = 0f,
@@ -27,7 +56,12 @@ data class Edits(
     val color: Float = 0f,
     val quarterTurns: Int = 0,
     val crop: Crop = Crop.ORIGINAL,
+    val layers: List<Layer> = emptyList(),
 ) {
+    fun with(look: Look) = copy(brightness = look.brightness, contrast = look.contrast, warmth = look.warmth, color = look.color)
+
+    fun has(look: Look) = this == with(look)
+
     /** The 4 x 5 color matrix. The preview and the saved photo use the same one. */
     fun matrix(): FloatArray {
         val scale = 1f + contrast * 0.5f
@@ -40,8 +74,56 @@ data class Edits(
                 0f, 0f, 0f, 1f, 0f,
             ),
         )
-        light.preConcat(ColorMatrix().apply { setSaturation(1f + color * 0.8f) })
+        light.preConcat(ColorMatrix().apply { setSaturation(if (color < 0f) 1f + color else 1f + color * 0.8f) })
         return light.array
+    }
+}
+
+/** The text layer nearest to a point, as an index, or null when the point is not near one. */
+fun List<Layer>.textAt(x: Float, y: Float): Int? = withIndex()
+    .filter { it.value is TextLayer }
+    .map { (index, layer) -> index to hypot((layer as TextLayer).x - x, layer.y - y) }
+    .filter { it.second < 0.2f }
+    .minByOrNull { it.second }?.first
+
+/** Draws the layers. The preview and the saved photo use this same code, so they look the same. */
+fun Canvas.drawLayers(layers: List<Layer>, width: Float, height: Float, font: Typeface) {
+    for (layer in layers) when (layer) {
+        is StrokeLayer -> {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = layer.color
+                style = Paint.Style.STROKE
+                strokeWidth = layer.width * width
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val path = Path()
+            layer.points.forEachIndexed { index, (x, y) ->
+                if (index == 0) path.moveTo(x * width, y * height) else path.lineTo(x * width, y * height)
+            }
+            drawPath(path, paint)
+        }
+
+        is TextLayer -> {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = layer.color
+                textSize = layer.size * width
+                textAlign = Paint.Align.CENTER
+                typeface = font
+                // The shadow keeps the text readable on a light photo.
+                setShadowLayer(textSize * 0.08f, 0f, textSize * 0.03f, 0x99000000.toInt())
+            }
+            val lines = layer.text.lines()
+            val line = paint.fontSpacing * 0.86f
+            save()
+            translate(layer.x * width, layer.y * height)
+            rotate(layer.rotation)
+            lines.forEachIndexed { index, text ->
+                val middle = (index - (lines.size - 1) / 2f) * line
+                drawText(text, 0f, middle - (paint.ascent() + paint.descent()) / 2, paint)
+            }
+            restore()
+        }
     }
 }
 
@@ -61,9 +143,11 @@ fun Bitmap.reshape(edits: Edits): Bitmap {
     return Bitmap.createBitmap(turned, left, top, w, h)
 }
 
-fun Bitmap.applyEdits(edits: Edits): Bitmap {
+fun Bitmap.applyEdits(edits: Edits, font: Typeface = Typeface.DEFAULT_BOLD): Bitmap {
     val shaped = reshape(edits)
     val result = Bitmap.createBitmap(shaped.width, shaped.height, Bitmap.Config.ARGB_8888)
-    Canvas(result).drawBitmap(shaped, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(edits.matrix()) })
+    val canvas = Canvas(result)
+    canvas.drawBitmap(shaped, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(edits.matrix()) })
+    canvas.drawLayers(edits.layers, result.width.toFloat(), result.height.toFloat(), font)
     return result
 }

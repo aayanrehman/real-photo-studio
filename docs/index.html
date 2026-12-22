@@ -57,33 +57,47 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 <script>
 // A spot is [left, top, right, bottom] in percent of the screen, then the screen that it opens and a label.
 const tabs = [[4, 91, 29, 99, 'home', 'Home'], [29, 91, 52, 99, 'ideas', 'Ideas'], [52, 91, 77, 99, 'photos', 'Photos'], [80, 91, 97, 99, 'photo', 'Open the camera']];
-const modes = [[0, 0, 14, 6, 'home', 'Close'], [14, 94, 34, 100, 'guided', 'Guided'], [35, 94, 52, 100, 'photo', 'Photo'],
-  [54, 94, 68, 100, 'pro', 'Pro'], [69, 94, 88, 100, 'moon', 'Moon'], [6, 80, 23, 89, 'viewer', 'Last photo']];
+const modes = [[0, 0, 14, 6, 'home', 'Close'], [9, 94, 25, 100, 'guided', 'Guided'], [28, 94, 43, 100, 'photo', 'Photo'],
+  [46, 94, 61, 100, 'video', 'Video'], [63, 94, 75, 100, 'pro', 'Pro'], [77, 94, 91, 100, 'moon', 'Moon'], [6, 80, 23, 89, 'viewer', 'Last photo']];
 const shutter = to => [40, 79, 60, 90, to, 'Take the photo'];
+// Video and the tall shape have the shutter lower on the screen.
+const record = (to, label) => [40, 83, 60, 93, to, label];
+const flip = to => [76, 83, 95, 93, to, 'Change the camera'];
 const bulb = [90, 0, 100, 6, 'guided-idea', 'Give me an idea'];
 const screens = {
   home: { title: 'Home', text: 'Ideas for this hour, shoots and tools.', hindi: true,
-    spots: [[4, 8, 96, 55, 'guided', 'Start a guided shoot'], [4, 62, 100, 85, 'idea', 'Open an idea'], [80, 57, 97, 61, 'ideas', 'All ideas'], ...tabs] },
-  'home-lower': { title: 'Home, lower part', text: 'Shoot packs, tools, your photos.', spots: tabs },
+    spots: [[4, 8, 96, 55, 'guided', 'Start a guided shoot'], [86, 1, 99, 7, 'settings', 'Settings'], [4, 64, 100, 88, 'idea', 'Open an idea'], [80, 59, 98, 64, 'ideas', 'All ideas'], ...tabs] },
+  'home-lower': { title: 'Home, lower part', text: 'Shoot packs, tools, your photos.',
+    spots: [[4, 37, 49, 51, 'copy', 'Copy a photo'], [51, 37, 98, 51, 'video', 'Video'], [4, 52, 49, 66, 'moon', 'Moon'], [51, 52, 98, 66, 'pro', 'Pro camera'], ...tabs] },
   ideas: { title: 'Ideas', text: 'Poses, outfits, light, places, expression.',
     spots: [[41, 13, 65, 18, 'ideas-outfits', 'Outfits'], [4, 19, 96, 90, 'idea', 'Open an idea'], ...tabs] },
   'ideas-outfits': { title: 'Outfit ideas', text: 'One tap shows one type of idea.',
     spots: [[4, 13, 16, 18, 'ideas', 'All'], [4, 19, 96, 90, 'idea', 'Open an idea'], ...tabs] },
   idea: { title: 'One idea', text: 'Three steps, then try it.', spots: [[0, 0, 17, 8, 'ideas', 'Back'], [4, 92, 96, 99, 'guided-idea', 'Try it now']] },
   guided: { title: 'Guided camera', text: 'A voice and a checklist guide you.', hindi: true, spots: [...modes, bulb, shutter('guided-ready')] },
-  'guided-idea': { title: 'Quick idea', text: 'Tap the bulb. Tap again for more.', spots: [...modes, bulb, shutter('guided-ready')] },
+  'guided-idea': { title: 'Quick idea', text: 'Tap the bulb for an idea. Turn suggestions off here.', spots: [[28, 13, 60, 18, 'photo-plain', 'Turn suggestions off'], ...modes, bulb, shutter('guided-ready')] },
   'guided-ready': { title: 'Automatic photo', text: 'All correct: the ring fills.', spots: [...modes, bulb, shutter('review')] },
   review: { title: 'Keep or retake', text: 'You decide.', spots: [[4, 92, 48, 99, 'guided', 'Retake'], [51, 92, 96, 99, 'photos', 'Keep']] },
-  photo: { title: 'Photo mode', text: 'Flash, timer, grid, zoom, brightness.', spots: [...modes, bulb, shutter('photos')] },
+  photo: { title: 'Photo mode', text: 'Flash, timer, grid, zoom, brightness. Hold the button to record.', spots: [...modes, bulb, shutter('photos')] },
+  'photo-plain': { title: 'Suggestions off', text: 'A clean camera, with the tall story shape. The bulb turns suggestions on.',
+    spots: [[0, 0, 14, 6, 'home-plain', 'Close'], [90, 0, 100, 6, 'photo', 'Turn suggestions on'], [36, 94, 50, 100, 'video', 'Video'], record('photos', 'Take the photo')] },
+  video: { title: 'Video', text: 'Tall video for stories.', spots: [...modes.slice(0, -1), record('video-recording', 'Start the video')] },
+  'video-recording': { title: 'Recording', text: 'Pause, or change the camera. The video continues.', spots: [flip('video-flipped'), record('photos', 'Stop the video')] },
+  'video-flipped': { title: 'Camera changed', text: 'The same video, now from the other camera.', spots: [flip('video-recording'), record('photos', 'Stop the video')] },
+  qr: { title: 'QR code', text: 'Point at a code. See the receiver before you tap.', spots: [...modes, bulb, shutter('photos')] },
   pro: { title: 'Pro mode', text: 'Manual controls that explain themselves.', spots: [...modes, shutter('photos')] },
   moon: { title: 'Moon mode', text: 'A clear moon, not a white dot.', spots: [...modes, shutter('photos')] },
   copy: { title: 'Copy a photo', text: 'Match the pose of a photo you like.', spots: [...modes, bulb, shutter('review')] },
   photos: { title: 'Photos', text: 'Your private gallery.', spots: [[0, 13, 100, 70, 'viewer', 'Open a photo'], ...tabs] },
-  viewer: { title: 'One photo', text: 'Share, edit, save or delete.', spots: [[0, 0, 14, 8, 'photos', 'Back'], [27, 92, 49, 99, 'edit', 'Edit']] },
-  edit: { title: 'Edit', text: 'Light, color and crop. Your face stays yours.',
-    spots: [[0, 0, 14, 7, 'viewer', 'Close'], [84, 84, 100, 91, 'edit-crop', 'Crop'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
+  viewer: { title: 'One photo', text: 'Send it to an app with one tap. The phone shows the real app icons.', spots: [[0, 0, 14, 8, 'photos', 'Back'], [8, 92, 28, 99, 'edit', 'Edit']] },
+  edit: { title: 'Edit', text: 'Looks, text, stickers, drawing, light and crop. Your face stays yours.',
+    spots: [[0, 0, 14, 7, 'viewer', 'Close'], [20, 84, 54, 91, 'edit-story', 'Text and stickers'], [72, 84, 86, 91, 'edit-crop', 'Crop'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
+  'edit-story': { title: 'Text and stickers', text: 'Move them with a finger.',
+    spots: [[0, 0, 14, 7, 'viewer', 'Close'], [2, 84, 18, 91, 'edit', 'Looks'], [72, 84, 86, 91, 'edit-crop', 'Crop'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
   'edit-crop': { title: 'Crop', text: 'Square, post, story, passport.',
-    spots: [[0, 0, 14, 7, 'viewer', 'Close'], [2, 84, 20, 91, 'edit', 'Light'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
+    spots: [[0, 0, 14, 7, 'viewer', 'Close'], [2, 84, 18, 91, 'edit', 'Looks'], [4, 92, 96, 99, 'viewer', 'Save a copy']] },
+  settings: { title: 'Settings', text: 'Suggestions, voice, gallery, first screen.', spots: [[0, 0, 16, 7, 'home', 'Back'], [82, 18, 98, 25, 'home-plain', 'Turn suggestions off']] },
+  'home-plain': { title: 'Home without ideas', text: 'Suggestions are off.', spots: [[86, 1, 99, 7, 'settings', 'Settings'], [10, 48, 90, 55, 'photo-plain', 'Open the camera'], ...tabs] },
 };
 const names = Object.keys(screens);
 const $ = id => document.getElementById(id);
