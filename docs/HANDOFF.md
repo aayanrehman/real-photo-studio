@@ -57,3 +57,8 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - Screens go to `app/build/screens`. The preview page uses 822 px wide JPG copies in `docs/screens`.
 - A push to `main` builds the app and makes a release. `gh` is in `$b\gh\bin`.
 - Before a commit, look for secrets. The key template in `CapturedRealTest.kt` is not a secret.
+## The release app is different from the debug app
+
+- The release build removes code that looks unused. Builds 11 and 12 passed all tests, but the app closed at the start: the build removed constructors that Android calls by name (`WorkDatabase_Impl` and the ML Kit registrars).
+- `app/proguard-rules.pro` keeps them. Check this file when you add or update a library.
+- `scripts/start-test.sh` opens the release app and the camera on a virtual phone. GitHub does not publish a build that fails this test.

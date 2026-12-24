@@ -49,15 +49,41 @@ jobs:
             mkdir -p ~/.android
             echo "$KEY" | base64 -d > ~/.android/debug.keystore
           fi
-      - run: ./gradlew assembleRelease
+      - run: ./gradlew assembleRelease -PvirtualPhone
       - uses: actions/upload-artifact@v7
         with:
           name: apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/*-arm*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: virtual-phone
+          path: app/build/outputs/apk/release/*-x86_64-*.apk
+
+  # The other tests use the debug app. This one opens the app that people download.
+  start:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: virtual-phone
+      - name: Open the app on a virtual phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          SDK="$ANDROID_HOME"
+          IMAGE="system-images;android-34;google_apis;x86_64"
+          yes 2>/dev/null | "$SDK/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$IMAGE" > /dev/null || true
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
+          "$SDK/emulator/emulator" -avd phone -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back virtualscene -camera-front emulated -memory 3072 > emulator.log 2>&1 &
+          export PATH="$SDK/platform-tools:$PATH"
+          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -n 40 emulator.log; exit 1; }
+          bash scripts/start-test.sh app-x86_64-release.apk
 
   publish:
     if: github.event_name == 'push'
-    needs: [check, apk]
+    needs: [check, apk, start]
     runs-on: ubuntu-latest
     permissions:
       contents: write

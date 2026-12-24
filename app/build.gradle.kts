@@ -25,6 +25,8 @@ android {
         isEnable = true
         reset()
         include("arm64-v8a", "armeabi-v7a")
+        // Only for the start test on GitHub. A virtual phone has a different processor.
+        if (providers.gradleProperty("virtualPhone").isPresent) include("x86_64")
         isUniversalApk = false
     }
 
