@@ -1,31 +1,36 @@
 <!doctype html><meta charset=utf-8><body style="margin:0"><script type=module>
-const NAMES=['s_lapels','s_cross','s_shades','s_window','s_crossed','s_chair','p_saree','s_walk','p_cuff','p_shoulder','p_diya','s_cup','s_stoop','s_brick','c_couple','s_line'];
+const NAMES=['s_lapels','s_cross','s_shades','s_window','s_crossed','s_chair','p_saree','s_walk','p_cuff','p_shoulder','p_diya','s_cup','s_stoop','s_brick','c_couple','s_line','s_mirror','s_high','s_trio','s_hands','s_table','s_hug','s_friends'];
 const log=t=>fetch('/log',{method:'POST',body:t});
 const W=600,H=800;
 function resize(src,w,h){const o=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=Math.min(w-1.001,Math.max(0,(x+.5)*w/W-.5)),v=Math.min(h-1.001,Math.max(0,(y+.5)*h/H-.5)),i=u|0,j=v|0,a=u-i,b=v-j,k=j*w+i;o[y*W+x]=(src[k]*(1-a)+src[k+1]*a)*(1-b)+(src[k+w]*(1-a)+src[k+w+1]*a)*b}return o}
 function blur(s,r){let a=s;for(let p=0;p<2;p++){const t=new Float32Array(W*H),q=new Float32Array(W*H);for(let y=0;y<H;y++){let c=0;for(let x=-r;x<=r;x++)c+=a[y*W+Math.min(W-1,Math.max(0,x))];for(let x=0;x<W;x++){t[y*W+x]=c/(2*r+1);c+=a[y*W+Math.min(W-1,x+r+1)]-a[y*W+Math.max(0,x-r)]}}for(let x=0;x<W;x++){let c=0;for(let y=-r;y<=r;y++)c+=t[Math.min(H-1,Math.max(0,y))*W+x];for(let y=0;y<H;y++){q[y*W+x]=c/(2*r+1);c+=t[Math.min(H-1,y+r+1)*W+x]-t[Math.max(0,y-r)*W+x]}}a=q}return a}
 // keep the large parts of the person, fill the holes
 function clean(m){const seen=new Uint8Array(W*H),st=new Int32Array(W*H);const run=(v,min,edgeKeeps,set)=>{seen.fill(0);for(let s=0;s<W*H;s++){if(seen[s]||m[s]!==v)continue;let n=0,e=false,h=0;st[n++]=s;seen[s]=1;while(h<n){const p=st[h++],x=p%W,y=p/W|0;if(!x||!y||x===W-1||y===H-1)e=true;for(const q of [x?p-1:-1,x<W-1?p+1:-1,y?p-W:-1,y<H-1?p+W:-1])if(q>=0&&!seen[q]&&m[q]===v){seen[q]=1;st[n++]=q}}if(n<min&&!(edgeKeeps&&e))for(let k=0;k<n;k++)m[st[k]]=set}};run(1,9000,false,0);run(0,1500,false,1)}
+// remove the short pieces of line that do not help the user
+function specks(L,min){const seen=new Uint8Array(W*H),st=new Int32Array(W*H);for(let s=0;s<W*H;s++){if(seen[s]||L[s]<.22)continue;let n=0,h=0;st[n++]=s;seen[s]=1;while(h<n){const p=st[h++],x=p%W;for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const q=p+dy*W+dx;if(x+dx<0||x+dx>=W||q<0||q>=W*H||seen[q]||L[q]<.22)continue;seen[q]=1;st[n++]=q}}if(n<min)for(let k=0;k<n;k++)L[st[k]]=0}return L}
+// [start and end of an inner line, smooth shading]. Friends need more lines between them. Long hair needs less.
+const TUNE={s_line:[.022,.07,5],s_shades:[.05,.13,7],s_window:[.045,.12,6],s_trio:[.022,.07,5],s_table:[.022,.07,5],s_hug:[.03,.09,5]};
 const S=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 try{
-const sheet=document.createElement('canvas');sheet.width=8*300;sheet.height=2*400;const sc=sheet.getContext('2d');let num=0;
+const sheet=document.createElement('canvas');sheet.width=8*300;sheet.height=3*400;const sc=sheet.getContext('2d');let num=0;
 for(const n of NAMES){
  let b=await(await fetch('/raw/'+n+'.depth')).arrayBuffer();let[w,h]=new Int32Array(b,0,2);const D=resize(new Float32Array(b,8),w,h);
  b=await(await fetch('/raw/'+n+'.seg')).arrayBuffer();[w,h]=new Int32Array(b,0,2);const bg=resize(new Float32Array(b,12,w*h),w,h);
  const m=new Uint8Array(W*H);const soft=blur(bg.map(v=>1-v),['s_shades','s_window','p_shoulder','p_diya'].includes(n)?9:4);for(let i=0;i<W*H;i++)m[i]=soft[i]>.5?1:0;if(n==='p_cuff')for(let y=0;y<H;y++)for(let x=0;x<W*.2;x++)if(y/H>.872+(x/W-.07)*.25)m[y*W+x]=0;const m0=m.slice();clean(m);const F=blur(Float32Array.from(m,(v,i)=>v&&!m0[i]?1:0),5);const face=blur(resize(new Float32Array(b,12+3*w*h*4,w*h),w,h),6);
  const M=blur(Float32Array.from(m),2);
  let lo=1e9,hi=-1e9;for(let i=0;i<W*H;i++)if(M[i]>.95){lo=Math.min(lo,D[i]);hi=Math.max(hi,D[i])}const range=hi-lo;
- const Z=Float32Array.from(D,(v,i)=>(v-lo)/range),Z1=blur(Z,1),Z4=blur(Z,4);
+ const Z=Float32Array.from(D,(v,i)=>(v-lo)/range),Z1=blur(Z,1),tune=TUNE[n]||[.045,.12,4],Z4=blur(Z,tune[2]);
+ const L=new Float32Array(W*H);for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){const i=y*W+x;if(M[i]>.5)L[i]=S(tune[0],tune[1],Math.hypot(Z1[i+2]-Z1[i-2],Z1[i+2*W]-Z1[i-2*W]))}specks(L,300);if(n==='p_shoulder')for(let y=H*.68|0;y<H*.77;y++)for(let x=W*.29|0;x<W*.37;x++)L[y*W+x]=0;
  const A=new Float32Array(W*H),K=new Float32Array(W*H);
  for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){const i=y*W+x;if(M[i]<.03)continue;
   const gx=(Z4[i+2]-Z4[i-2])*55,gy=(Z4[i+2*W]-Z4[i-2*W])*55;const nz=1/Math.sqrt(1+gx*gx+gy*gy);
   const lit=(-gx*-.55-gy*-.6+.58)*nz;const rim=.62*Math.pow(1-nz,1.1)+.38*S(.45,1,lit);
-  const st=Math.hypot(Z1[i+2]-Z1[i-2],Z1[i+2*W]-Z1[i-2*W]);const line=S(.045,.12,st);
+  const line=L[i];
   const open=(1-S(.02,.12,F[i])),skin=1-.65*face[i],inside=S(.4,.7,M[i]);A[i]=inside*open*Math.min(1,skin*(.03+.5*rim)+.75*line*(1-.5*face[i]));K[i]=inside*open*skin*.3*S(.42,-.1,lit)}
  // the edge of the body
- const E=new Float32Array(W*H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const g=Math.hypot(M[i+1]-M[i-1],M[i+W]-M[i-W]);E[i]=S(.1,.3,g)} const halo=blur(Float32Array.from(E,(v,i)=>Math.max(v,A[i]>.5?A[i]:0)),3);
+ const E=new Float32Array(W*H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;const g=Math.hypot(M[i+1]-M[i-1],M[i+W]-M[i-W]);E[i]=S(.1,.3,g)} specks(E,700);if(n==='p_shoulder')for(let y=H*.68|0;y<H*.77;y++)for(let x=W*.29|0;x<W*.37;x++)E[y*W+x]=0; const halo=blur(Float32Array.from(E,(v,i)=>Math.max(v,A[i]>.5?A[i]:0)),3);
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H);
- for(let i=0;i<W*H;i++){const a=Math.max(A[i],E[i]),d=Math.min(.5,Math.max(K[i],halo[i]*.75)),q=a+d*(1-a);im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=q?255*a/q:0;im.data[4*i+3]=255*q}
+ for(let i=0;i<W*H;i++){const fade=n==='s_table'?1-S(.70,.80,(i/W|0)/H):1;A[i]*=fade;E[i]*=fade;K[i]*=fade;halo[i]*=fade;const a=Math.max(A[i],E[i]),d=Math.min(.5,Math.max(K[i],halo[i]*.75)),q=a+d*(1-a);im.data[4*i]=im.data[4*i+1]=im.data[4*i+2]=q?255*a/q:0;im.data[4*i+3]=255*q}
  x.putImageData(im,0,0);
  const blob=await new Promise(r=>c.toBlob(r,'image/webp',.72));await fetch('/out/'+n+'.webp',{method:'POST',body:blob});
  const cx=(num%8)*300,cy=(num/8|0)*400;const gr=sc.createLinearGradient(cx,0,cx+300,0);gr.addColorStop(0,'#3c444c');gr.addColorStop(1,'#e9e7e2');sc.fillStyle=gr;sc.fillRect(cx,cy,300,400);sc.drawImage(c,cx,cy,296,396);num++;

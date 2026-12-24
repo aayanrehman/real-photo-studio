@@ -113,12 +113,14 @@ import com.aayanrehman.realphotostudio.director.PlaceScore
 import com.aayanrehman.realphotostudio.director.RoomFound
 import com.aayanrehman.realphotostudio.director.RoomScan
 import com.aayanrehman.realphotostudio.director.found
+import com.aayanrehman.realphotostudio.director.Talk
 import com.aayanrehman.realphotostudio.director.Voice
 import com.aayanrehman.realphotostudio.director.describe
 import com.aayanrehman.realphotostudio.director.isLate
 import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.placeScore
 import com.aayanrehman.realphotostudio.camera.Level
+import com.aayanrehman.realphotostudio.camera.keepAsSeen
 import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.Tilt
 import com.aayanrehman.realphotostudio.director.people
@@ -300,8 +302,13 @@ private fun LiveCamera(
     val currentOnMode by rememberUpdatedState(onMode)
     val currentMode by rememberUpdatedState(mode)
     val currentApp by rememberUpdatedState(app)
-    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && !app.friend && shot.spec.subject.canBeSelfie) }
-    LaunchedEffect(shot.id) { if (mode == CameraMode.GUIDED && !shot.spec.subject.canBeSelfie) frontCamera = false }
+    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && (guideOf(shot.id)?.framing?.front ?: (!app.friend && shot.spec.subject.canBeSelfie))) }
+    LaunchedEffect(shot.id) {
+        if (mode != CameraMode.GUIDED) return@LaunchedEffect
+        // A mirror selfie needs the back camera. The other selfies need the front camera.
+        guideOf(shot.id)?.framing?.front?.let { frontCamera = it }
+        if (!shot.spec.subject.canBeSelfie) frontCamera = false
+    }
     var settings by remember { mutableStateOf(CameraSettings(voice = app.voice, grid = app.grid)) }
     var limits by remember { mutableStateOf(CameraLimits()) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -406,6 +413,13 @@ private fun LiveCamera(
     }
     val voice = remember(language) { Voice(context, language) }
     DisposableEffect(voice) { onDispose { voice.close() } }
+    val talk = remember { Talk() }
+    var voiceOf by remember { mutableStateOf(shot.id) }
+    LaunchedEffect(shot.id) {
+        // The voice selects a new speaker when it starts. After that, each new pose gets the next one.
+        if (voiceOf != shot.id) voice.change()
+        voiceOf = shot.id
+    }
 
     val view = LocalView.current
     DisposableEffect(view) {
@@ -413,10 +427,16 @@ private fun LiveCamera(
         onDispose { view.keepScreenOn = false }
     }
 
-    /** What goes in the photo file: the mirror picture of a selfie, and the area when the user wants it. */
+    /** What goes in the photo file: the area, when the user wants it. */
     fun details() = ImageCapture.Metadata().apply {
-        isReversedHorizontal = selfie && currentApp.mirrorSelfie
         if (currentApp.placeTag) location = lastPlace(context)
+    }
+
+    /** Takes one photo. A selfie stays as the user sees it on the screen. */
+    suspend fun shootTo(file: File, details: ImageCapture.Metadata, rawFile: File? = null) {
+        val asSeen = selfie && currentApp.mirrorSelfie
+        capture.save(ContextCompat.getMainExecutor(context), file, rawFile, details)
+        if (asSeen) withContext(Dispatchers.Default) { file.keepAsSeen() }
     }
 
     fun takePhoto() {
@@ -440,7 +460,7 @@ private fun LiveCamera(
                     try {
                         files.forEachIndexed { index, file ->
                             busy = language.pick("Night mode. Hold still: ${index + 1} of $NIGHT_BURST", "नाइट मोड। स्थिर रहिए: $NIGHT_BURST में से ${index + 1}")
-                            capture.save(executor, file, details = details)
+                            shootTo(file, details)
                         }
                         busy = language.pick("Making the photo clear", "फ़ोटो साफ़ कर रहे हैं")
                         val best = pickBest(files, takenIn == CameraMode.GUIDED && shot.spec.wantsSmile)
@@ -464,7 +484,7 @@ private fun LiveCamera(
                     CameraMode.GUIDED -> {
                         busy = language.pick("Hold still", "स्थिर रहिए")
                         val files = List(if (shot.spec.subject == Subject.PERSON) GUIDED_BURST else GROUP_BURST) { File(drafts, "draft-$it.jpg") }
-                        files.forEach { capture.save(executor, it, details = details) }
+                        files.forEach { shootTo(it, details) }
                         busy = language.pick("Finding the best photo", "सबसे अच्छी फ़ोटो चुन रहे हैं")
                         currentOnPhoto(Taken(takenIn, files, pickBest(files, shot.spec.wantsSmile)))
                     }
@@ -490,7 +510,7 @@ private fun LiveCamera(
                     // Keep this photo also when the user closes the camera before it is saved.
                     else -> withContext(NonCancellable) {
                         val rawFile = if (raw) File(drafts, "draft.dng") else null
-                        capture.save(executor, draft, rawFile, details)
+                        shootTo(draft, details, rawFile)
                         val change = settings.square && takenIn == CameraMode.PHOTO || look != Look.REAL
                         if (change) withContext(Dispatchers.Default) { draft.repaint(Edits(crop = if (settings.square) Crop.SQUARE else Crop.ORIGINAL).with(look)) }
                         currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile, filtered = look != Look.REAL))
@@ -514,19 +534,21 @@ private fun LiveCamera(
         taking = true
         bursting = true
         val details = details()
-        val executor = ContextCompat.getMainExecutor(context)
         scope.launch {
             var count = 0
             try {
                 while (bursting && count < HOLD_BURST) {
                     val file = File(drafts, "burst-$count.jpg")
                     if (currentApp.sound) click.play(MediaActionSound.SHUTTER_CLICK)
-                    capture.save(executor, file, details = details)
+                    shootTo(file, details)
                     count++
                     busy = language.pick("$count photos", "$count फ़ोटो")
                     currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
                 }
             } catch (_: ImageCaptureException) {
+                problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
+                attempt++
+            } catch (_: IOException) {
                 problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
                 attempt++
             } finally {
@@ -710,6 +732,7 @@ private fun LiveCamera(
         fun complete(reading: FrameReading) =
             reading.copy(around = reading.around.copy(late = isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)), mirror = useFront, nightMode = currentNight,
                 subject = if (mode == CameraMode.GUIDED) shot.spec.subject else Subject.PERSON,
+                inHand = mode == CameraMode.GUIDED && useFront && pose?.framing?.inHand == true,
                 tilt = level.tilt?.let { if (useFront) it.copy(down = -it.down) else it },
             ))
         fun offerTip(raw: FrameReading) {
@@ -770,8 +793,10 @@ private fun LiveCamera(
                         val full = complete(reading)
                         last = full
                         state = guide.update(full, now)
-                        val step = state.step.takeIf { state.instruct }
-                        if (state.speak && settings.voice) voice.say((if (step != null && pose != null) pose.words(step) else state.words(full, currentApp)).of(language))
+                        if (state.speak) {
+                            val words = talk.spoken(state, full, shot.spec, pose, currentApp.friend, currentApp.autoPhoto && shot.spec.subject.takesItself)
+                            if (settings.voice) voice.say(words.of(language))
+                        }
                         // The user does not have to tell the app how many people there are.
                         val count = full.people().size
                         val better = when {
@@ -985,7 +1010,7 @@ private fun LiveCamera(
         friend = app.friend,
         place = place.takeIf { placing },
         bestPlace = bestPlace,
-        cueText = last?.takeIf { mode == CameraMode.GUIDED }?.let { state.words(it, app).of(language) },
+        cueText = last?.takeIf { mode == CameraMode.GUIDED }?.let { talk.line(state, it, app.friend, app.autoPhoto && it.around.subject.takesItself).of(language) },
         autoPhoto = app.autoPhoto,
         dark = dark,
         mark = warnedLight?.takeIf { !sideways }?.light?.spot?.let { Offset(if (selfie) 1f - it.x else it.x, it.y) },
@@ -1169,9 +1194,6 @@ private fun lastPlace(context: Context): Location? {
     val manager = context.getSystemService(LocationManager::class.java)
     return manager.getProviders(true).mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
 }
-
-/** The words for the cue in this place. Each repeat gives the next solution. */
-private fun DirectorState.words(reading: FrameReading, app: AppSettings): Txt = cue.lines(reading, app.friend, app.autoPhoto && reading.around.subject.takesItself).let { it[turn % it.size] }
 
 private val Waiting = DirectorState(Cue.FIND_FACE, 0f, speak = false, capture = false)
 

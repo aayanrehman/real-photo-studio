@@ -64,7 +64,7 @@ fun SharedPreferences.readSettings(): AppSettings {
         stencil = getBoolean("stencil", usual.stencil),
         grid = getBoolean("grid", usual.grid),
         level = getBoolean("level", usual.level),
-        mirrorSelfie = getBoolean("mirrorSelfie", usual.mirrorSelfie),
+        mirrorSelfie = getBoolean("selfieAsSeen", usual.mirrorSelfie),
         sound = getBoolean("sound", usual.sound),
         holdBurst = getBoolean("holdBurst", usual.holdBurst),
         smallFiles = getBoolean("smallFiles", usual.smallFiles),
@@ -89,7 +89,7 @@ fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putBoolean("stencil", settings.stencil)
     .putBoolean("grid", settings.grid)
     .putBoolean("level", settings.level)
-    .putBoolean("mirrorSelfie", settings.mirrorSelfie)
+    .putBoolean("selfieAsSeen", settings.mirrorSelfie)
     .putBoolean("sound", settings.sound)
     .putBoolean("holdBurst", settings.holdBurst)
     .putBoolean("smallFiles", settings.smallFiles)

@@ -4,7 +4,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
-- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. 203 tests pass. Nobody tested the app on a real phone.
+- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. Build 12 adds the new words and voices (`director/Talk.kt`, `Voice.kt`), the couple and group poses, and the filters. 219 tests pass. `camera/Selfie.kt` flips the pixels of a selfie; a mirror mark in the file is not sufficient, because other apps ignore it. Nobody tested the app on a real phone.
 - The app name is still "Real Photo Studio".
 
 - 15 example photos in New York (SoHo) style are in the app (`s_*`). The owner does not want many more. The older test photos are in `app/src/test/resources/photos`.
@@ -36,6 +36,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - Each pose has a 3D outline (`o_*.webp`), made from the depth of its example photo. The owner asked for it on 2026-12-24. A plain flat cutout looked strange to the owner. `design/outlines` makes the files. The outline stays at a fixed place, and a selfie mirrors it.
 - Example photos show mixed people in street style. Indian clothes are a moderate part: only in "Weddings and festivals", and never first. `ContentTest` checks this.
 - Automatic brightness compares the light without our own exposure change (`sceneEv`). Without this, the app reacts to itself.
+- The owner does not want short commands that repeat ("Take a step back"). Add new sentences to `Talk.kt`. The owner wants few selfies and more poses for couples and groups. Photos for four more group poses are missing: steps for two, steps for four, a look at each other, three with a chair.
 - The poses use fixed steps. The app only checks them. `CoachTest` checks that the framing accepts the example photo.
 - The release has two app files: `real-photo-studio.apk` (64-bit) and `real-photo-studio-old-phones.apk` (32-bit).
 - The paywall locks a photo, not a pack. The first photo of each pack is free.

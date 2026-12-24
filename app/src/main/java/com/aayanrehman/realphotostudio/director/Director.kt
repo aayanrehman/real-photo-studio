@@ -89,7 +89,8 @@ private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): Li
         if (shot.pose != null) {
             body.arms().toCorrect(shot.pose)?.let(::add)
         } else {
-            if ((body.shoulderTilt ?: 0f) > 12f) add(Cue.LEVEL_SHOULDERS)
+            // A raised arm always lifts one shoulder.
+            if (!reading.around.inHand && (body.shoulderTilt ?: 0f) > 12f) add(Cue.LEVEL_SHOULDERS)
             if (!shot.handsNearFace && body.handNear(face)) add(Cue.HANDS_DOWN)
         }
     }

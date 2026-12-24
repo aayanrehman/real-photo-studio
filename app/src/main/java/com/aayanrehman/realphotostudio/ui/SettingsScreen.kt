@@ -78,7 +78,7 @@ fun SettingsScreen(
             Setting(
                 Lucide.drawable.lucide_ic_volume_2,
                 language.pick("Voice", "आवाज़"),
-                language.pick("The guide speaks to you.", "गाइड आपसे बोलकर कहेगा।"),
+                language.pick("The guide speaks to you. The voice changes with each pose.", "गाइड आपसे बोलकर कहेगा। हर पोज़ पर आवाज़ बदलेगी।"),
                 settings.voice,
             ) { onSettings(settings.copy(voice = it)) }
         }
@@ -90,8 +90,8 @@ fun SettingsScreen(
         ) { onSettings(settings.copy(proof = it)) }
         Setting(
             Lucide.drawable.lucide_ic_flip_horizontal_2,
-            language.pick("Mirror selfies", "सेल्फ़ी शीशे जैसी"),
-            language.pick("Save a selfie as you see it on the screen.", "सेल्फ़ी वैसी सेव हो, जैसी स्क्रीन पर दिखती है।"),
+            language.pick("Keep selfies as you see them", "सेल्फ़ी जैसी दिखे, वैसी रहे"),
+            language.pick("The photo does not flip after you take it.", "फ़ोटो लेने के बाद उलटती नहीं।"),
             settings.mirrorSelfie,
         ) { onSettings(settings.copy(mirrorSelfie = it)) }
         Setting(

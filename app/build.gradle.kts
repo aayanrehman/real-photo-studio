@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.camera.video)
+    implementation(libs.exifinterface)
     implementation(libs.mlkit.face)
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.pose)

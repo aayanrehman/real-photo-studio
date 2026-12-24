@@ -19,7 +19,12 @@ Date: 2026-12-24
 - The live picture shows a 3D outline of the pose. Move into it. The outline becomes green when all is correct.
 - One yellow mark shows the part to correct.
 - "Next" goes to the next step.
-- 16 poses, and each has a photo. "Couple" and "Friends" have one pose each. Four poses show traditional Indian clothes.
+- 23 poses, and each has a photo: 16 for one person, 3 for two people, 4 for three or more. Three of them are selfies. Four show traditional Indian clothes.
+- Filter the poses: 1, 2 or 3+ people. Standing, walking, sitting, close together, selfie.
+- Each couple and group pose has its own spacing. The guide tells people to come together only when the pose needs it.
+- A selfie pose opens the front camera. The mirror selfie opens the back camera.
+- A selfie stays as you see it on the screen. It does not flip, also in other apps.
+- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice.
 - Group: a ring on the person who must change. Food and pet: a gauge shows the angle of the phone. View: a line shows the horizon.
 - You can turn the outline and the marks off in the settings.
 - 15 new example photos show mixed people in New York street style. They are also the covers in Home, Ideas and Shoots.

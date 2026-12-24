@@ -44,9 +44,9 @@ import com.aayanrehman.realphotostudio.director.RoomFound
 import com.aayanrehman.realphotostudio.director.RoomPlan
 import com.aayanrehman.realphotostudio.director.Suggestion
 import com.aayanrehman.realphotostudio.director.suggest
-import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Txt
+import com.aayanrehman.realphotostudio.shoot.posesFor
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
@@ -184,7 +184,8 @@ internal fun TurnPanel(view: ScanView.Turning, language: Language, glass: HazeSt
 @Composable
 internal fun PlanScreen(plan: RoomPlan, language: Language, canPose: Boolean, occasion: Occasion?, onPose: (Suggestion) -> Unit, onScan: (ScanAction) -> Unit) {
     var reason by rememberSaveable { mutableStateOf(occasion) }
-    val poses = remember(plan, reason) { suggest(GUIDES.filter { reason == null || reason in it.occasions }, plan, plan.late).take(8) }
+    var people by rememberSaveable { mutableStateOf<Int?>(null) }
+    val poses = remember(plan, reason, people) { suggest(posesFor(reason, people).ifEmpty { posesFor(people = people) }, plan, plan.late).take(8) }
     // The empty pointer input stops touches, so that they do not reach the camera below.
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
         Row(Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 6.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -198,6 +199,7 @@ internal fun PlanScreen(plan: RoomPlan, language: Language, canPose: Boolean, oc
             if (canPose) {
                 Label(Lucide.drawable.lucide_ic_person_standing, language.pick("Choose a pose. I show you where", "पोज़ चुनिए। जगह ऐप दिखाएगा"), Modifier.fillMaxWidth().padding(horizontal = ScreenEdge, vertical = 8.dp))
                 OccasionChips(reason, language, PaddingValues(horizontal = ScreenEdge)) { reason = if (reason == it) null else it }
+                PeopleChips(people, language, PaddingValues(horizontal = ScreenEdge)) { people = it }
                 LazyRow(Modifier.padding(top = 8.dp, bottom = 14.dp), contentPadding = PaddingValues(horizontal = ScreenEdge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(poses, key = { it.guide.id }) {
                         PictureCard(it.guide.example, it.guide.title.of(language), Modifier.size(172.dp, 230.dp), it.reason.of(language), it.guide.scene.title.of(language)) { onPose(it) }

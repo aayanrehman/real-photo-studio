@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 camerax = "1.7.0"
+exifinterface = "1.4.2"
 activity = "1.13.1"
 lifecycle = "2.11.1"
 mlkitFace = "16.1.7"
@@ -33,6 +34,7 @@ camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cam
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 camera-video = { module = "androidx.camera:camera-video", version.ref = "camerax" }
+exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }
 mlkit-labels = { module = "com.google.mlkit:image-labeling", version.ref = "mlkitLabels" }
 mlkit-objects = { module = "com.google.mlkit:object-detection", version.ref = "mlkitObjects" }

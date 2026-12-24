@@ -62,6 +62,8 @@ data class Around(
     /** How the user holds the phone. Null when the phone has no sensor for it. */
     val tilt: Tilt? = null,
     val subject: Subject = Subject.PERSON,
+    /** A selfie with a long arm. The user moves the phone, not the body. */
+    val inHand: Boolean = false,
 )
 
 private val TakeItNow = Txt("Perfect. Take the photo now", "बहुत बढ़िया। अब फ़ोटो लीजिए")
@@ -177,6 +179,8 @@ fun Cue.lines(reading: FrameReading, friend: Boolean = false, auto: Boolean = tr
             }
         }
 
+        Cue.COME_CLOSER -> if (around.inHand) listOf(Txt("Bring the phone a little closer", "फ़ोन थोड़ा पास लाइए")) else usual
+        Cue.STEP_BACK -> if (around.inHand) listOf(Txt("Hold the phone farther away", "फ़ोन थोड़ा दूर कीजिए")) else usual
         Cue.HOLD -> if (auto) usual else listOf(TakeItNow)
         else -> usual
     }

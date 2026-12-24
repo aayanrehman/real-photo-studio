@@ -78,6 +78,8 @@ data class ShotSpec(
     val pitch: ClosedFloatingPointRange<Float> = -12f..12f,
     /** A hand at the chin or in the hair is a part of the pose. */
     val handsNearFace: Boolean = false,
+    /** The largest free space between two faces, in face widths. People who walk need more than people who hug. */
+    val spacing: Float? = null,
 ) {
     /** The eyes look almost closed when a person looks down at the hands. */
     val looksDown: Boolean get() = pitch.endInclusive < 0f

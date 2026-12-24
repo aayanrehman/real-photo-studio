@@ -40,13 +40,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.aayanrehman.realphotostudio.director.GuideStep
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.isLate
 import com.aayanrehman.realphotostudio.director.suggest
-import com.aayanrehman.realphotostudio.shoot.GUIDES
+import com.aayanrehman.realphotostudio.shoot.MOST_PEOPLE
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.PoseGuide
+import com.aayanrehman.realphotostudio.shoot.PoseStyle
+import com.aayanrehman.realphotostudio.shoot.peopleText
+import com.aayanrehman.realphotostudio.shoot.posesFor
 import com.composables.icons.lucide.R as Lucide
 
 val GuideStep.icon: Int
@@ -67,11 +76,33 @@ fun OccasionChips(selected: Occasion?, language: Language, edge: PaddingValues =
     }
 }
 
+/** How many people there are. A second tap on the same one shows all poses again. */
+@Composable
+fun PeopleChips(selected: Int?, language: Language, edge: PaddingValues = PaddingValues(), onPeople: (Int?) -> Unit) = LazyRow(Modifier.fillMaxWidth(), contentPadding = edge, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items((1..MOST_PEOPLE).toList()) { count ->
+        val name = if (count == MOST_PEOPLE) language.pick("$count or more people", "$count या ज़्यादा लोग") else peopleText(count).of(language)
+        Chip(if (count == MOST_PEOPLE) "$count+" else "$count", count == selected, Modifier.semantics { contentDescription = name }, if (count == 1) Lucide.drawable.lucide_ic_user else Lucide.drawable.lucide_ic_users) { onPeople(if (count == selected) null else count) }
+    }
+}
+
+/** Only the styles that have a pose for this number of people. */
+@Composable
+private fun StyleChips(selected: PoseStyle?, people: Int?, language: Language, onStyle: (PoseStyle?) -> Unit) = LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(PoseStyle.entries.filter { posesFor(people = people, style = it).isNotEmpty() }) { Chip(it.title.of(language), it == selected) { onStyle(if (it == selected) null else it) } }
+}
+
+private fun PoseGuide.label(language: Language) = if (people == 1) scene.title.of(language) else "${peopleText(people).of(language)} · ${scene.title.of(language)}"
+
 /** All poses for one occasion. The scan puts them in order for the real place. */
 @Composable
 fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (Occasion) -> Unit, onGuide: (PoseGuide) -> Unit, onScan: () -> Unit, onBack: () -> Unit) {
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-    val poses = remember(occasion, hour) { suggest(GUIDES.filter { occasion in it.occasions }, null, isLate(hour)).map { it.guide } }
+    var people by rememberSaveable { mutableStateOf<Int?>(null) }
+    var style by rememberSaveable { mutableStateOf<PoseStyle?>(null) }
+    fun sorted(poses: List<PoseGuide>) = suggest(poses, null, isLate(hour)).map { it.guide }
+    val poses = remember(occasion, hour, people, style) { sorted(posesFor(occasion, people, style)) }
+    // A choice must never give an empty page. Poses from the other occasions come below.
+    val others = remember(occasion, hour, people, style) { if (people == null && style == null) emptyList() else sorted(posesFor(null, people, style) - poses.toSet()) }
     LazyVerticalGrid(
         GridCells.Fixed(2), Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 16.dp),
@@ -81,11 +112,23 @@ fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (
                 ToolButton(Lucide.drawable.lucide_ic_arrow_left, language.pick("Back", "वापस"), Modifier.padding(top = 4.dp), onClick = onBack)
                 Text(language.pick("Find your pose", "अपना पोज़ चुनिए"), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
                 OccasionChips(occasion, language, onOccasion = onOccasion)
+                Text(language.pick("How many people?", "कितने लोग?"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PeopleChips(people, language) {
+                    people = it
+                    if (style != null && posesFor(people = it, style = style).isEmpty()) style = null
+                }
+                StyleChips(style, people, language) { style = it }
                 ScanCard(language, onScan)
             }
         }
         items(poses, key = { it.id }) { guide ->
-            PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.scene.title.of(language)) { onGuide(guide) }
+            PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language)) { onGuide(guide) }
+        }
+        if (others.isNotEmpty()) {
+            item(span = full) { Text(language.pick("From other occasions", "दूसरे मौक़ों से"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground) }
+            items(others, key = { it.id }) { guide ->
+                PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language)) { onGuide(guide) }
+            }
         }
         item(span = full) { Box(Modifier.navigationBarsPadding().height(16.dp)) }
     }

@@ -930,12 +930,23 @@ private fun ZoomRow(settings: CameraSettings, limits: CameraLimits, glass: HazeS
     }
 }
 
+/** For example "+1.3". Zero is the usual brightness of the camera. */
+internal fun exposureText(exposure: Int, step: Float, language: Language): String =
+    if (exposure == 0) language.pick("Normal", "सामान्य") else String.format(java.util.Locale.US, "%+.1f", exposure * step)
+
 @Composable
 private fun ExposureSlider(settings: CameraSettings, limits: CameraLimits, language: Language, onSettings: (CameraSettings) -> Unit) {
     if (limits.exposure.isEmpty() || limits.exposure.first == limits.exposure.last) return
     val label = language.pick("Brightness", "रोशनी")
     Row(Modifier.padding(horizontal = 28.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Icon(painterResource(Lucide.drawable.lucide_ic_sun_medium), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        // The name and the value are always visible, so that the user knows what the bar does.
+        Column(Modifier.width(76.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(Lucide.drawable.lucide_ic_sun_medium), null, Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(exposureText(settings.exposure, limits.exposureStep, language), style = MaterialTheme.typography.labelMedium, color = if (settings.exposure == 0) Color.White else MaterialTheme.colorScheme.primary, maxLines = 1)
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
         StudioSlider(settings.exposure.toFloat(), label, limits.exposure.first.toFloat()..limits.exposure.last.toFloat(), Modifier.weight(1f)) {
             onSettings(settings.copy(exposure = it.roundToInt()))
         }

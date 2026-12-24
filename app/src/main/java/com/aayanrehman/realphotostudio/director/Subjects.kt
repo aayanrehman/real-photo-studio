@@ -90,7 +90,7 @@ internal fun peopleCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue>): C
         if (reading.lightToRemove() != null) add(Cue.REMOVE_LIGHT)
         // One long row makes each face small.
         if (people.size >= 6 && people.maxOf { it.centerY } - people.minOf { it.centerY } < largest) add(Cue.TWO_ROWS)
-        if (gap > people.first().width * (if (shot.subject == Subject.COUPLE) 0.7f else 1.3f)) add(Cue.CLOSE_GAP)
+        if (gap > people.first().width * (shot.spacing ?: if (shot.subject == Subject.COUPLE) 0.7f else 1.3f)) add(Cue.CLOSE_GAP)
         // The camera makes the nearest face much larger.
         if (people.last().height < largest * 0.62f) add(Cue.SAME_DISTANCE)
     }

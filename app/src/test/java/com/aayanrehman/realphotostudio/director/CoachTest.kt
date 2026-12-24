@@ -2,7 +2,10 @@ package com.aayanrehman.realphotostudio.director
 
 import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Occasion
+import com.aayanrehman.realphotostudio.shoot.MOST_PEOPLE
 import com.aayanrehman.realphotostudio.shoot.PoseGuide
+import com.aayanrehman.realphotostudio.shoot.PoseStyle
+import com.aayanrehman.realphotostudio.shoot.posesFor
 import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.guideOf
 import org.junit.Assert.assertEquals
@@ -62,6 +65,8 @@ class CoachTest {
         "pose-diya" to (0.29f to 0.28f), "pose-stairs" to (0.245f to 0.105f),
         "pose-lapels" to (0.265f to 0.22f), "pose-cross" to (0.155f to 0.09f), "pose-shades" to (0.33f to 0.27f), "pose-cup" to (0.30f to 0.25f),
         "pose-brick" to (0.185f to 0.135f), "pose-line" to (0.40f to 0.13f), "pose-heads" to (0.31f to 0.15f),
+        "pose-high" to (0.33f to 0.32f), "pose-mirror" to (0.28f to 0.15f), "pose-trio" to (0.49f to 0.18f),
+        "pose-hands" to (0.315f to 0.084f), "pose-hug" to (0.38f to 0.178f), "pose-table" to (0.46f to 0.118f), "pose-friends" to (0.325f to 0.083f),
     ).also { assertEquals("measure each photo", GUIDES.map { guide -> guide.id }.toSet(), it.keys) }.forEach { (id, place) ->
         val framing = guideOf(id)!!.framing
         assertTrue(id, place.first in framing.faceCenterY && place.second in framing.faceHeight)
@@ -187,7 +192,6 @@ class CoachTest {
         assertNotNull(suggest(travel, null, late = false).firstOrNull())
     }
 
-    /** 500 random places. The advice must always be possible in that place, and the same place must give the same advice. */
     /** The panel must not show a result that the scan does not have. */
     @Test fun theScanShowsOnlyRealResults() {
         val dull = RoomLook(6f, 0f, 0.4f)
@@ -202,6 +206,7 @@ class CoachTest {
         assertTrue("${house.poses}", house.poses >= 3)
     }
 
+    /** 500 random places. The advice must always be possible in that place, and the same place must give the same advice. */
     @Test fun theScanNeverSendsAPersonToAWrongPlace() {
         val random = Random(7)
         repeat(500) {
@@ -218,6 +223,45 @@ class CoachTest {
                 assertEquals(answer, suggest(poses, plan, late))
             }
         }
+    }
+
+    /** Most of the work is in photos with more than one person. */
+    @Test fun eachNumberOfPeopleHasPoses() {
+        assertTrue(posesFor(people = 2).size >= 3)
+        assertTrue(posesFor(people = MOST_PEOPLE).size >= 4)
+        for (people in 1..MOST_PEOPLE) assertTrue("$people", posesFor(people = people).map { it.style }.toSet().size >= 2)
+        assertEquals(GUIDES, posesFor())
+        for (guide in GUIDES) assertTrue(guide.id, guide in posesFor(guide.occasions.first(), guide.people.coerceAtMost(MOST_PEOPLE), guide.style))
+    }
+
+    /** People who walk hand in hand need space. People who hug do not. */
+    @Test fun theSpacingFollowsThePose() {
+        fun two(guide: PoseGuide, gap: Float): List<Cue> {
+            val good = guide.correct()
+            val width = 0.1f
+            val faces = listOf(-1, 1).map { good.faces.first().copy(centerX = 0.5f + it * width * (1 + gap) / 2, width = width) }
+            return allCues(good.copy(faces = faces), guide.shot.spec)
+        }
+        val walk = guideOf("pose-hands")!!
+        val hug = guideOf("pose-hug")!!
+        assertEquals(emptyList<Cue>(), two(walk, 1.8f))
+        assertEquals(listOf(Cue.CLOSE_GAP), two(walk, 3f))
+        assertEquals(listOf(Cue.CLOSE_GAP), two(hug, 0.6f))
+        assertEquals(emptyList<Cue>(), two(hug, 0f))
+    }
+
+    /** The user holds the phone. "Step back" is wrong, and a raised arm is not a fault. */
+    @Test fun aSelfieOpensTheCorrectCameraAndUsesItsOwnWords() {
+        val selfies = posesFor(style = PoseStyle.SELFIE)
+        assertEquals("a selfie is simple, so there are few", 3, selfies.size)
+        assertEquals(listOf("pose-mirror"), selfies.filter { it.framing.front == false }.map { it.id })
+        assertTrue(selfies.all { it.framing.front != null })
+        val high = guideOf("pose-high")!!
+        val tilted = high.correct().copy(body = BodyReading(leftShoulder = Spot(0.6f, 0.4f), rightShoulder = Spot(0.3f, 0.6f)))
+        assertTrue(Cue.LEVEL_SHOULDERS in allCues(tilted, high.shot.spec))
+        val held = tilted.copy(around = Around(mirror = true, inHand = true))
+        assertEquals(emptyList<Cue>(), allCues(held, high.shot.spec))
+        assertEquals("Hold the phone farther away", Cue.STEP_BACK.lines(held).single().of(Language.ENGLISH))
     }
 
     /** People do not stand still. The guide must never stop with an error, take two photos, or go to a step that does not exist. */

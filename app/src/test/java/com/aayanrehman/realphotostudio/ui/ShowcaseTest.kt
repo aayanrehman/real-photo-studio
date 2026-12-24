@@ -248,6 +248,22 @@ class ShowcaseTest {
     /** Another person, before the pose. The outline must stay easy to see. */
     @Test fun trace() = camera("step-trace", CameraMode.GUIDED, "s_portrait", guide = "pose-crossed", step = GuideStep.HANDS, instruct = true, reading = FrameReading(listOf(face(0.5f, 0.3f, 0.2f)), LightReading(118f, 110f)))
     @Test fun traceSelfie() = camera("step-trace-selfie", CameraMode.GUIDED, "s_formal", guide = "pose-shades", step = GuideStep.PLACE, instruct = true, reading = FrameReading(listOf(face(0.5f, 0.3f, 0.2f)), LightReading(118f, 110f), around = Around(mirror = true)))
+    @Test fun selfie() = camera("step-selfie", CameraMode.GUIDED, "s_head", guide = "pose-high", step = GuideStep.HANDS, instruct = true, reading = FrameReading(listOf(face(0.5f, 0.4f, 0.3f)), LightReading(118f, 110f), around = Around(mirror = true, inHand = true)))
+    @Test fun posesFilter() {
+        compose.setContent { GalleryTheme { PosesScreen(Occasion.FRIENDS, 16, en, {}, {}, {}, {}) } }
+        shoot("poses-friends")
+        compose.onNode(hasContentDescription("3 or more people")).performClick()
+        compose.onNodeWithText("Sitting").performClick()
+        compose.onNodeWithText("Around the table").assertExists()
+        compose.onNodeWithText("Own the street").assertDoesNotExist()
+        shoot("poses-filter")
+        // A choice that this occasion does not have still shows poses.
+        compose.onNode(hasContentDescription("2 people")).performClick()
+        compose.onNodeWithText("From other occasions").assertExists()
+        shoot("poses-other")
+    }
+    @Test fun traceCouple() = camera("step-couple", CameraMode.GUIDED, "c_couple", guide = "pose-hug", step = GuideStep.BODY, instruct = true, reading = FrameReading(listOf(face(0.4f, 0.3f, 0.18f), face(0.62f, 0.3f, 0.18f)), LightReading(118f, 110f)))
+    @Test fun traceGroup() = camera("step-group", CameraMode.GUIDED, "s_line", guide = "pose-table", step = GuideStep.PLACE, instruct = true, reading = FrameReading(listOf(face(0.4f, 0.3f, 0.18f), face(0.62f, 0.3f, 0.18f)), LightReading(118f, 110f)))
     @Test fun stepReady() = step("step-ready", GuideStep.FACE, instruct = false, hold = 0.6f)
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     @Test fun smallStep() = camera("small-step", CameraMode.GUIDED, "s_stoop", guide = "pose-stairs", step = GuideStep.PLACE, cue = Cue.COME_CLOSER, language = Language.HINDI, reading = FrameReading(listOf(face(0.535f, 0.245f, 0.07f)), LightReading(118f, 110f)))
