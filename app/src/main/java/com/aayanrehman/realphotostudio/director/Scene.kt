@@ -77,3 +77,26 @@ fun suggest(guides: List<PoseGuide>, plan: RoomPlan?, late: Boolean): List<Sugge
         next.first
     }
 }
+
+/** What the scan knows already. The panel shows it while the user turns, so each value must be a real result. */
+data class RoomFound(
+    /** One direction has clearly more light. */
+    val light: Boolean = false,
+    /** One direction has a plain background. */
+    val background: Boolean = false,
+    val things: Int = 0,
+    /** The poses that have their own place here. */
+    val poses: Int = 0,
+)
+
+fun RoomScan.found(guides: List<PoseGuide>, late: Boolean): RoomFound {
+    val plan = (if (enough) plan(null, late) else null) ?: return RoomFound()
+    val directions = plan.looks.indices
+    return RoomFound(
+        light = plan.light != null,
+        background = directions.any { Scene.PLAIN_WALL.fits(plan, it) },
+        things = plan.looks.filterNotNull().flatMap { it.things }.toSet().size,
+        // A pose that is possible in any place is not a result of the scan.
+        poses = guides.count { guide -> guide.scene != Scene.ANY && directions.any { guide.scene.fits(plan, it) } },
+    )
+}

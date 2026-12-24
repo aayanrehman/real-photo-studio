@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- Build 11 (2026-12-24). The scan needs two views of a thing before it uses it, and it ignores one sudden change of the light. The scan panel and the busy panel have a calm animation, and the scan shows only real results. The tip card has "Auto", "Ask next" and a second choice. Automatic brightness makes one step, then waits until the light of the place changes. Undo stays undone. The dark-room tip uses auto flash. The tall shape always asks first. The color of Auto fix follows the photo.
 - Build 10 (2026-12-24). Poses by occasion, with an example photo and four steps. The scan recommends poses for the place. A 3D outline of each pose on the live picture. Marks on the part to correct. New example photos and covers: mixed people in New York street style. Removed: poses without a photo, and pictures that nothing used. The English voice follows the language of the phone. The app file is 50 MB, not 79 MB.
 - Build 9. Corrected: an AI picture could get the Captured Real badge, and the check page showed it as good. Corrected: the paywall was easy to avoid, and it could come before the free photo.
 - `b25aac1` (build 8) Eight types of photo: one person, two people, group, child, pet, food, product, view. New background and styles in the editor. Filters, burst, focus lock, level line, 1:1, selfie flash, 4K, 60 fps, steady video, photo during a video, paper scanner. Corrected: sideways photos, and two people in the guide.

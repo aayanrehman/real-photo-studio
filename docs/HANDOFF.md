@@ -4,7 +4,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
-- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. 195 tests pass. Nobody tested the app on a real phone.
+- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. 203 tests pass. Nobody tested the app on a real phone.
 - The app name is still "Real Photo Studio".
 
 - 15 example photos in New York (SoHo) style are in the app (`s_*`). The owner does not want many more. The older test photos are in `app/src/test/resources/photos`.
@@ -35,6 +35,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - The badge needs the certificate of this phone and a camera source in all versions of the photo (`CapturedReal.owns`). C2PA data alone is not enough.
 - Each pose has a 3D outline (`o_*.webp`), made from the depth of its example photo. The owner asked for it on 2026-12-24. A plain flat cutout looked strange to the owner. `design/outlines` makes the files. The outline stays at a fixed place, and a selfie mirrors it.
 - Example photos show mixed people in street style. Indian clothes are a moderate part: only in "Weddings and festivals", and never first. `ContentTest` checks this.
+- Automatic brightness compares the light without our own exposure change (`sceneEv`). Without this, the app reacts to itself.
 - The poses use fixed steps. The app only checks them. `CoachTest` checks that the framing accepts the example photo.
 - The release has two app files: `real-photo-studio.apk` (64-bit) and `real-photo-studio-old-phones.apk` (32-bit).
 - The paywall locks a photo, not a pack. The first photo of each pack is free.

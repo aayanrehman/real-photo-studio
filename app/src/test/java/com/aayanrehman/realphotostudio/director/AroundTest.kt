@@ -126,4 +126,32 @@ class AroundTest {
         assertEquals(0, RoomScan.sectorOf(355f))
         assertNotNull(Thing.of("Laundry"))
     }
+
+    @Test fun oneWrongFrameIsIgnored() {
+        val scan = RoomScan()
+        val plain = RoomLook(8f, 0f, 0.05f, 128f)
+        repeat(3) { i -> scan.add(0f, if (i == 1) plain.copy(things = setOf(Thing.STAIRS)) else plain) }
+        repeat(3) { scan.add(30f, plain) }
+        val plan = scan.plan(null, false)!!
+        assertTrue("one noisy frame must not add stairs", Thing.STAIRS !in plan.looks[0]!!.things)
+    }
+
+    @Test fun quickTurnConfirmsThingWithNeighbour() {
+        val scan = RoomScan()
+        val plain = RoomLook(8f, 0f, 0.05f, 128f)
+        val chair = plain.copy(things = setOf(Thing.CHAIR))
+        // Seen once in sector 0 and once in neighbour sector 1 during a quick turn.
+        scan.add(0f, chair)
+        scan.add(0f, plain)
+        scan.add(0f, plain)
+        scan.add(30f, chair)
+        scan.add(30f, plain)
+        scan.add(30f, plain)
+        // One sudden exposure spike in sector 0 must not corrupt the median level.
+        scan.add(0f, plain.copy(level = 16f))
+        val plan = scan.plan(null, false)!!
+        assertTrue("neighbour sighting confirms chair", Thing.CHAIR in plan.looks[0]!!.things)
+        assertTrue("neighbour sighting confirms chair in next sector", Thing.CHAIR in plan.looks[1]!!.things)
+        assertEquals(8f, plan.looks[0]!!.level, 0.1f)
+    }
 }

@@ -62,13 +62,34 @@ class RoomScan {
     private class Sector {
         var count = 0
         val sums = FloatArray(6)
+        val levels = mutableListOf<Float>()
         val things = mutableMapOf<Thing, Int>()
-        fun mean() = RoomLook(
-            sums[0] / count, sums[1] / count, sums[2] / count, sums[3] / count, sums[4] / count, sums[5] / count, things.keys.toSet(),
+        private fun medianLevel(): Float {
+            if (levels.isEmpty()) return sums[0] / count
+            val sorted = levels.sorted()
+            val mid = sorted.size / 2
+            return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2f
+        }
+        fun mean(confirmedThings: Set<Thing>) = RoomLook(
+            // Median ignores single exposure spikes while the camera settles after a turn.
+            medianLevel(),
+            sums[1] / count, sums[2] / count, sums[3] / count, sums[4] / count, sums[5] / count,
+            confirmedThings,
         )
     }
 
     private val sectors = List(SECTORS) { Sector() }
+    private var prevSector = -1
+    private var prevLevel: Float? = null
+    private var skipped = 0
+
+    /** Things confirmed in sector [index]: seen there at least once and >= 2 times across it and its two neighbours. */
+    private fun confirmedThings(index: Int): Set<Thing> {
+        val here = sectors[index].things
+        val left = sectors[Math.floorMod(index - 1, SECTORS)].things
+        val right = sectors[Math.floorMod(index + 1, SECTORS)].things
+        return here.keys.filter { (here[it] ?: 0) + (left[it] ?: 0) + (right[it] ?: 0) >= MIN_THING_SEEN }.toSet()
+    }
 
     val seen: List<Boolean> get() = sectors.map { it.count >= LOOKS }
     val complete: Boolean get() = seen.count { it } >= SECTORS - 1
@@ -76,14 +97,26 @@ class RoomScan {
     val enough: Boolean get() = seen.count { it } >= 4
 
     fun add(degrees: Float, look: RoomLook) {
-        val sector = sectors[sectorOf(degrees)]
+        val index = sectorOf(degrees)
+        val last = prevLevel
+        // Skip one sudden exposure spike while the camera settles after a turn.
+        if (index == prevSector && last != null && abs(look.level - last) > 2.0f && skipped < 1) {
+            skipped++
+            prevLevel = look.level
+            return
+        }
+        skipped = 0
+        prevSector = index
+        prevLevel = look.level
+        val sector = sectors[index]
         sector.count++
+        sector.levels += look.level
         floatArrayOf(look.level, look.blown, look.busy, look.y, look.u, look.v).forEachIndexed { i, value -> sector.sums[i] += value }
         look.things.forEach { sector.things.merge(it, 1, Int::plus) }
     }
 
     fun plan(shot: ShotSpec?, late: Boolean): RoomPlan? {
-        val looks = sectors.map { if (it.count >= LOOKS) it.mean() else null }
+        val looks = sectors.indices.map { i -> if (sectors[i].count >= LOOKS) sectors[i].mean(confirmedThings(i)) else null }
         if (looks.all { it == null }) return null
         val plain = shot?.plainBackground == true
         val scores = looks.indices.map { index -> looks[index]?.let { score(it, behindCamera(looks, index), plain) } }
@@ -102,7 +135,8 @@ class RoomScan {
     companion object {
         const val SECTORS = 12
         const val STEP = 360f / SECTORS
-        private const val LOOKS = 2
+        private const val LOOKS = 3
+        private const val MIN_THING_SEEN = 2
 
         fun sectorOf(degrees: Float) = Math.floorMod((degrees / STEP).roundToInt(), SECTORS)
     }

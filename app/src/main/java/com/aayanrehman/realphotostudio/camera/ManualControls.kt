@@ -41,6 +41,8 @@ data class CameraLimits(
     val videoSizes: Set<VideoSize> = setOf(VideoSize.HD, VideoSize.FULL),
     val smooth60: Boolean = false,
     val steadyVideo: Boolean = false,
+    /** Size of one exposure compensation step in EV (from Camera2). */
+    val exposureStep: Float = 1f / 3f,
 ) {
     val anyFlash: Boolean get() = hasFlash || screenFlash
     val manual: Boolean get() = iso != null && shutter != null
@@ -192,6 +194,11 @@ fun readLimits(camera: Camera): CameraLimits {
             exposure.exposureCompensationRange.lower..exposure.exposureCompensationRange.upper
         } else {
             0..0
+        },
+        exposureStep = if (exposure.isExposureCompensationSupported) {
+            exposure.exposureCompensationStep.toFloat().takeIf { it > 0f } ?: (1f / 3f)
+        } else {
+            1f / 3f
         },
         hasFlash = info.hasFlashUnit(),
         iso = if (manual && iso != null) iso.lower..iso.upper else null,

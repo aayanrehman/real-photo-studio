@@ -87,6 +87,60 @@ class TipsTest {
         assertNull(TipPicker(setOf("ZOOM")).let { it.update(zoom, 0); it.update(zoom, 5_000) })
     }
 
+    @Test fun lightingTipsRearmAfterEvChangeAndFlashUsesAuto() {
+        val flash = tip(light = light.copy(ev = 1f))!!
+        assertEquals(Flash.AUTO, flash.apply?.invoke(CameraSettings())?.flash)
+
+        val darker = tip(light = light.copy(blownFace = 0.3f))!!
+        val picker = TipPicker(emptySet())
+        assertNull(picker.update(darker, 0, ev = 10f))
+        assertNotNull(picker.update(darker, 1_500, ev = 10f))
+        picker.finish(TipKind.DARKER, accepted = true, nowMs = 1_500, ev = 10f)
+        assertNull("stays quiet during cooldown", picker.update(darker, 4_000, ev = 10f))
+        assertNull("stays quiet in same EV even after cooldown", picker.update(darker, 7_000, ev = 10.4f))
+        assertNull("starts debounce after EV shifts by >= 1", picker.update(darker, 8_000, ev = 8.5f))
+        assertNotNull("re-arms after EV shift and cooldown", picker.update(darker, 9_500, ev = 8.5f))
+        // Undo stays undone for the rest of the session, even when EV shifts again.
+        picker.finish(TipKind.DARKER, accepted = false, nowMs = 9_500, ev = 8.5f)
+        assertNull(picker.update(darker, 18_000, ev = 12f))
+        assertNull("undone tip stays quiet", picker.update(darker, 20_000, ev = 12f))
+    }
+
+    @Test fun backlitSceneSettlesAndDoesNotAlternate() {
+        val picker = TipPicker(emptySet())
+        var settings = CameraSettings()
+        var adjustments = 0
+        val trueSceneEv = 8f
+        val backlit = LightReading(170f, 60f, 8f, blownBackground = 0.4f, blownFace = 0.02f)
+        // Simulate 60 seconds of frames where measured EV drops as exposure compensation rises.
+        for (sec in 0..60) {
+            val now = sec * 1_000L
+            val measuredEv = trueSceneEv - settings.exposure * limits.exposureStep
+            val beforeExposure = settings.exposure
+            val compensatedEv = sceneEv(measuredEv, beforeExposure, limits)
+            val found = findTip(CameraMode.PHOTO, FrameReading(listOf(face), backlit.copy(ev = measuredEv)), settings, limits, day, still = false, done = picker.done)
+            val shown = picker.update(found, now, ev = compensatedEv)
+            if (shown?.apply != null) {
+                settings = shown.apply!!.invoke(settings)
+                picker.finish(shown.kind, accepted = true, nowMs = now, ev = compensatedEv)
+                adjustments++
+            }
+        }
+        assertEquals("settles after one exposure adjustment even when measured EV drops", 1, adjustments)
+        assertTrue("exposure increased once", settings.exposure > 0)
+
+        // Dead zone: BRIGHTER must not fire when face is already near clipping.
+        val nearClip = backlit.copy(blownFace = 0.10f)
+        assertNull(tip(light = nearClip, settings = settings))
+
+        // Secondary option is offered on backlit LIGHT_BEHIND tip when safe.
+        val lamp = backlit.copy(spot = BrightSpot(0.2f, 0.2f, 0.03f))
+        val behind = tip(light = lamp)!!
+        assertEquals(TipKind.LIGHT_BEHIND, behind.kind)
+        assertEquals(1, behind.options.size)
+        assertEquals(TipKind.BRIGHTER, behind.options.first().kind)
+    }
+
     @Test fun learnsFromTheAnswers() {
         val memory = TipMemory(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("test", 0))
         repeat(2) { memory.answer("ZOOM", false) }

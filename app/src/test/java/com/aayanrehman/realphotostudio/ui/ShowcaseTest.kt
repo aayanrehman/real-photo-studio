@@ -43,6 +43,7 @@ import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.LightReading
 import com.aayanrehman.realphotostudio.director.RoomLook
+import com.aayanrehman.realphotostudio.director.RoomFound
 import com.aayanrehman.realphotostudio.director.RoomScan
 import com.aayanrehman.realphotostudio.director.Thing
 import com.aayanrehman.realphotostudio.director.Tilt
@@ -156,7 +157,7 @@ class ShowcaseTest {
         name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
         language: Language = en, idea: Idea? = null, reference: String? = null,
         settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
-        suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, tip: Tip? = null, tipDone: Boolean = false,
+        suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, busy: String? = null, tip: Tip? = null, tipDone: Boolean = false,
         friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY,
         cueText: String? = null, autoPhoto: Boolean = true, dark: Boolean = false, mark: Offset? = null, scan: ScanView? = null,
         app: AppSettings = AppSettings(), tilt: Tilt? = null, more: Boolean = false, onApp: (AppSettings) -> Unit = {}, onSnapshot: () -> Unit = {},
@@ -169,7 +170,7 @@ class ShowcaseTest {
                 CameraContent(
                     mode, guideOf(guide)?.shot ?: shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false, step = step, instruct = instruct), settings, able, language,
                     reading = reading ?: seen(picture, mode, shot), guide = guideOf(guide), onStep = onStep, onNext = onNext, occasion = occasion, canPose = canPose, onPose = onPose, idea = idea, reference = reference?.let(::art), lastPhoto = art("s_cup"),
-                    suggestions = suggestions, recording = recording, code = code, tip = tip, tipDone = tipDone,
+                    suggestions = suggestions, recording = recording, code = code, busy = busy, tip = tip, tipDone = tipDone,
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
                     app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
                     onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
@@ -381,7 +382,7 @@ class ShowcaseTest {
 
     /** The window of the cafe is on the left. The wall is on the other side. */
     private fun cafe() = RoomScan().apply {
-        for (index in 0..11) repeat(2) {
+        for (index in 0..11) repeat(3) {
             add(index * 30f, when (index) {
                 3 -> RoomLook(9.5f, 0.3f, 0.2f)
                 2, 4 -> RoomLook(8f, 0.05f, 0.2f)
@@ -394,7 +395,7 @@ class ShowcaseTest {
 
     @Test fun scanLook() {
         val actions = mutableListOf<ScanAction>()
-        camera("scan", CameraMode.GUIDED, "s_cup", scan = ScanView.Looking(List(12) { it < 7 }, 7, Txt("I see: plants", "")), onScan = { actions += it })
+        camera("scan", CameraMode.GUIDED, "s_cup", scan = ScanView.Looking(List(12) { it < 7 }, 7, Txt("I see: plants", ""), RoomFound(light = true, things = 2, poses = 5)), onScan = { actions += it })
         compose.onNodeWithText("Show the plan now").performClick()
         compose.onNodeWithText("Skip").performClick()
         assertEquals(listOf(ScanAction.FINISH, ScanAction.CLOSE), actions)
@@ -436,9 +437,34 @@ class ShowcaseTest {
         compose.onNode(hasContentDescription("Automatic photo")).performClick()
         assertEquals(listOf(true), changes)
     }
+    @Test fun busyPanel() = camera("busy", CameraMode.PHOTO, "s_portrait", busy = "Making the photo clear")
+
+    @Test fun tipOptions() = camera(
+        "tip-options", CameraMode.PHOTO, "s_portrait",
+        tip = Tip(
+            TipKind.LIGHT_BEHIND,
+            Txt("Bright light behind you. Turn it off", ""),
+            Txt("Or move the phone away from the light", ""),
+            options = listOf(TipOption(Txt("Boost face", ""), { it.copy(exposure = 2) }, TipKind.BRIGHTER)),
+            apply = null,
+        ),
+    )
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallTipOptions() = camera(
+        "small-tip-options", CameraMode.PHOTO, "s_portrait",
+        tip = Tip(
+            TipKind.LIGHT_BEHIND,
+            Txt("Bright light behind you. Turn it off", ""),
+            Txt("Or move the phone away from the light", ""),
+            options = listOf(TipOption(Txt("Boost face", ""), { it.copy(exposure = 2) }, TipKind.BRIGHTER)),
+            apply = null,
+        ),
+    )
+
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     @Test fun smallNight() = camera("small-night", CameraMode.PHOTO, "s_portrait", dark = true,
-        tip = Tip(TipKind.LIGHT_BEHIND, Txt("Bright light behind you, on the left. Turn it off", ""), Txt("Or move the phone until that light is not in the picture", ""), null))
+        tip = Tip(TipKind.LIGHT_BEHIND, Txt("Bright light behind you, on the left. Turn it off", ""), Txt("Or move the phone until that light is not in the picture", ""), apply = null))
 
     @Test fun findPlace() = camera("place", CameraMode.GUIDED, "s_cup", place = PlaceScore(88, Txt("Good light and a clean background", "")))
     @Test fun friendMode() = camera("friend", CameraMode.GUIDED, "s_cross", Shots.full, Cue.SHOW_FEET, friend = true)

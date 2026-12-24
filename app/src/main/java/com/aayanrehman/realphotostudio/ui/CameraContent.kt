@@ -2,6 +2,11 @@ package com.aayanrehman.realphotostudio.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -103,6 +108,7 @@ import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.Tilt
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.Look
+import com.aayanrehman.realphotostudio.shoot.TipMode
 import androidx.activity.compose.BackHandler
 import com.aayanrehman.realphotostudio.director.stage
 import com.aayanrehman.realphotostudio.shoot.Idea
@@ -215,6 +221,8 @@ fun CameraContent(
     onSnapshot: () -> Unit = {},
     moon: MoonStep = MoonStep.FIND,
     onTip: (Boolean) -> Unit = {},
+    onTipOption: (TipOption) -> Unit = {},
+    onAskNext: () -> Unit = {},
     onSkip: () -> Unit = {},
     onFriend: () -> Unit = {},
     onPlace: (Boolean) -> Unit = {},
@@ -316,11 +324,11 @@ fun CameraContent(
                         return@Column
                     }
                     if (code != null) CodeCard(code, language, glass) { onCode(code) }
-                    if (tip != null && busy == null && scan == null) TipCard(tip, tipDone, language, glass, onTip)
+                    if (tip != null && busy == null && scan == null) TipCard(tip, tipDone, app.tips, language, glass, onTip, onTipOption, onAskNext) { onApp(app.copy(tips = it)) }
                     if (mode != CameraMode.GUIDED && scan == null) ZoomRow(settings, limits, glass, onSettings)
                     when {
                         problem != null -> MessagePanel(problem, glass)
-                        busy != null -> MessagePanel(busy, glass)
+                        busy != null -> AgentBusyPanel(busy, glass)
                         scan is ScanView.Looking -> LookPanel(scan, language, glass, onScan)
                         scan is ScanView.Turning -> TurnPanel(scan, language, glass, onScan)
                         place != null -> PlacePanel(place, bestPlace, language, glass) { onPlace(false) }
@@ -655,9 +663,78 @@ private fun StepRow(step: GuideStep, ready: Boolean, language: Language, onStep:
     }
 }
 
+/** Reusable calm concentric optical arcs used in both the busy indicator and the room scan ring. */
+@Composable
+internal fun AgentArcs(modifier: Modifier = Modifier, accent: Color = MaterialTheme.colorScheme.primary, showDot: Boolean = true) {
+    val reducedMotion = !android.animation.ValueAnimator.areAnimatorsEnabled()
+    val outerAngle: Float
+    val innerAngle: Float
+    val dotScale: Float
+    if (reducedMotion) {
+        outerAngle = 35f
+        innerAngle = 215f
+        dotScale = 1f
+    } else {
+        val pulse = rememberInfiniteTransition(label = "agentArcs")
+        outerAngle = pulse.animateFloat(0f, 360f, infiniteRepeatable(tween(2_200, easing = LinearEasing)), label = "outer").value
+        innerAngle = pulse.animateFloat(360f, 0f, infiniteRepeatable(tween(1_500, easing = LinearEasing)), label = "inner").value
+        dotScale = pulse.animateFloat(0.65f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot").value
+    }
+    Canvas(modifier) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(accent.copy(alpha = 0.25f), 0f, 360f, false, style = stroke)
+        drawArc(accent, outerAngle, 110f, false, style = stroke)
+        drawArc(
+            Color.White.copy(alpha = 0.7f),
+            innerAngle,
+            75f,
+            false,
+            topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()),
+            style = stroke,
+        )
+        if (showDot) drawCircle(accent.copy(alpha = 0.85f), radius = 2.6.dp.toPx() * dotScale)
+    }
+}
+
+/** A calm, optical-instrument loading card for multi-step camera work (stacking, scanning, best-shot picking). */
+@Composable
+private fun AgentBusyPanel(text: String, glass: HazeState) {
+    val accent = MaterialTheme.colorScheme.primary
+    val reducedMotion = !android.animation.ValueAnimator.areAnimatorsEnabled()
+    val dotPhase = if (reducedMotion) 0f else rememberInfiniteTransition(label = "busyDots")
+        .animateFloat(0f, 3f, infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "dots").value
+    Row(
+        Modifier.fillMaxWidth().glass(glass, RoundedCornerShape(18.dp), dark = true)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(14.dp),
+        Alignment.CenterVertically,
+    ) {
+        AgentArcs(Modifier.size(28.dp), accent = accent)
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(3) { index ->
+                val active = dotPhase.toInt() % 3 == index
+                Box(Modifier.size(5.dp).clip(CircleShape).background(if (active) accent else Color.White.copy(alpha = 0.28f)))
+            }
+        }
+    }
+}
+
 /** One change that the app offers, or already made. The user always has the last word. */
 @Composable
-private fun TipCard(tip: Tip, done: Boolean, language: Language, glass: HazeState, onAnswer: (Boolean) -> Unit) {
+private fun TipCard(
+    tip: Tip,
+    done: Boolean,
+    tipMode: TipMode,
+    language: Language,
+    glass: HazeState,
+    onAnswer: (Boolean) -> Unit,
+    onOption: (TipOption) -> Unit,
+    onAskNext: () -> Unit,
+    onTipMode: (TipMode) -> Unit,
+) {
     val words: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(
@@ -675,8 +752,21 @@ private fun TipCard(tip: Tip, done: Boolean, language: Language, glass: HazeStat
             // Only the user can do this one, so the app cannot offer to do it.
             TextButton({ onAnswer(true) }) { Text(language.pick("OK", "ठीक है"), style = MaterialTheme.typography.labelLarge) }
         } else if (done) {
+            // "Ask next" keeps the current setting and switches to Ask mode; "Undo" reverts and suppresses this tip.
+            TextButton(onAskNext) {
+                Text(language.pick("Ask next", "अगली बार पूछें"), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f))
+            }
             TextButton({ onAnswer(false) }) { Text(language.pick("Undo", "वापस करें"), style = MaterialTheme.typography.labelLarge) }
         } else {
+            if (tip.canAuto && tipMode == TipMode.ASK) {
+                // Seamless upgrade: accept this change and turn on Auto for future safe fixes.
+                TextButton({
+                    onTipMode(TipMode.AUTO)
+                    onAnswer(true)
+                }) {
+                    Text(language.pick("Auto", "ऑटो"), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                }
+            }
             ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Not now", "अभी नहीं")) { onAnswer(false) }
             Box(
                 Modifier.height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
@@ -685,20 +775,48 @@ private fun TipCard(tip: Tip, done: Boolean, language: Language, glass: HazeStat
             ) { Text(language.pick("Use", "लगाएँ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary) }
         }
     }
+    val extraOptions: @Composable (Modifier) -> Unit = { modifier ->
+        if (!done && tip.options.isNotEmpty()) {
+            Row(
+                modifier.horizontalScroll(rememberScrollState()),
+                Arrangement.spacedBy(8.dp),
+            ) {
+                tip.options.forEach { option ->
+                    Box(
+                        Modifier.height(34.dp).clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .clickable(role = Role.Button) { onOption(option) }
+                            .padding(horizontal = 12.dp),
+                        Alignment.Center,
+                    ) {
+                        Text(option.label.of(language), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
     BoxWithConstraints(
         Modifier.fillMaxWidth().glass(glass, RoundedCornerShape(18.dp), dark = true).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        // On a narrow phone the buttons go below the words. The card then stays low and does not hide the face.
-        if (maxWidth < 330.dp) {
-            Column(Modifier.padding(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 6.dp)) {
-                words(Modifier.fillMaxWidth())
-                Row(Modifier.align(Alignment.End), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { answers() }
+        val narrow = maxWidth < 330.dp
+        Column {
+            // On a narrow phone the buttons go below the words. The card then stays low and does not hide the face.
+            if (narrow) {
+                Column(Modifier.padding(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 6.dp)) {
+                    words(Modifier.fillMaxWidth())
+                    // The choices are in the same row as the buttons, so that the card stays low.
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { extraOptions(Modifier) }
+                        answers()
+                    }
+                }
+            } else {
+                Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    words(Modifier.weight(1f))
+                    answers()
+                }
             }
-        } else {
-            Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                words(Modifier.weight(1f))
-                answers()
-            }
+            if (!narrow) extraOptions(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 10.dp))
         }
     }
 }

@@ -38,9 +38,14 @@ Date: 2026-12-24
 
 **Suggestions: you decide**
 - **Off**: a usual camera.
-- **Ask me**: the app gives a tip and the reason. You tap "Use" or "Not now".
-- **Auto**: the app changes the camera. One tap undoes it.
-- Tips: light behind you, strong sun, mess behind you, brightness, flash, zoom, tall shape, Pro settings. After three times "no", a tip stops.
+- **Ask me**: the app gives a tip and the reason. You tap "Use", "Auto" (to accept future safe changes), or "Not now".
+- **Auto**: the app changes safe settings alone. One tap undoes it, and "Ask next" keeps it but asks the next time.
+- Tips: light behind you, strong sun, mess behind you, brightness, auto flash, zoom, tall shape, Pro settings. After three times "no", a tip stops.
+- Automatic brightness makes one step. It waits until the light of the place changes. Undo stays undone.
+- Some tips have a second choice, for example "Boost face".
+- During the scan and when the app works, a calm animation shows. The scan marks only what it found.
+- The tall shape tip always asks first. It stays quiet for square photos or sideways phones.
+- Auto fix in the editor changes color based on how strong the colors already are.
 - The light rule does not use the brightness of the skin.
 
 **Camera**

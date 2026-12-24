@@ -137,7 +137,7 @@ class CoachTest {
 
     // A house. The window is in direction 3, stairs in 6, a chair in 9, and a plain wall in 0.
     private fun plan(late: Boolean = false, level: Float = 6f, change: (Int, RoomLook) -> RoomLook = { _, it -> it }) = RoomScan().apply {
-        for (index in 0..11) repeat(2) {
+        for (index in 0..11) repeat(3) {
             add(index * 30f, change(index, when (index) {
                 3 -> RoomLook(level + 3f, 0.2f, 0.2f, things = setOf(Thing.CURTAIN))
                 6 -> RoomLook(level, 0f, 0.35f, things = setOf(Thing.STAIRS))
@@ -188,6 +188,20 @@ class CoachTest {
     }
 
     /** 500 random places. The advice must always be possible in that place, and the same place must give the same advice. */
+    /** The panel must not show a result that the scan does not have. */
+    @Test fun theScanShowsOnlyRealResults() {
+        val dull = RoomLook(6f, 0f, 0.4f)
+        val empty = RoomScan().apply { for (index in 0..11) repeat(3) { add(index * 30f, dull) } }
+        assertEquals(RoomFound(), empty.found(GUIDES, false))
+        assertEquals(RoomFound(), RoomScan().apply { repeat(9) { add(0f, dull.copy(things = setOf(Thing.CHAIR))) } }.found(GUIDES, false))
+        val house = RoomScan().apply {
+            for (index in 0..11) repeat(3) { add(index * 30f, when (index) { 3 -> RoomLook(9f, 0.2f, 0.4f); 6 -> dull.copy(things = setOf(Thing.STAIRS)); 9 -> dull.copy(things = setOf(Thing.CHAIR)); 0 -> RoomLook(6f, 0f, 0.05f); else -> dull }) }
+        }.found(GUIDES, false)
+        assertTrue(house.light && house.background)
+        assertEquals(2, house.things)
+        assertTrue("${house.poses}", house.poses >= 3)
+    }
+
     @Test fun theScanNeverSendsAPersonToAWrongPlace() {
         val random = Random(7)
         repeat(500) {

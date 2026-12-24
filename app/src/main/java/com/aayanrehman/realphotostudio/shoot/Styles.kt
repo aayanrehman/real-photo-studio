@@ -108,5 +108,16 @@ fun autoEdits(photo: Bitmap): Edits {
     val cast = (red - blue) / (red + blue + 1f)
     // Warm wood and skin are also red, so only a strong color is a fault.
     val warmth = if (abs(cast) > 0.22f) (-(cast - 0.22f * if (cast > 0) 1 else -1) * 1.5f).coerceIn(-0.3f, 0.3f) else 0f
-    return Edits(brightness = brightness, contrast = contrast, warmth = warmth, color = 0.08f)
+    // Adaptive saturation: boost flat/hazy photos gently, leave already-vivid photos natural.
+    val avgSat = pixels.sumOf { c ->
+        val hi = maxOf(c.red, c.green, c.blue)
+        val lo = minOf(c.red, c.green, c.blue)
+        if (hi == 0) 0.0 else (hi - lo).toDouble() / hi
+    } / pixels.size
+    val color = when {
+        avgSat < 0.22 -> ((0.28 - avgSat) * 0.6).toFloat().coerceIn(0.05f, 0.14f)
+        avgSat > 0.48 -> -0.05f
+        else -> 0f
+    }
+    return Edits(brightness = brightness, contrast = contrast, warmth = warmth, color = color)
 }

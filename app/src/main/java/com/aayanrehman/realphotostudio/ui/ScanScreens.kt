@@ -40,12 +40,14 @@ import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlanItem
 import com.aayanrehman.realphotostudio.director.PlanKind
+import com.aayanrehman.realphotostudio.director.RoomFound
 import com.aayanrehman.realphotostudio.director.RoomPlan
 import com.aayanrehman.realphotostudio.director.Suggestion
 import com.aayanrehman.realphotostudio.director.suggest
 import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Txt
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -64,7 +66,7 @@ import kotlin.math.sin
 /** The three steps of a scan: look around, read the plan, turn to the best direction. */
 sealed interface ScanView {
     /** [seen] has one value for each direction. [here] is the direction of the phone, or null when the phone is not upright. */
-    data class Looking(val seen: List<Boolean>, val here: Int?, val sees: Txt?) : ScanView
+    data class Looking(val seen: List<Boolean>, val here: Int?, val sees: Txt?, val found: RoomFound = RoomFound()) : ScanView
     data class Ready(val plan: RoomPlan) : ScanView
     /** The turn that is left, in degrees. A positive value is to the right. Null when the phone is not upright. */
     data class Turning(val degrees: Int?, val there: Boolean) : ScanView
@@ -88,6 +90,13 @@ private fun DrawScope.part(turn: Int, count: Int, color: Color, width: Float) {
 internal fun LookPanel(view: ScanView.Looking, language: Language, glass: HazeState, onScan: (ScanAction) -> Unit) {
     val done = view.seen.count { it }
     val accent = MaterialTheme.colorScheme.primary
+    val found = view.found
+    val facets = listOf(
+        language.pick("Light", "रोशनी") to found.light,
+        language.pick("Background", "बैकग्राउंड") to found.background,
+        (if (found.things == 1) language.pick("1 thing", "1 चीज़") else if (found.things > 1) language.pick("${found.things} things", "${found.things} चीज़ें") else language.pick("Things", "चीज़ें")) to (found.things > 0),
+        (if (found.poses == 1) language.pick("1 pose", "1 पोज़") else if (found.poses > 1) language.pick("${found.poses} poses", "${found.poses} पोज़") else language.pick("Poses", "पोज़")) to (found.poses > 0),
+    )
     Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(76.dp), Alignment.Center) {
@@ -97,6 +106,7 @@ internal fun LookPanel(view: ScanView.Looking, language: Language, glass: HazeSt
                         part(index, view.seen.size, color, 9.dp.toPx())
                     }
                 }
+                AgentArcs(Modifier.size(54.dp), accent = accent, showDot = false)
                 Text("${done * 100 / view.seen.size}%", style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
             Column(Modifier.weight(1f)) {
@@ -109,6 +119,24 @@ internal fun LookPanel(view: ScanView.Looking, language: Language, glass: HazeSt
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), minLines = 2, maxLines = 2,
                 )
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            facets.forEach { (label, checked) ->
+                Row(
+                    Modifier.background(if (checked) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painterResource(if (checked) Lucide.drawable.lucide_ic_circle_check else Lucide.drawable.lucide_ic_circle),
+                        null,
+                        Modifier.size(12.dp),
+                        if (checked) accent else Color.White.copy(alpha = 0.45f),
+                    )
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = if (checked) Color.White else Color.White.copy(alpha = 0.6f))
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {

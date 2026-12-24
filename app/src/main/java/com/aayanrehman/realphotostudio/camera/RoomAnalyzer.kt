@@ -20,7 +20,14 @@ class ThingFinder : AutoCloseable {
     override fun close() = labeler.close()
 }
 
-internal fun List<ImageLabel>.toThings(): Set<Thing> = mapNotNull { Thing.of(it.text) }.toSet()
+/** Advice-changing objects need higher confidence than general background labels. */
+private val STRICT_THINGS = setOf(Thing.CHAIR, Thing.COUCH, Thing.STAIRS, Thing.BRICKS, Thing.MONUMENT)
+
+internal fun List<ImageLabel>.toThings(): Set<Thing> = mapNotNull { label ->
+    val thing = Thing.of(label.text) ?: return@mapNotNull null
+    val needed = if (thing in STRICT_THINGS) 0.75f else 0.6f
+    thing.takeIf { label.confidence >= needed }
+}.toSet()
 
 /** Reads the place while the user turns: light, colors, edges and things. */
 class RoomAnalyzer(private val ev: () -> Float?, private val onLook: (RoomLook) -> Unit) : FrameReader {

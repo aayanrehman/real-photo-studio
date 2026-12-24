@@ -110,7 +110,9 @@ import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
+import com.aayanrehman.realphotostudio.director.RoomFound
 import com.aayanrehman.realphotostudio.director.RoomScan
+import com.aayanrehman.realphotostudio.director.found
 import com.aayanrehman.realphotostudio.director.Voice
 import com.aayanrehman.realphotostudio.director.describe
 import com.aayanrehman.realphotostudio.director.isLate
@@ -137,6 +139,7 @@ import android.view.Surface
 import android.view.View
 import androidx.activity.compose.LocalActivity
 import com.aayanrehman.realphotostudio.shoot.AppSettings
+import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Shot
@@ -327,10 +330,16 @@ private fun LiveCamera(
     DisposableEffect(motion) { onDispose { motion.close() } }
     var director by remember { mutableStateOf<Guidance?>(null) }
     val pose = remember(shot.id) { guideOf(shot.id) }
-    val picker = remember(mode, app.tips) { TipPicker(memory.stopped()) }
-    var tip by remember(mode, app.tips) { mutableStateOf<Tip?>(null) }
+    val picker = remember(mode) { TipPicker(memory.stopped()) }
+    var tip by remember(mode) { mutableStateOf<Tip?>(null) }
     /** The last automatic change, with the settings before it. */
-    var changed by remember(mode, app.tips) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
+    var changed by remember(mode) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
+    LaunchedEffect(app.tips) {
+        if (app.tips == TipMode.OFF) {
+            tip = null
+            changed = null
+        }
+    }
     val heading = remember { Heading(context) }
     DisposableEffect(heading) { onDispose { heading.close() } }
     /** The search with one number is for phones that cannot tell their direction. */
@@ -539,19 +548,31 @@ private fun LiveCamera(
         }
     }
 
-    fun useTip(new: Tip) {
+    fun useTip(new: Tip, autoApplied: Boolean = false) {
         val before = settings
         val apply = new.apply
         if (apply != null) settings = apply(settings)
-        picker.finish(new.kind)
+        picker.finish(new.kind, accepted = true, nowMs = SystemClock.elapsedRealtime(), ev = sceneEv(meter.now?.ev, before.exposure, limits))
         tip = null
-        if (apply != null && currentApp.tips == TipMode.AUTO) changed = new to before else memory.answer(new.kind.name, accepted = true)
+        if (apply != null && autoApplied) changed = new to before else memory.answer(new.kind.name, accepted = true)
+    }
+
+    fun applyTipOption(option: TipOption) {
+        val current = tip ?: return
+        val beforeExposure = settings.exposure
+        option.apply?.let { settings = it(settings) }
+        val kind = option.kind ?: current.kind
+        val ev = sceneEv(meter.now?.ev, beforeExposure, limits)
+        picker.finish(kind, accepted = true, nowMs = SystemClock.elapsedRealtime(), ev = ev)
+        picker.finish(current.kind, accepted = true, nowMs = SystemClock.elapsedRealtime(), ev = ev)
+        memory.answer(kind.name, accepted = true)
+        tip = null
     }
 
     // An automatic change that the user does not undo counts as a "yes".
     LaunchedEffect(changed) {
         val (used) = changed ?: return@LaunchedEffect
-        delay(7_000)
+        delay(4_500)
         memory.answer(used.kind.name, accepted = true)
         changed = null
     }
@@ -695,8 +716,9 @@ private fun LiveCamera(
             if (!active || taking || changed != null || currentScan != null) return
             val reading = complete(raw)
             last = reading
-            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, picker.done), SystemClock.elapsedRealtime())
-            if (found?.apply != null && currentApp.tips == TipMode.AUTO) useTip(found) else tip = found
+            val ev = sceneEv(meter.now?.ev, settings.exposure, limits)
+            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, picker.done, sideways), SystemClock.elapsedRealtime(), ev)
+            if (found?.apply != null && found.canAuto && currentApp.tips == TipMode.AUTO) useTip(found, autoApplied = true) else tip = found
         }
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).setTargetRotation(level.rotation).build()
         analysisNow = analysis
@@ -704,6 +726,7 @@ private fun LiveCamera(
             val place = room ?: RoomScan().also { room = it }
             var sees: Txt? = null
             var seesAt = 0L
+            var found = RoomFound()
             if (settings.voice) voice.say(language.pick("Turn around slowly. Show me the place.", "धीरे-धीरे पूरा घूमिए। मुझे जगह दिखाइए।"))
             analyzer = RoomAnalyzer(light) { look ->
                 if (active && currentScan is ScanView.Looking) {
@@ -711,8 +734,13 @@ private fun LiveCamera(
                     if (degrees != null) place.add(degrees, look)
                     val now = SystemClock.elapsedRealtime()
                     // Keep the words for a moment, so that the user can read them.
-                    if (now - seesAt > 1_500) { sees = look.describe(isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))); seesAt = now }
-                    scan = ScanView.Looking(place.seen, degrees?.let(RoomScan::sectorOf), sees)
+                    if (now - seesAt > 1_500) {
+                        val late = isLate(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+                        sees = look.describe(late)
+                        found = place.found(GUIDES, late)
+                        seesAt = now
+                    }
+                    scan = ScanView.Looking(place.seen, degrees?.let(RoomScan::sectorOf), sees, found)
                 }
             }
         } else if (mode == CameraMode.GUIDED) {
@@ -996,11 +1024,20 @@ private fun LiveCamera(
             }
         },
         moon = moonStep,
+        onTipOption = ::applyTipOption,
+        onAskNext = {
+            changed?.first?.let { memory.answer(it.kind.name, accepted = true) }
+            changed = null
+            onApp(app.copy(tips = TipMode.ASK))
+        },
         onTip = { yes ->
             val (used, before) = changed ?: (tip to null)
             if (before != null && used != null) {
-                // The user keeps or undoes an automatic change.
-                if (!yes) settings = before
+                // Undo reverts the auto-applied setting and suppresses that tip for this session.
+                if (!yes) {
+                    settings = before
+                    picker.finish(used.kind, accepted = false)
+                }
                 memory.answer(used.kind.name, accepted = yes)
                 changed = null
             } else if (used != null) {
@@ -1008,7 +1045,7 @@ private fun LiveCamera(
                     useTip(used)
                 } else {
                     memory.answer(used.kind.name, accepted = false)
-                    picker.finish(used.kind)
+                    picker.finish(used.kind, accepted = false)
                     tip = null
                 }
             }
