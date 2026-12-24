@@ -41,7 +41,19 @@ import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlanItem
 import com.aayanrehman.realphotostudio.director.PlanKind
 import com.aayanrehman.realphotostudio.director.RoomPlan
+import com.aayanrehman.realphotostudio.director.Suggestion
+import com.aayanrehman.realphotostudio.director.suggest
+import com.aayanrehman.realphotostudio.shoot.GUIDES
+import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Txt
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.PI
@@ -142,7 +154,9 @@ internal fun TurnPanel(view: ScanView.Turning, language: Language, glass: HazeSt
 
 /** The map of the place and the things to do. It is on top of the camera. */
 @Composable
-internal fun PlanScreen(plan: RoomPlan, language: Language, onScan: (ScanAction) -> Unit) {
+internal fun PlanScreen(plan: RoomPlan, language: Language, canPose: Boolean, occasion: Occasion?, onPose: (Suggestion) -> Unit, onScan: (ScanAction) -> Unit) {
+    var reason by rememberSaveable { mutableStateOf(occasion) }
+    val poses = remember(plan, reason) { suggest(GUIDES.filter { reason == null || reason in it.occasions }, plan, plan.late).take(8) }
     // The empty pointer input stops touches, so that they do not reach the camera below.
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
         Row(Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 6.dp, top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -152,10 +166,22 @@ internal fun PlanScreen(plan: RoomPlan, language: Language, onScan: (ScanAction)
             )
             ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Close the plan", "प्लान बंद करें")) { onScan(ScanAction.CLOSE) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenEdge), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (canPose) {
+                Label(Lucide.drawable.lucide_ic_person_standing, language.pick("Choose a pose. I show you where", "पोज़ चुनिए। जगह ऐप दिखाएगा"), Modifier.fillMaxWidth().padding(horizontal = ScreenEdge, vertical = 8.dp))
+                OccasionChips(reason, language, PaddingValues(horizontal = ScreenEdge)) { reason = if (reason == it) null else it }
+                LazyRow(Modifier.padding(top = 8.dp, bottom = 14.dp), contentPadding = PaddingValues(horizontal = ScreenEdge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(poses, key = { it.guide.id }) {
+                        PictureCard(it.guide.example, it.guide.title.of(language), Modifier.size(172.dp, 230.dp), it.reason.of(language), it.guide.scene.title.of(language)) { onPose(it) }
+                    }
+                }
+            }
             Label(Lucide.drawable.lucide_ic_camera, language.pick("Point the camera here", "कैमरा इधर कीजिए"), Modifier.padding(top = 8.dp, bottom = 10.dp))
             PlaceMap(plan, 172.dp, language)
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp)) { plan.items.forEach { Item(it, language) } }
+            Column(Modifier.fillMaxWidth().padding(start = ScreenEdge, end = ScreenEdge, top = 16.dp, bottom = 12.dp)) {
+                // The pictures above already show poses.
+                plan.items.filter { !canPose || it.kind != PlanKind.POSE }.forEach { Item(it, language) }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = ScreenEdge, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
             SecondaryButton(language.pick("Scan again", "फिर स्कैन करें"), Modifier.weight(1f)) { onScan(ScanAction.START) }

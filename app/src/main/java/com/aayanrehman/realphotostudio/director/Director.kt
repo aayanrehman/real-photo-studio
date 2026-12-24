@@ -19,9 +19,16 @@ fun nextCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue> = emptySet()):
     }
     val people = reading.people()
     val face = people.singleOrNull() ?: return if (people.isEmpty()) Cue.FIND_FACE else Cue.ONE_PERSON
-    fault(reading, face, shot)?.let { if (it.stage != Stage.EXPRESSION) return it }
-    advice(reading, face, shot).firstOrNull { it !in skip }?.let { return it }
-    return fault(reading, face, shot) ?: Cue.HOLD
+    val fault = faults(reading, face, shot).firstOrNull()
+    if (fault != null && fault.stage != Stage.EXPRESSION) return fault
+    return advice(reading, face, shot).firstOrNull { it !in skip } ?: fault ?: Cue.HOLD
+}
+
+/** All corrections, in the order of the steps of a pose. Two or more people get one correction at a time. */
+fun allCues(reading: FrameReading, shot: ShotSpec, skip: Set<Cue> = emptySet()): List<Cue> {
+    val face = reading.people().singleOrNull()
+    if (shot.subject != Subject.PERSON || face == null) return listOf(nextCue(reading, shot, skip)).filter { it != Cue.HOLD }
+    return (faults(reading, face, shot) + advice(reading, face, shot).filter { it !in skip }).sortedBy { it.step }
 }
 
 /** Night mode joins many photos, so it needs much less light. */
@@ -42,26 +49,23 @@ internal fun lightFault(reading: FrameReading): Cue? {
     }
 }
 
-private fun fault(reading: FrameReading, face: FaceReading, shot: ShotSpec): Cue? {
-    lightFault(reading)?.let { return it }
-    return when {
-        face.height < shot.faceHeight.start -> Cue.COME_CLOSER
-        face.height > shot.faceHeight.endInclusive -> Cue.STEP_BACK
-        abs(face.centerX - 0.5f) > 0.14f -> Cue.CENTER
-        // Y increases toward the bottom. A face near the top means that the camera points too low.
-        face.centerY < shot.faceCenterY.start -> Cue.RAISE_CAMERA
-        face.centerY > shot.faceCenterY.endInclusive -> Cue.LOWER_CAMERA
+private fun faults(reading: FrameReading, face: FaceReading, shot: ShotSpec): List<Cue> = buildList {
+    lightFault(reading)?.let(::add)
+    if (face.height < shot.faceHeight.start) add(Cue.COME_CLOSER)
+    if (face.height > shot.faceHeight.endInclusive) add(Cue.STEP_BACK)
+    if (abs(face.centerX - 0.5f) > 0.14f) add(Cue.CENTER)
+    // Y increases toward the bottom. A face near the top means that the camera points too low.
+    if (face.centerY < shot.faceCenterY.start) add(Cue.RAISE_CAMERA)
+    if (face.centerY > shot.faceCenterY.endInclusive) add(Cue.LOWER_CAMERA)
 
-        abs(face.roll) > 10f -> Cue.LEVEL_HEAD
-        face.pitch > 12f -> Cue.CHIN_DOWN
-        face.pitch < -12f -> Cue.CHIN_UP
-        abs(face.yaw) < shot.turn.start -> Cue.TURN_SLIGHTLY
-        abs(face.yaw) > shot.turn.endInclusive -> Cue.LOOK_AT_CAMERA
+    if (abs(face.roll) > 10f) add(Cue.LEVEL_HEAD)
+    if (face.pitch > shot.pitch.endInclusive) add(Cue.CHIN_DOWN)
+    if (face.pitch < shot.pitch.start) add(Cue.CHIN_UP)
+    if (abs(face.yaw) < shot.turn.start) add(Cue.TURN_SLIGHTLY)
+    if (abs(face.yaw) > shot.turn.endInclusive) add(Cue.LOOK_AT_CAMERA)
 
-        (face.eyesOpen ?: 1f) < 0.5f -> Cue.OPEN_EYES
-        shot.wantsSmile && (face.smile ?: 1f) < 0.35f -> Cue.SMILE
-        else -> null
-    }
+    if (!shot.looksDown && (face.eyesOpen ?: 1f) < 0.5f) add(Cue.OPEN_EYES)
+    if (shot.wantsSmile && (face.smile ?: 1f) < 0.35f) add(Cue.SMILE)
 }
 
 private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): List<Cue> = buildList {
@@ -86,7 +90,7 @@ private fun advice(reading: FrameReading, face: FaceReading, shot: ShotSpec): Li
             body.arms().toCorrect(shot.pose)?.let(::add)
         } else {
             if ((body.shoulderTilt ?: 0f) > 12f) add(Cue.LEVEL_SHOULDERS)
-            if (body.handNear(face)) add(Cue.HANDS_DOWN)
+            if (!shot.handsNearFace && body.handNear(face)) add(Cue.HANDS_DOWN)
         }
     }
 }
@@ -102,6 +106,10 @@ data class DirectorState(
     val capture: Boolean,
     /** How many times the app already gave this cue. It selects the next solution. */
     val turn: Int = 0,
+    /** The step of a pose, or null when there are no fixed steps. */
+    val step: GuideStep? = null,
+    /** Show the instruction of the step, not the cue. */
+    val instruct: Boolean = false,
 )
 
 /** Adds time to the cues, so that the guidance is calm and the photo is steady. */
@@ -110,7 +118,7 @@ class Director(
     skip: Set<Cue> = emptySet(),
     /** After this time the director drops an advice, so that a person who stands far away does not wait. */
     private val patienceMs: Long = 20_000L,
-) {
+) : Guidance {
     private val skipped = skip.toMutableSet()
     private var adviceSince: Long? = null
     private var shown = Cue.FIND_FACE
@@ -121,10 +129,9 @@ class Director(
     private var lastSpokenAt = 0L
     private var captured = false
     private var turn = 0
-    private val holdMs = if (shot.subject.quick) QUICK_HOLD_MS else HOLD_MS
+    private val holdMs get() = if (shot.subject.quick) QUICK_HOLD_MS else HOLD_MS
 
-    /** False when the user wants to press the shutter alone. */
-    var auto = true
+    override var auto = true
         set(value) {
             // Give the person the full time again after the change.
             if (value != field) holdSince = null
@@ -133,7 +140,7 @@ class Director(
 
     private var lastAdvice: Cue? = null
 
-    fun update(reading: FrameReading, nowMs: Long): DirectorState {
+    override fun update(reading: FrameReading, nowMs: Long): DirectorState {
         val raw = nextCue(reading, shot, skipped)
         if (raw != candidate || candidateSince == null) {
             candidate = raw
@@ -163,8 +170,7 @@ class Director(
         return DirectorState(shown, progress, speak, capture, if (shown == lastSpokenCue) turn else 0)
     }
 
-    /** The user does not want this advice for this photo. */
-    fun skip(cue: Cue) {
+    override fun skip(cue: Cue) {
         if (cue.advice) skipped += cue
     }
 

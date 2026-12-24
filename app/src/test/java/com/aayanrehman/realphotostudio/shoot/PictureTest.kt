@@ -28,7 +28,7 @@ fun exampleMask(name: String): Mask {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35])
 class PictureTest {
-    private fun art(name: String): Bitmap = BitmapFactory.decodeFile("src/main/res/drawable-nodpi/$name.jpg")
+    private fun art(name: String): Bitmap = BitmapFactory.decodeFile(if (name.startsWith("bg_")) "src/main/res/drawable-nodpi/$name.jpg" else "src/test/resources/photos/$name.jpg")
     private fun plain(color: Int, w: Int = 200, h: Int = 200) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 
     /** A red person in the middle of a green place. */

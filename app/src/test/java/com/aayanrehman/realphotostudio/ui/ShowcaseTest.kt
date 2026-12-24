@@ -28,7 +28,15 @@ import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.moonSettings
 import com.aayanrehman.realphotostudio.director.Around
+import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.BrightSpot
+import com.aayanrehman.realphotostudio.director.MainThing
+import com.aayanrehman.realphotostudio.director.Spot
+import com.aayanrehman.realphotostudio.director.GuideStep
+import com.aayanrehman.realphotostudio.director.Suggestion
+import com.aayanrehman.realphotostudio.shoot.GUIDES
+import com.aayanrehman.realphotostudio.shoot.Occasion
+import com.aayanrehman.realphotostudio.shoot.guideOf
 import com.aayanrehman.realphotostudio.director.Cue
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FaceReading
@@ -87,7 +95,8 @@ class ShowcaseTest {
 
     private val en = Language.ENGLISH
     private val limits = CameraLimits(0.5f..10f, -12..12, true, 50..6400, 100_000L..1_000_000_000L, 10f)
-    private fun art(name: String) = File("src/main/res/drawable-nodpi/$name.jpg")
+    /** The masks in the tests belong to the older photos. */
+    private fun art(name: String) = File("src/main/res/drawable-nodpi/$name.jpg").takeIf { it.exists() } ?: File("src/test/resources/photos/$name.jpg")
 
     private val copied = copyShot(FaceReading(0.5f, 0.33f, 0.28f, 22f, 0f, 0f, 0.9f, 1f))
 
@@ -102,8 +111,8 @@ class ShowcaseTest {
     }
 
     private fun library() = listOf(
-        "a_portrait" to "portrait", "a_full" to "traditional", "a_formal" to "formal", "moon" to "moon",
-        "a_casual" to "casual", "b_formal" to "formal", "a_candid" to "candid", "b_portrait" to "headshot", "b_full" to "traditional",
+        "s_portrait" to "portrait", "s_cross" to "traditional", "s_formal" to "formal", "moon" to "moon",
+        "s_cup" to "casual", "s_crossed" to "formal", "s_shades" to "candid", "s_head" to "headshot", "b_full" to "traditional",
     ).mapIndexed { index, (picture, shot) ->
         PhotoItem(art(picture).copyTo(File(folder.root, "${1_797_900_000_000 - index * 86_400_000L}-$shot.jpg")))
     }
@@ -117,6 +126,32 @@ class ShowcaseTest {
         shoot(name)
     }
 
+    private fun face(x: Float, y: Float, height: Float, yaw: Float = 0f, smile: Float = 0.9f) = FaceReading(x, y, height, yaw, 0f, 0f, smile, 0.9f, height)
+
+    /** What the camera sees in the example photos. A person measured these positions by eye. */
+    private fun seen(picture: String, mode: CameraMode, shot: Shot): FrameReading? {
+        if (mode != CameraMode.GUIDED) return null
+        val faces = when (picture) {
+            "s_portrait" -> listOf(face(0.5f, 0.42f, 0.38f))
+            "s_head" -> listOf(face(0.49f, 0.44f, 0.37f))
+            "s_cup" -> listOf(face(0.515f, 0.3f, 0.25f))
+            "s_shades" -> listOf(face(0.49f, 0.33f, 0.27f, yaw = 14f))
+            "s_cross" -> listOf(face(0.457f, 0.155f, 0.09f))
+            "b_full" -> listOf(face(0.5f, 0.26f, 0.085f))
+            "s_crossed" -> listOf(face(0.505f, 0.21f, 0.2f))
+            "c_couple" -> listOf(face(0.36f, 0.33f, 0.15f, smile = 0.2f), face(0.625f, 0.285f, 0.155f))
+            "s_line" -> listOf(face(0.2f, 0.41f, 0.13f), face(0.41f, 0.365f, 0.13f), face(0.6f, 0.43f, 0.125f), face(0.755f, 0.38f, 0.14f))
+            else -> emptyList()
+        }
+        val main = when (picture) {
+            "c_food" -> MainThing(0.5f, 0.58f, 0.88f, 0.45f)
+            "c_pet" -> MainThing(0.59f, 0.545f, 0.6f, 0.72f)
+            else -> null
+        }
+        val tilt = when (picture) { "c_food" -> Tilt(40f, 0f); "c_pet" -> Tilt(36f, 0f); else -> null }
+        return FrameReading(faces, LightReading(118f, 110f, 6f), around = Around(tilt = tilt, subject = shot.spec.subject), main = main)
+    }
+
     private fun camera(
         name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
         language: Language = en, idea: Idea? = null, reference: String? = null,
@@ -126,12 +161,14 @@ class ShowcaseTest {
         cueText: String? = null, autoPhoto: Boolean = true, dark: Boolean = false, mark: Offset? = null, scan: ScanView? = null,
         app: AppSettings = AppSettings(), tilt: Tilt? = null, more: Boolean = false, onApp: (AppSettings) -> Unit = {}, onSnapshot: () -> Unit = {},
         onAutoPhoto: (Boolean) -> Unit = {}, onScan: (ScanAction) -> Unit = {}, onSettings: (CameraSettings) -> Unit = {}, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
+        reading: FrameReading? = null, guide: String? = null, step: GuideStep? = null, instruct: Boolean = false, onStep: (GuideStep) -> Unit = {}, onNext: () -> Unit = {},
+        occasion: Occasion? = null, canPose: Boolean = false, onPose: (Suggestion) -> Unit = {},
     ) {
         compose.setContent {
             CameraTheme {
                 CameraContent(
-                    mode, shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false), settings, able, language,
-                    idea = idea, reference = reference?.let(::art), lastPhoto = art("a_casual"),
+                    mode, guideOf(guide)?.shot ?: shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false, step = step, instruct = instruct), settings, able, language,
+                    reading = reading ?: seen(picture, mode, shot), guide = guideOf(guide), onStep = onStep, onNext = onNext, occasion = occasion, canPose = canPose, onPose = onPose, idea = idea, reference = reference?.let(::art), lastPhoto = art("s_cup"),
                     suggestions = suggestions, recording = recording, code = code, tip = tip, tipDone = tipDone,
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
                     app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
@@ -179,36 +216,97 @@ class ShowcaseTest {
         assertEquals(1, tried)
     }
 
-    @Test fun guided() = camera("guided", CameraMode.GUIDED, "a_portrait", cue = Cue.SMILE)
-    @Test fun guidedHindi() = camera("guided-hindi", CameraMode.GUIDED, "a_portrait", cue = Cue.CHIN_DOWN, language = Language.HINDI)
-    @Test fun guidedReady() = camera("guided-ready", CameraMode.GUIDED, "b_portrait", Shots.headshot, Cue.HOLD, hold = 0.65f)
+    @Test fun guided() = camera("guided", CameraMode.GUIDED, "s_portrait", cue = Cue.SMILE)
+    @Test fun guidedHindi() = camera("guided-hindi", CameraMode.GUIDED, "s_portrait", cue = Cue.CHIN_DOWN, language = Language.HINDI)
+    @Test fun guidedReady() = camera("guided-ready", CameraMode.GUIDED, "s_head", Shots.headshot, Cue.HOLD, hold = 0.65f)
     @Test fun guidedIdea() =
-        camera("guided-idea", CameraMode.GUIDED, "a_candid", Shots.candid, Cue.TURN_SLIGHTLY, idea = IDEAS.first { it.id == "laugh-away" })
-    @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "b_portrait", copied, Cue.STEP_BACK, reference = "a_candid")
-    @Test fun photo() = camera("photo", CameraMode.PHOTO, "a_casual", settings = CameraSettings(Flash.AUTO, timer = 3, grid = true))
+        camera("guided-idea", CameraMode.GUIDED, "s_shades", Shots.candid, Cue.TURN_SLIGHTLY, idea = IDEAS.first { it.id == "laugh-away" })
+    @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "s_head", copied, Cue.STEP_BACK, reference = "s_shades")
+    @Test fun stencilStart() = camera("stencil-start", CameraMode.GUIDED, "s_cross", Shots.traditional, Cue.FIND_FACE, reading = FrameReading(emptyList(), LightReading(118f, null)))
+    @Test fun stencilMove() = camera("stencil-move", CameraMode.GUIDED, "s_cup", Shots.casual, Cue.CENTER, reading = FrameReading(listOf(face(0.24f, 0.3f, 0.2f)), LightReading(118f, 110f)))
+    /** The four steps of one pose, as the user sees them. */
+    private fun step(name: String, step: GuideStep, cue: Cue = Cue.HOLD, instruct: Boolean = true, reading: FrameReading? = null, hold: Float = 0f, onNext: () -> Unit = {}, onStep: (GuideStep) -> Unit = {}) =
+        camera(name, CameraMode.GUIDED, "s_crossed", cue = cue, guide = "pose-crossed", step = step, instruct = instruct, hold = hold, onNext = onNext, onStep = onStep,
+            reading = reading ?: FrameReading(listOf(face(0.505f, 0.21f, 0.2f)), LightReading(118f, 110f)))
+    @Test fun stepPlace() = step("step-place", GuideStep.PLACE, reading = FrameReading(emptyList(), LightReading(118f, null)))
+    @Test fun stepHands() {
+        var next = 0
+        var to: GuideStep? = null
+        step("step-hands", GuideStep.HANDS, onNext = { next++ }, onStep = { to = it })
+        compose.onNodeWithText("Next").performClick()
+        compose.onNode(hasText("Body") and isSelectable()).performClick()
+        assertEquals(1, next)
+        assertEquals(GuideStep.BODY, to)
+        compose.onNode(hasContentDescription("The photo to copy")).performClick()
+        shoot("step-hands-large")
+    }
+    @Test fun stepFix() = step("step-fix", GuideStep.HANDS, Cue.LEFT_ARM, instruct = false, reading = FrameReading(
+        listOf(face(0.505f, 0.21f, 0.2f)), LightReading(118f, 110f),
+        BodyReading(leftShoulder = Spot(0.61f, 0.42f), rightShoulder = Spot(0.18f, 0.42f), leftElbow = Spot(0.64f, 0.7f), rightElbow = Spot(0.15f, 0.7f), leftWrist = Spot(0.47f, 0.67f), rightWrist = Spot(0.3f, 0.58f)),
+    ))
+    /** Another person, before the pose. The outline must stay easy to see. */
+    @Test fun trace() = camera("step-trace", CameraMode.GUIDED, "s_portrait", guide = "pose-crossed", step = GuideStep.HANDS, instruct = true, reading = FrameReading(listOf(face(0.5f, 0.3f, 0.2f)), LightReading(118f, 110f)))
+    @Test fun traceSelfie() = camera("step-trace-selfie", CameraMode.GUIDED, "s_formal", guide = "pose-shades", step = GuideStep.PLACE, instruct = true, reading = FrameReading(listOf(face(0.5f, 0.3f, 0.2f)), LightReading(118f, 110f), around = Around(mirror = true)))
+    @Test fun stepReady() = step("step-ready", GuideStep.FACE, instruct = false, hold = 0.6f)
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallStep() = camera("small-step", CameraMode.GUIDED, "s_stoop", guide = "pose-stairs", step = GuideStep.PLACE, cue = Cue.COME_CLOSER, language = Language.HINDI, reading = FrameReading(listOf(face(0.535f, 0.245f, 0.07f)), LightReading(118f, 110f)))
+
+    @Test fun poses() {
+        val actions = mutableListOf<String>()
+        compose.setContent { GalleryTheme { PosesScreen(Occasion.PROFILE, 16, en, { actions += it.name }, { actions += it.id }, { actions += "scan" }, {}) } }
+        shoot("poses")
+        compose.onNodeWithText("Scan this place").performClick()
+        compose.onNodeWithText("Beside the window").performClick()
+        compose.onNodeWithText("Friends").performClick()
+        assertEquals(listOf("scan", "pose-window", "FRIENDS"), actions)
+    }
+    @Test fun posesFestival() {
+        compose.setContent { GalleryTheme { PosesScreen(Occasion.WEDDING, 20, Language.HINDI, {}, {}, {}, {}) } }
+        shoot("poses-festival-hindi")
+    }
+    @Test fun poseDetail() {
+        var tried = 0
+        compose.setContent { GalleryTheme { PoseScreen(GUIDES.first { it.id == "pose-stairs" }, en, {}) { tried++ } } }
+        shoot("pose")
+        compose.onNodeWithText("Guide me").performClick()
+        assertEquals(1, tried)
+    }
+    @Test fun stencilHead() = camera("stencil-head", CameraMode.GUIDED, "s_portrait", cue = Cue.LEVEL_HEAD, reading = FrameReading(
+        listOf(face(0.5f, 0.42f, 0.38f)), LightReading(118f, 110f), BodyReading(leftEye = Spot(0.435f, 0.37f), rightEye = Spot(0.31f, 0.41f)),
+    ))
+    @Test fun stencilLight() = camera("stencil-light", CameraMode.GUIDED, "s_portrait", cue = Cue.EVEN_LIGHT, reading = FrameReading(listOf(face(0.5f, 0.42f, 0.38f)), LightReading(118f, 110f, side = -0.6f)))
+    @Test fun stencilGroup() = camera("stencil-group", CameraMode.GUIDED, "s_line", Shots.group, Cue.EVERYONE_LOOKS, reading = FrameReading(
+        listOf(face(0.2f, 0.41f, 0.13f), face(0.41f, 0.365f, 0.13f, yaw = 50f), face(0.6f, 0.43f, 0.125f), face(0.755f, 0.38f, 0.14f)), LightReading(118f, 110f),
+    ))
+    @Test fun stencilRows() = camera("stencil-rows", CameraMode.GUIDED, "s_cross", Shots.group, Cue.TWO_ROWS, reading = FrameReading(List(7) { face(0.1f + it * 0.13f, 0.3f, 0.09f) }, LightReading(118f, 110f)))
+    @Test fun stencilPet() = camera("stencil-pet", CameraMode.GUIDED, "s_cup", Shots.pet, Cue.FIND_THING, reading = FrameReading(emptyList(), LightReading(118f, null)))
+    @Test fun stencilPlate() = camera("stencil-plate", CameraMode.GUIDED, "c_food", Shots.food, Cue.FOOD_ANGLE, reading = FrameReading(emptyList(), LightReading(118f, null), around = Around(tilt = Tilt(68f, 0f))))
+    @Test fun stencilView() = camera("stencil-view", CameraMode.GUIDED, "b_full", Shots.view, Cue.LEVEL_PHONE, reading = FrameReading(emptyList(), LightReading(118f, null), around = Around(tilt = Tilt(4f, 7f))))
+    @Test fun stencilChild() = camera("stencil-child", CameraMode.GUIDED, "s_cross", Shots.child, Cue.FIND_FACE, reading = FrameReading(emptyList(), LightReading(118f, null)))
+    @Test fun photo() = camera("photo", CameraMode.PHOTO, "s_cup", settings = CameraSettings(Flash.AUTO, timer = 3, grid = true))
     @Test fun photoWithoutSuggestions() {
-        camera("photo-plain", CameraMode.PHOTO, "a_full", suggestions = false, settings = CameraSettings(tall = true))
+        camera("photo-plain", CameraMode.PHOTO, "s_cross", suggestions = false, settings = CameraSettings(tall = true))
         compose.onNodeWithText("Guided").assertDoesNotExist()
         compose.onNode(hasContentDescription("Turn suggestions on")).assertExists()
     }
     @Test fun qrCode() {
-        camera("qr", CameraMode.PHOTO, "a_casual", code = "upi://pay?pa=shop@bank&pn=Corner%20Cafe")
+        camera("qr", CameraMode.PHOTO, "s_cup", code = "upi://pay?pa=shop@bank&pn=Corner%20Cafe")
         compose.onNodeWithText("shop@bank · Corner Cafe").assertExists()
     }
-    @Test fun video() = camera("video", CameraMode.VIDEO, "a_candid")
+    @Test fun video() = camera("video", CameraMode.VIDEO, "s_shades")
     @Test fun videoRecording() {
-        camera("video-recording", CameraMode.VIDEO, "a_candid", recording = RecordingState(14))
+        camera("video-recording", CameraMode.VIDEO, "s_shades", recording = RecordingState(14))
         compose.onNode(hasContentDescription("Change the camera")).assertExists()
         compose.onNodeWithText("0:14").assertExists()
     }
     @Test fun couple() = camera("couple", CameraMode.GUIDED, "c_couple", Shots.couple, Cue.SMILE)
-    @Test fun group() = camera("group", CameraMode.GUIDED, "c_group", Shots.group, Cue.HOLD, 0.6f, cueText = "Perfect. All hold still")
+    @Test fun group() = camera("group", CameraMode.GUIDED, "s_line", Shots.group, Cue.HOLD, 0.6f, cueText = "Perfect. All hold still")
     @Test fun pet() = camera("pet", CameraMode.GUIDED, "c_pet", Shots.pet, Cue.EYE_LEVEL, cueText = "You look down at it. Go down to its eyes")
     @Test fun food() = camera("food", CameraMode.GUIDED, "c_food", Shots.food, Cue.HOLD, cueText = "Perfect. Hold the phone still")
     @Test fun moreSettings() {
         var settings = CameraSettings()
         var app = AppSettings()
-        camera("more", CameraMode.PHOTO, "a_casual", more = true, app = AppSettings(level = true), tilt = Tilt(4f, 0f), settings = CameraSettings(grid = true), onSettings = { settings = it }, onApp = { app = it })
+        camera("more", CameraMode.PHOTO, "s_cup", more = true, app = AppSettings(level = true), tilt = Tilt(4f, 0f), settings = CameraSettings(grid = true), onSettings = { settings = it }, onApp = { app = it })
         compose.onNodeWithText("1:1").performClick()
         assertEquals(true, settings.square)
         compose.onNodeWithText("Warm").performScrollTo().performClick()
@@ -218,22 +316,22 @@ class ShowcaseTest {
     }
     @Test fun moreVideoSettings() {
         var app = AppSettings()
-        camera("more-video", CameraMode.VIDEO, "a_candid", more = true, able = limits.copy(videoSizes = VideoSize.entries.toSet(), smooth60 = true, steadyVideo = true), onApp = { app = it })
+        camera("more-video", CameraMode.VIDEO, "s_shades", more = true, able = limits.copy(videoSizes = VideoSize.entries.toSet(), smooth60 = true, steadyVideo = true), onApp = { app = it })
         compose.onNodeWithText("4K").performClick()
         assertEquals(VideoSize.UHD, app.videoSize)
     }
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallMore() = camera("small-more", CameraMode.PHOTO, "a_portrait", more = true, language = Language.HINDI)
-    @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "a_portrait", settings = CameraSettings(square = true, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
+    @Test fun smallMore() = camera("small-more", CameraMode.PHOTO, "s_portrait", more = true, language = Language.HINDI)
+    @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "s_portrait", settings = CameraSettings(square = true, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
     @Test fun photoDuringVideo() {
         var count = 0
-        camera("video-photo", CameraMode.VIDEO, "a_candid", recording = RecordingState(8), onSnapshot = { count++ })
+        camera("video-photo", CameraMode.VIDEO, "s_shades", recording = RecordingState(8), onSnapshot = { count++ })
         compose.onNode(hasContentDescription("Take a photo too")).performClick()
         assertEquals(1, count)
     }
-    @Test fun videoFlipped() = camera("video-flipped", CameraMode.VIDEO, "b_portrait", recording = RecordingState(19))
+    @Test fun videoFlipped() = camera("video-flipped", CameraMode.VIDEO, "s_head", recording = RecordingState(19))
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallVideo() = camera("small-video", CameraMode.VIDEO, "b_portrait", able = CameraLimits(1f..4f, -6..6, true))
+    @Test fun smallVideo() = camera("small-video", CameraMode.VIDEO, "s_head", able = CameraLimits(1f..4f, -6..6, true))
 
     @Test fun shutterTapAndHold() {
         val events = mutableListOf<String>()
@@ -267,14 +365,14 @@ class ShowcaseTest {
 
     @Test fun tipAsk() {
         val answers = mutableListOf<Boolean>()
-        camera("tip-ask", CameraMode.PHOTO, "a_full", tip = zoomTip, onTip = { answers += it })
+        camera("tip-ask", CameraMode.PHOTO, "s_cross", tip = zoomTip, onTip = { answers += it })
         compose.onNodeWithText("Use").performClick()
         compose.onNode(hasContentDescription("Not now")).performClick()
         assertEquals(listOf(true, false), answers)
     }
     @Test fun tipAuto() {
         val answers = mutableListOf<Boolean>()
-        camera("tip-auto", CameraMode.PHOTO, "a_full", tip = zoomTip, tipDone = true, settings = CameraSettings(zoom = 2f), onTip = { answers += it })
+        camera("tip-auto", CameraMode.PHOTO, "s_cross", tip = zoomTip, tipDone = true, settings = CameraSettings(zoom = 2f), onTip = { answers += it })
         compose.onNodeWithText("Undo").performClick()
         assertEquals(listOf(false), answers)
     }
@@ -296,56 +394,64 @@ class ShowcaseTest {
 
     @Test fun scanLook() {
         val actions = mutableListOf<ScanAction>()
-        camera("scan", CameraMode.GUIDED, "a_casual", scan = ScanView.Looking(List(12) { it < 7 }, 7, Txt("I see: plants", "")), onScan = { actions += it })
+        camera("scan", CameraMode.GUIDED, "s_cup", scan = ScanView.Looking(List(12) { it < 7 }, 7, Txt("I see: plants", "")), onScan = { actions += it })
         compose.onNodeWithText("Show the plan now").performClick()
         compose.onNodeWithText("Skip").performClick()
         assertEquals(listOf(ScanAction.FINISH, ScanAction.CLOSE), actions)
     }
     @Test fun scanPlan() {
         val actions = mutableListOf<ScanAction>()
-        camera("scan-plan", CameraMode.GUIDED, "a_casual", scan = ScanView.Ready(cafe()), onScan = { actions += it })
+        camera("scan-plan", CameraMode.GUIDED, "s_cup", scan = ScanView.Ready(cafe()), onScan = { actions += it })
         compose.onNodeWithText("Show me").performClick()
         assertEquals(listOf(ScanAction.TURN), actions)
     }
-    @Test fun scanTurn() = camera("scan-turn", CameraMode.GUIDED, "a_casual", scan = ScanView.Turning(64, false))
+    @Test fun scanPoses() {
+        val chosen = mutableListOf<Suggestion>()
+        camera("scan-poses", CameraMode.GUIDED, "s_cup", scan = ScanView.Ready(cafe()), canPose = true, occasion = Occasion.CAFE, onPose = { chosen += it })
+        compose.onNodeWithText("Edge of the chair").performClick()
+        assertEquals("the chair of the cafe", 9, chosen.single().direction)
+    }
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallScanPlan() = camera("small-scan-plan", CameraMode.GUIDED, "a_portrait", scan = ScanView.Ready(cafe()), language = Language.HINDI)
+    @Test fun smallScanPoses() = camera("small-scan-poses", CameraMode.GUIDED, "s_portrait", scan = ScanView.Ready(cafe()), canPose = true, language = Language.HINDI)
+    @Test fun scanTurn() = camera("scan-turn", CameraMode.GUIDED, "s_cup", scan = ScanView.Turning(64, false))
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallScan() = camera("small-scan", CameraMode.PHOTO, "a_portrait", scan = ScanView.Looking(List(12) { it < 3 }, 3, null))
+    @Test fun smallScanPlan() = camera("small-scan-plan", CameraMode.GUIDED, "s_portrait", scan = ScanView.Ready(cafe()), language = Language.HINDI)
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallScan() = camera("small-scan", CameraMode.PHOTO, "s_portrait", scan = ScanView.Looking(List(12) { it < 3 }, 3, null))
 
     @Test fun removeTheLight() = camera(
-        "light-behind", CameraMode.GUIDED, "a_casual", cue = Cue.REMOVE_LIGHT, mark = Offset(0.12f, 0.2f),
+        "light-behind", CameraMode.GUIDED, "s_cup", cue = Cue.REMOVE_LIGHT, mark = Offset(0.12f, 0.2f),
         cueText = words(Cue.REMOVE_LIGHT, BrightSpot(0.12f, 0.2f, 0.05f), Around()),
     )
     @Test fun nightMode() {
         var settings = CameraSettings()
-        camera("night", CameraMode.GUIDED, "a_full", Shots.full, Cue.USE_LIGHT, dark = true, onSettings = { settings = it },
+        camera("night", CameraMode.GUIDED, "s_cross", Shots.full, Cue.USE_LIGHT, dark = true, onSettings = { settings = it },
             cueText = words(Cue.USE_LIGHT, around = Around(late = true, things = setOf(Thing.ROOM), nightMode = true)))
         compose.onNodeWithText("Night mode is on").performClick()
         assertEquals(false, settings.night)
     }
     @Test fun manualPhoto() {
         val changes = mutableListOf<Boolean>()
-        camera("manual", CameraMode.GUIDED, "a_portrait", cue = Cue.HOLD, autoPhoto = false, cueText = "Perfect. Take the photo now", onAutoPhoto = { changes += it })
+        camera("manual", CameraMode.GUIDED, "s_portrait", cue = Cue.HOLD, autoPhoto = false, cueText = "Perfect. Take the photo now", onAutoPhoto = { changes += it })
         compose.onNode(hasContentDescription("Automatic photo")).performClick()
         assertEquals(listOf(true), changes)
     }
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallNight() = camera("small-night", CameraMode.PHOTO, "a_portrait", dark = true,
+    @Test fun smallNight() = camera("small-night", CameraMode.PHOTO, "s_portrait", dark = true,
         tip = Tip(TipKind.LIGHT_BEHIND, Txt("Bright light behind you, on the left. Turn it off", ""), Txt("Or move the phone until that light is not in the picture", ""), null))
 
-    @Test fun findPlace() = camera("place", CameraMode.GUIDED, "a_casual", place = PlaceScore(88, Txt("Good light and a clean background", "")))
-    @Test fun friendMode() = camera("friend", CameraMode.GUIDED, "a_full", Shots.full, Cue.SHOW_FEET, friend = true)
+    @Test fun findPlace() = camera("place", CameraMode.GUIDED, "s_cup", place = PlaceScore(88, Txt("Good light and a clean background", "")))
+    @Test fun friendMode() = camera("friend", CameraMode.GUIDED, "s_cross", Shots.full, Cue.SHOW_FEET, friend = true)
     @Test fun outfitAdvice() {
         var skipped = 0
-        camera("advice", CameraMode.GUIDED, "b_formal", Shots.formal, Cue.PLAIN_CLOTHES, onSkip = { skipped++ })
+        camera("advice", CameraMode.GUIDED, "s_crossed", Shots.formal, Cue.PLAIN_CLOTHES, onSkip = { skipped++ })
         compose.onNodeWithText("Skip this").performClick()
         assertEquals(1, skipped)
     }
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallPlace() = camera("small-place", CameraMode.GUIDED, "a_portrait", place = PlaceScore(52, Txt("Too dark. Go near a window", "")))
+    @Test fun smallPlace() = camera("small-place", CameraMode.GUIDED, "s_portrait", place = PlaceScore(52, Txt("Too dark. Go near a window", "")))
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallTip() = camera("small-tip", CameraMode.PHOTO, "a_portrait", tip = zoomTip)
+    @Test fun smallTip() = camera("small-tip", CameraMode.PHOTO, "s_portrait", tip = zoomTip)
 
     @Test fun homeWithoutSuggestions() {
         home("home-plain", en, suggestions = false)
@@ -377,7 +483,7 @@ class ShowcaseTest {
     @Test fun editor() {
         compose.setContent {
             CameraTheme {
-                EditScreen(BitmapFactory.decodeFile(art("a_candid").path), false, en, {}, {}, Edits().with(Look.WARM))
+                EditScreen(BitmapFactory.decodeFile(art("s_shades").path), false, en, {}, {}, Edits().with(Look.WARM))
             }
         }
         shoot("edit")
@@ -405,13 +511,13 @@ class ShowcaseTest {
             TextLayer("Sunday, slowly", ink, 0.5f, 0.8f, 0.11f),
         )
         compose.setContent {
-            CameraTheme { EditScreen(BitmapFactory.decodeFile(art("a_casual").path), false, en, {}, {}, Edits(layers = layers), EditTool.STICKER, real = true) }
+            CameraTheme { EditScreen(BitmapFactory.decodeFile(art("s_cup").path), false, en, {}, {}, Edits(layers = layers), EditTool.STICKER, real = true) }
         }
         shoot("edit-story")
     }
 
     @Test fun review() {
-        compose.setContent { CameraTheme { ReviewScreen(listOf(art("b_portrait"), art("a_portrait"), art("a_candid")), 1, Shots.portrait, Pack.MATRIMONY, en, {}, {}) } }
+        compose.setContent { CameraTheme { ReviewScreen(listOf(art("s_head"), art("s_portrait"), art("s_shades")), 1, Shots.portrait, Pack.MATRIMONY, en, {}, {}) } }
         waitForPhoto("Portrait")
         shoot("review")
     }
@@ -421,8 +527,8 @@ class ShowcaseTest {
     @Test fun smallHome() = home("small-home", en)
 
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallGuided() = camera("small-guided", CameraMode.GUIDED, "a_portrait", cue = Cue.FACE_THE_LIGHT)
+    @Test fun smallGuided() = camera("small-guided", CameraMode.GUIDED, "s_portrait", cue = Cue.FACE_THE_LIGHT)
 
     @Config(qualifiers = "w360dp-h640dp-320dpi")
-    @Test fun smallPro() = camera("small-pro", CameraMode.PRO, "b_portrait", able = CameraLimits(1f..4f, -6..6, true))
+    @Test fun smallPro() = camera("small-pro", CameraMode.PRO, "s_head", able = CameraLimits(1f..4f, -6..6, true))
 }

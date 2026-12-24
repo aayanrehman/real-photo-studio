@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><script type=module>
+const NAMES=['s_lapels','s_cross','s_shades','s_window','s_crossed','s_chair','p_saree','s_walk','p_cuff','p_shoulder','p_diya','s_cup','s_stoop','s_brick','c_couple','s_line'];
+const log=t=>fetch('/log',{method:'POST',body:t});
+try{
+const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+const depth=await T.pipeline('depth-estimation','onnx-community/depth-anything-v2-small',{dtype:'q8',device:'wasm'});
+await log('depth model ready');
+const v=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+const f=await v.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+const seg=await v.ImageSegmenter.createFromOptions(f,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+for(const n of NAMES){const t0=performance.now();const i=new Image();i.src='/in/'+n+'.jpg';await i.decode();
+ const r=await depth('http://127.0.0.1:8793/in/'+n+'.jpg');const d=r.predicted_depth;const [h,w]=d.dims.slice(-2);
+ const head=new Int32Array([w,h]);await fetch('/raw/'+n+'.depth',{method:'POST',body:new Blob([head,new Float32Array(d.data)])});
+ const s=seg.segment(i);const M=s.confidenceMasks,W=M[0].width,H=M[0].height;const parts=[new Int32Array([W,H,M.length])];for(const m of M)parts.push(m.getAsFloat32Array().slice());await fetch('/raw/'+n+'.seg',{method:'POST',body:new Blob(parts)});s.close?.();
+ await log(n+' depth '+w+'x'+h+' seg '+W+'x'+H+'x'+M.length+' '+Math.round(performance.now()-t0)+' ms')}
+await log('DONE');
+}catch(e){await log('ERR '+e+' '+(e.stack||''))}
+</script>

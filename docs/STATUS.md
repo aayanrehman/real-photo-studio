@@ -1,6 +1,6 @@
 # Status
 
-Date: 2026-12-22
+Date: 2026-12-24
 
 ## The app can
 
@@ -11,12 +11,25 @@ Date: 2026-12-22
 - Food: the angle of the phone, and the light. Product: distance and background. View: a level horizon, and the sky.
 - The app sees two people or a group, and it changes the rules alone.
 
+**Poses**
+- Select the occasion: city street, café, night out, travel, couple, friends, profile photo, weddings and festivals.
+- **Scan this place** recommends poses for that occasion and that place. It gives the reason: "I saw a seat here". It shows you where to turn.
+- Each pose has four steps: place, body, hands, face. The app says one step at a time.
+- The example photo stays in the corner. Tap it to make it large.
+- The live picture shows a 3D outline of the pose. Move into it. The outline becomes green when all is correct.
+- One yellow mark shows the part to correct.
+- "Next" goes to the next step.
+- 16 poses, and each has a photo. "Couple" and "Friends" have one pose each. Four poses show traditional Indian clothes.
+- Group: a ring on the person who must change. Food and pet: a gauge shows the angle of the phone. View: a line shows the horizon.
+- You can turn the outline and the marks off in the settings.
+- 15 new example photos show mixed people in New York street style. They are also the covers in Home, Ideas and Shoots.
+
 **Guide**
 - **Scan this place**: turn once in a circle. The app maps the light, the background, the colors and the things. Then it gives a plan for that place: light, background, clothes, pose. It shows you where to turn.
 - Say what is wrong here, not general words: "Bright light behind you, on the left. Turn it off". A ring shows that light.
 - Give a different solution when the first one does not help.
 - Take the photo automatically, or only when you press the button. The "Auto" switch is next to the button.
-- Guide 5 shoots: matrimony (5 photos), LinkedIn, dating, everyday, passport.
+- Guide 7 shoots: everyday, dating, LinkedIn, family and friends, matrimony (5 photos), sell online, passport.
 - Check light, position, head, shoulders, hands and feet. Check clothes and background for formal photos.
 - Take 3 photos and choose the best. You can choose a different one.
 - Speak in English or Hindi. Speak to you, or to a friend who holds the phone.
@@ -61,11 +74,13 @@ Date: 2026-12-22
 ## Not tested
 
 - **We did not test the app on a real phone.** Tests on the laptop check the rules and draw the screens. They do not run the camera, the rules for real groups, pets or food, the paper scanner, the background cut on the phone, the scan, night mode, the signature on the phone, RAW, the moon photos, or payments.
+- The app does not check all parts of a pose. It checks face, head, shoulders, distance and light. It checks the arms only in some poses. It cannot see, for example, crossed ankles.
 - The limits for light, pose, clothes and place are estimates. No person measured them with real photos.
 - The clothes check sees patterns and color. It does not know if a shirt is formal.
 
 ## Limits
 
+- The app file is 50 MB (before: 79 MB). Old 32-bit phones use a different file (46 MB). Most of it is the photo models and the signature library.
 - The app knows about 25 types of things, such as a shelf, laundry, plants or stairs. It can miss one. It does not know a window: it sees strong light, and the hour tells if it is a window or a lamp.
 - Night mode needs a phone that you hold still for some seconds.
 - The background cut is not perfect at hair and at objects near the person.
@@ -83,7 +98,7 @@ Date: 2026-12-22
 - Ultra HDR, and the special camera modes of each phone company.
 - AI that **makes** new pictures: a scene from your words, a moving photo, removal of an object. This needs a paid server.
 - Friends, chat and a feed. They need a server.
-- More languages, and packs for festivals.
+- More languages.
 - Three ideas have no example picture: evening light, noon shade, lamp.
 
 ## Next
@@ -96,4 +111,4 @@ Date: 2026-12-22
 
 Camera frame → face, body, light, background and things → one cue → voice → photo → signature.
 
-The rules are in `director/Director.kt`. The words for each situation are in `director/Around.kt`. The plan is in `director/RoomScan.kt`. The tips are in `ui/Tips.kt`. Change the photos in `shoot/Shots.kt`.
+The rules are in `director/Director.kt`. The marks are in `director/Stencil.kt`. The poses are in `shoot/Guides.kt`. The steps are in `director/Coach.kt`. The recommendations are in `director/Scene.kt`. The words for each situation are in `director/Around.kt`. The plan is in `director/RoomScan.kt`. The tips are in `ui/Tips.kt`. Change the photos in `shoot/Shots.kt`.

@@ -1,0 +1,9 @@
+param([string]$page,[int]$seconds=200)
+$o=Split-Path $MyInvocation.MyCommand.Path; $l=New-Object Net.HttpListener; $l.Prefixes.Add('http://127.0.0.1:8793/'); $l.Start()
+$p=Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" -ArgumentList '--headless=new','--no-first-run',"--user-data-dir=`"$o\profile`"",'--remote-debugging-port=0',"http://127.0.0.1:8793/$page" -PassThru -WindowStyle Hidden
+$end=(Get-Date).AddSeconds($seconds); $done=$false
+while(-not $done -and (Get-Date) -lt $end){ $a=$l.BeginGetContext($null,$null); if(-not $a.AsyncWaitHandle.WaitOne(1000*[Math]::Max(1,[int]($end-(Get-Date)).TotalSeconds))){ 'time is over'; break }
+ $c=$l.EndGetContext($a); $u=$c.Request.Url.AbsolutePath.TrimStart('/'); try{
+ if($c.Request.HttpMethod -eq 'POST'){ $m=New-Object IO.MemoryStream; $c.Request.InputStream.CopyTo($m); if($u -eq 'log'){ $t=[Text.Encoding]::UTF8.GetString($m.ToArray()); $t; if($t -match '^(DONE|ERR)'){$done=$true} } elseif($u -match '^(raw|out)/[\w.-]+$'){ [IO.File]::WriteAllBytes("$o\$($u.Replace('/','\'))",$m.ToArray()) } }
+ elseif($u -match '^[\w./-]+$' -and $u -notmatch '\.\.' -and (Test-Path "$o\$u" -PathType Leaf)){ $b=[IO.File]::ReadAllBytes("$o\$u"); $c.Response.ContentType=$(if($u -match 'html$'){'text/html; charset=utf-8'}elseif($u -match 'jpg$'){'image/jpeg'}else{'application/octet-stream'}); $c.Response.OutputStream.Write($b,0,$b.Length) } else { $c.Response.StatusCode=404 } }catch{ "server: $_" }; $c.Response.Close() }
+$l.Stop(); Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ? { $_.CommandLine -like "*$o\profile*" } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

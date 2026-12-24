@@ -46,6 +46,10 @@ data class RoomPlan(
     /** The strongest light, or null when the light is the same everywhere. */
     val light: Int?,
     val items: List<PlanItem>,
+    /** What the camera saw in each direction. */
+    val looks: List<RoomLook?> = emptyList(),
+    val outside: Boolean = false,
+    val late: Boolean = false,
 ) {
     val score: Int get() = scores[best] ?: 0
 }
@@ -92,7 +96,7 @@ class RoomScan {
         val light = brightest.takeIf { looks[it]!!.level - usual > 1f }
         val outside = outside(known.flatMap { it.things }, usual) == true
         val view = PlanView(looks, best, scores, light, outside, late, plain, usual, looks[best]!!, behindCamera(looks, best))
-        return RoomPlan(best, scores, light, listOfNotNull(view.lightItem(), view.backgroundItem(), view.clothesItem(), view.poseItem(), view.cameraItem()))
+        return RoomPlan(best, scores, light, listOfNotNull(view.lightItem(), view.backgroundItem(), view.clothesItem(), view.poseItem(), view.cameraItem()), looks, outside, late)
     }
 
     companion object {

@@ -38,6 +38,8 @@ The check page loads [@contentauth/c2pa-web](https://github.com/contentauth/c2pa
 
 shadcn/ui is for the web. We wrote its component style again in `ui/Components.kt`. No shadcn/ui code is in the app.
 
-The `agy` agent (Gemini) made the color, font and motion direction, and the example people and the moon in `res/drawable-nodpi`. The people are not real. We drew the background scenes `bg_*` with code.
+The `agy` agent (Gemini) made the color, font and motion direction, and the older example people (`p_*`, `b_*`, `c_*`) and the moon in `res/drawable-nodpi`. OpenAI Codex made the newer example people (`s_*`). The people are not real. We drew the background scenes `bg_*` with code.
 
 The masks in `app/src/test/resources/masks` are from the [MediaPipe](https://github.com/google-ai-edge/mediapipe) selfie model (Apache-2.0). Only the tests use them.
+
+We made the 3D pose outlines (`o_*.webp`) from our own example photos, with [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) (Apache-2.0) and the MediaPipe multiclass selfie model. Another project lists that model as Apache-2.0. We did not find the license page from Google. The models are not in the app. The tool is in `design/outlines`.

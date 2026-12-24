@@ -28,31 +28,31 @@ data class Shot(
 object Shots {
     val portrait = Shot(
         ShotSpec("portrait", 0.28f..0.48f, 0.28f..0.52f, 0f..12f, wantsSmile = true),
-        Txt("Portrait", "पोर्ट्रेट"), Txt("Plain top. Face a window.", "सादे कपड़े। खिड़की की तरफ़ मुँह।"), R.drawable.a_portrait,
+        Txt("Portrait", "पोर्ट्रेट"), Txt("Plain top. Face a window.", "सादे कपड़े। खिड़की की तरफ़ मुँह।"), R.drawable.s_portrait,
     )
     val formal = Shot(
         ShotSpec("formal", 0.18f..0.34f, 0.20f..0.45f, 0f..14f, wantsSmile = false, plainBackground = true, plainClothes = true),
-        Txt("Formal", "फ़ॉर्मल"), Txt("Blazer or shirt. Plain wall.", "ब्लेज़र या शर्ट। सादी दीवार।"), R.drawable.b_formal,
+        Txt("Formal", "फ़ॉर्मल"), Txt("Blazer or shirt. Plain wall.", "ब्लेज़र या शर्ट। सादी दीवार।"), R.drawable.s_crossed,
     )
     val candid = Shot(
         ShotSpec("candid", 0.16f..0.34f, 0.20f..0.48f, 10f..35f, wantsSmile = true),
-        Txt("Candid", "कैंडिड"), Txt("Look a little to one side.", "थोड़ा एक तरफ़ देखिए।"), R.drawable.a_candid,
+        Txt("Candid", "कैंडिड"), Txt("Look a little to one side.", "थोड़ा एक तरफ़ देखिए।"), R.drawable.s_shades,
     )
     val full = Shot(
         ShotSpec("full", 0.08f..0.15f, 0.10f..0.35f, 0f..20f, wantsSmile = false, fullBody = true),
-        Txt("Full length", "फ़ुल लेंथ"), Txt("Prop up the phone. Step back.", "फ़ोन टिकाइए। पीछे जाइए।"), R.drawable.a_full,
+        Txt("Full length", "फ़ुल लेंथ"), Txt("Prop up the phone. Step back.", "फ़ोन टिकाइए। पीछे जाइए।"), R.drawable.s_cross,
     )
     val casual = Shot(
         ShotSpec("casual", 0.16f..0.34f, 0.20f..0.48f, 0f..20f, wantsSmile = true),
-        Txt("Casual", "कैज़ुअल"), Txt("A place that you like.", "अपनी पसंद की जगह।"), R.drawable.a_casual,
+        Txt("Casual", "कैज़ुअल"), Txt("A place that you like.", "अपनी पसंद की जगह।"), R.drawable.s_cup,
     )
     val traditional = Shot(
         ShotSpec("traditional", 0.08f..0.18f, 0.10f..0.35f, 0f..18f, wantsSmile = true, fullBody = true),
-        Txt("Traditional", "पारंपरिक"), Txt("Kurta or saree. Open space.", "कुर्ता या साड़ी। खुली जगह।"), R.drawable.b_full,
+        Txt("Traditional", "पारंपरिक"), Txt("Your best traditional clothes. Open space.", "अपने सबसे अच्छे पारंपरिक कपड़े। खुली जगह।"), R.drawable.b_full,
     )
     val headshot = Shot(
         ShotSpec("headshot", 0.30f..0.48f, 0.30f..0.50f, 0f..10f, wantsSmile = true, plainBackground = true),
-        Txt("Headshot", "हेडशॉट"), Txt("Shoulders in. Soft smile.", "कंधे दिखें। हल्की मुस्कान।"), R.drawable.b_portrait,
+        Txt("Headshot", "हेडशॉट"), Txt("Shoulders in. Soft smile.", "कंधे दिखें। हल्की मुस्कान।"), R.drawable.s_head,
     )
     val passport = Shot(
         ShotSpec("passport", 0.44f..0.60f, 0.38f..0.55f, 0f..5f, wantsSmile = false, plainBackground = true),
@@ -65,7 +65,7 @@ object Shots {
     )
     val group = Shot(
         ShotSpec("group", 0.07f..0.26f, 0.18f..0.55f, 0f..28f, wantsSmile = true, subject = Subject.GROUP),
-        Txt("Group", "ग्रुप"), Txt("Tall people behind. All look here.", "लंबे लोग पीछे। सब यहाँ देखें।"), R.drawable.c_group,
+        Txt("Group", "ग्रुप"), Txt("Tall people behind. All look here.", "लंबे लोग पीछे। सब यहाँ देखें।"), R.drawable.s_line,
     )
     val child = Shot(
         ShotSpec("child", 0.12f..0.50f, 0.15f..0.65f, 0f..90f, wantsSmile = false, subject = Subject.CHILD),
@@ -101,38 +101,38 @@ object Shots {
         Subject.THING -> product
         Subject.PLACE -> view
     }
-    fun byId(id: String?) = all.find { it.id == id }
+    fun byId(id: String?) = all.find { it.id == id } ?: guideOf(id)?.shot
 }
 
 /** A set of photos for one purpose. */
 enum class Pack(val title: Txt, val detail: Txt, @DrawableRes val cover: Int, val shots: List<Shot>) {
-    MATRIMONY(
-        Txt("Matrimony", "शादी प्रोफ़ाइल"), Txt("The five photos that families look for", "वे पाँच तस्वीरें जो परिवार देखते हैं"),
-        R.drawable.a_full, listOf(Shots.portrait, Shots.traditional, Shots.formal, Shots.casual, Shots.full),
-    ),
-    WORK(
-        Txt("LinkedIn and résumé", "लिंक्डइन और रिज़्यूमे"), Txt("Clear, confident, professional", "साफ़, आत्मविश्वासी, प्रोफ़ेशनल"),
-        R.drawable.b_formal, listOf(Shots.headshot, Shots.formal),
+    EVERYDAY(
+        Txt("Everyday", "रोज़मर्रा"), Txt("Good photos for any day", "किसी भी दिन के लिए अच्छी तस्वीरें"),
+        R.drawable.s_hero, listOf(Shots.casual, Shots.candid, Shots.portrait),
     ),
     DATING(
         Txt("Dating profile", "डेटिंग प्रोफ़ाइल"), Txt("Relaxed photos that look like you", "सहज तस्वीरें, बिल्कुल आप जैसी"),
-        R.drawable.a_candid, listOf(Shots.portrait, Shots.candid, Shots.casual, Shots.full),
+        R.drawable.s_shades, listOf(Shots.portrait, Shots.candid, Shots.casual, Shots.full),
+    ),
+    WORK(
+        Txt("LinkedIn and résumé", "लिंक्डइन और रिज़्यूमे"), Txt("Clear, confident, professional", "साफ़, आत्मविश्वासी, प्रोफ़ेशनल"),
+        R.drawable.s_crossed, listOf(Shots.headshot, Shots.formal),
     ),
     FAMILY(
         Txt("Family and friends", "परिवार और दोस्त"), Txt("Couple, group and children", "जोड़ी, ग्रुप और बच्चे"),
-        R.drawable.c_group, listOf(Shots.group, Shots.couple, Shots.child),
+        R.drawable.s_line, listOf(Shots.group, Shots.couple, Shots.child),
+    ),
+    MATRIMONY(
+        Txt("Matrimony", "शादी प्रोफ़ाइल"), Txt("The five photos that families look for", "वे पाँच तस्वीरें जो परिवार देखते हैं"),
+        R.drawable.p_saree, listOf(Shots.portrait, Shots.traditional, Shots.formal, Shots.casual, Shots.full),
     ),
     SHOP(
         Txt("Sell online", "ऑनलाइन बेचें"), Txt("Clean photos of products and food", "प्रोडक्ट और खाने की साफ़ तस्वीरें"),
         R.drawable.c_food, listOf(Shots.product, Shots.food),
     ),
-    EVERYDAY(
-        Txt("Everyday", "रोज़मर्रा"), Txt("Good photos for any day", "किसी भी दिन के लिए अच्छी तस्वीरें"),
-        R.drawable.a_casual, listOf(Shots.casual, Shots.candid, Shots.portrait),
-    ),
     PASSPORT(
         Txt("Passport and ID", "पासपोर्ट और आईडी"), Txt("Straight face, plain background", "सीधा चेहरा, सादा बैकग्राउंड"),
-        R.drawable.b_portrait, listOf(Shots.passport),
+        R.drawable.s_head, listOf(Shots.passport),
     ),
 }
 

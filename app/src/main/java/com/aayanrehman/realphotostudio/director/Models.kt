@@ -74,7 +74,14 @@ data class ShotSpec(
     val pose: ArmPose? = null,
     val lightSide: Float? = null,
     val subject: Subject = Subject.PERSON,
-)
+    /** The tilt of the head in degrees. Below zero, the person looks down. */
+    val pitch: ClosedFloatingPointRange<Float> = -12f..12f,
+    /** A hand at the chin or in the hair is a part of the pose. */
+    val handsNearFace: Boolean = false,
+) {
+    /** The eyes look almost closed when a person looks down at the hands. */
+    val looksDown: Boolean get() = pitch.endInclusive < 0f
+}
 
 enum class Language { ENGLISH, HINDI }
 
@@ -109,8 +116,8 @@ enum class Cue(private val english: String, private val hindi: String) {
     OTHER_COLOR("Your clothes match the wall. Try another color", "कपड़े दीवार जैसे हैं। दूसरा रंग पहनिए"),
     LEVEL_SHOULDERS("Relax. Keep your shoulders level", "आराम से। कंधे बराबर रखिए"),
     HANDS_DOWN("Move your hands away from your face", "हाथ चेहरे से दूर रखिए"),
-    LEFT_ARM("Move your left arm as in the picture", "बायाँ हाथ तस्वीर जैसा कीजिए"),
-    RIGHT_ARM("Move your right arm as in the picture", "दायाँ हाथ तस्वीर जैसा कीजिए"),
+    LEFT_ARM("Left arm: match the small photo", "बायाँ हाथ छोटी फ़ोटो जैसा कीजिए"),
+    RIGHT_ARM("Right arm: match the small photo", "दायाँ हाथ छोटी फ़ोटो जैसा कीजिए"),
     LEVEL_HEAD("Keep your head straight", "सिर सीधा रखिए"),
     CHIN_DOWN("Chin down a little", "ठुड्डी थोड़ी नीचे"),
     CHIN_UP("Chin up a little", "ठुड्डी थोड़ी ऊपर"),

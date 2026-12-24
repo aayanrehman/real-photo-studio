@@ -18,8 +18,14 @@ android {
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
             .standardOutput.asText.get().trim().toInt()
         versionName = "0.1.$versionCode"
-        // Real phones only. This keeps the app file small.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // One file for new phones and one for old 32-bit phones. Each file has only the code for its phone.
+    splits.abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a")
+        isUniversalApk = false
     }
 
     buildFeatures {
@@ -40,6 +46,10 @@ android {
     packaging {
         // Compressed libraries make the download much smaller.
         jniLibs.useLegacyPackaging = true
+        dex.useLegacyPackaging = true
+        // Libraries for computers, and tables for a signature type that the app does not use.
+        resources.excludes += listOf("aix", "darwin", "dragonflybsd", "freebsd", "linux", "openbsd", "sunos", "win32").map { "com/sun/jna/$it-*/**" }
+        resources.excludes += "org/bouncycastle/pqc/**/*.properties"
         resources.excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/{AL2.0,LGPL2.1,LICENSE.md,NOTICE.md}")
     }
 

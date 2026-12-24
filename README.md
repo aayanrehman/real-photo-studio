@@ -28,7 +28,7 @@ It is also a full camera: photo with an automatic night mode, video with a camer
 .\gradlew.bat testDebugUnitTest assembleRelease
 ```
 
-The app file is `app/build/outputs/apk/release/app-release.apk`.
+The app file is `app/build/outputs/apk/release/app-arm64-v8a-release.apk`. For old 32-bit phones, use `app-armeabi-v7a-release.apk`.
 
 ## Test on a phone
 

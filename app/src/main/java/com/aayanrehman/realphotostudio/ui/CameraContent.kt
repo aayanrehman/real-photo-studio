@@ -82,6 +82,19 @@ import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.codeKind
 import com.aayanrehman.realphotostudio.camera.codeLabel
 import com.aayanrehman.realphotostudio.director.Cue
+import com.aayanrehman.realphotostudio.director.FRAME_WIDTH
+import com.aayanrehman.realphotostudio.director.FrameReading
+import com.aayanrehman.realphotostudio.director.Mark
+import com.aayanrehman.realphotostudio.director.ShotSpec
+import com.aayanrehman.realphotostudio.director.Stencil
+import com.aayanrehman.realphotostudio.director.Tone
+import com.aayanrehman.realphotostudio.director.stencil
+import com.aayanrehman.realphotostudio.shoot.Occasion
+import com.aayanrehman.realphotostudio.shoot.PoseGuide
+import com.aayanrehman.realphotostudio.director.GuideStep
+import com.aayanrehman.realphotostudio.director.Suggestion
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.width
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.PlaceScore
@@ -151,6 +164,16 @@ fun CameraContent(
     settings: CameraSettings,
     limits: CameraLimits,
     language: Language,
+    /** What the camera sees now. The marks follow it. */
+    reading: FrameReading? = null,
+    /** The pose with fixed steps, or null for a usual photo. */
+    guide: PoseGuide? = null,
+    onStep: (GuideStep) -> Unit = {},
+    onNext: () -> Unit = {},
+    /** The plan of the place also shows poses. Then the user selects one with [onPose]. */
+    canPose: Boolean = false,
+    occasion: Occasion? = null,
+    onPose: (Suggestion) -> Unit = {},
     problem: String? = null,
     countdown: Int = 0,
     idea: Idea? = null,
@@ -252,24 +275,28 @@ fun CameraContent(
             }
             Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
                 if (mode == CameraMode.GUIDED && countdown == 0 && place == null && scan == null) {
-                    val ready = state.cue == Cue.HOLD && problem == null
-                    val color by animateColorAsState(if (ready) Ready else Color.White, tween(220), label = "outline")
-                    if (!sideways) SubjectGuide(shot.spec, color.copy(alpha = if (ready) 0.95f else 0.55f), Modifier.fillMaxSize().clip(PanelShape), dashed = !ready)
+                    if (!sideways && app.stencil && problem == null && busy == null) {
+                        // During an instruction there is only the outline, or the frame. It becomes green when the pose is ready.
+                        val shown = if (state.instruct) Cue.FIND_FACE else state.cue
+                        val drawing = remember(shot.spec, reading, shown) { stencil(shot.spec, reading, shown) }
+                        if (guide != null) PoseOutline(guide.outline, mirror = reading?.around?.mirror == true, quiet = !state.instruct && !drawing.ready, ready = drawing.ready, Modifier.fillMaxSize().clip(PanelShape))
+                        // The outline shows the place. A frame around it is too much.
+                        StencilView(if (guide == null) drawing else drawing.copy(marks = drawing.marks.filter { it !is Mark.Corners }), Modifier.fillMaxSize().clip(PanelShape))
+                    }
+                }
+                if (mode == CameraMode.MOON && busy == null && (moon == MoonStep.FIND || moon == MoonStep.CENTER)) {
+                    StencilView(MoonPlace, Modifier.fillMaxSize().clip(PanelShape))
                 }
                 if (mark != null && scan == null && busy == null) LightMark(if (tall) mark.copy(x = (mark.x - 0.5f) * 4 / 3 + 0.5f) else mark)
-                if (reference != null) {
-                    Photo(
-                        reference, language.pick("The photo to copy", "जिस फ़ोटो जैसा पोज़ चाहिए"), 4, ContentScale.Crop,
-                        Modifier.align(Alignment.TopEnd).padding(12.dp).size(84.dp, 112.dp).clip(RoundedCornerShape(14.dp))
-                            .border(2.dp, Color.White, RoundedCornerShape(14.dp)),
-                    )
-                }
+                if ((reference != null || guide != null) && scan == null) Example(reference, guide, language, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 if (dark && scan == null && busy == null && idea == null && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
                     NightChip(settings.night && settings.flash != Flash.ON, language, glass, Modifier.align(Alignment.TopStart).padding(12.dp)) {
                         onSettings(settings.copy(night = it, flash = if (it && settings.flash == Flash.ON) Flash.OFF else settings.flash))
                     }
                 }
-                if (settings.locked && scan == null && busy == null) LockChip(language, glass, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                // The example picture is in the corner on the right.
+                val lockPlace = if (guide != null || reference != null) Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 68.dp) else Modifier.align(Alignment.TopEnd).padding(12.dp)
+                if (settings.locked && scan == null && busy == null) LockChip(language, glass, lockPlace)
                 if (idea != null && scan == null) {
                     QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
                 }
@@ -297,7 +324,8 @@ fun CameraContent(
                         scan is ScanView.Looking -> LookPanel(scan, language, glass, onScan)
                         scan is ScanView.Turning -> TurnPanel(scan, language, glass, onScan)
                         place != null -> PlacePanel(place, bestPlace, language, glass) { onPlace(false) }
-                        mode == CameraMode.GUIDED -> CuePanel(state.cue, cueText ?: state.cue.text(language, friend), shot.spec.subject, language, glass, onSkip)
+                        mode == CameraMode.GUIDED && guide != null -> StepPanel(guide, state, cueText ?: state.cue.text(language, friend), language, glass, onNext)
+                        mode == CameraMode.GUIDED -> CuePanel(state.cue, cueText ?: state.cue.text(language, friend), shot.spec, language, glass, onSkip)
                         mode == CameraMode.MOON -> MessagePanel(
                             when (moon) {
                                 MoonStep.FIND -> language.pick("Point the phone at the moon.", "फ़ोन चाँद की तरफ़ कीजिए।")
@@ -314,7 +342,7 @@ fun CameraContent(
             }
             Box(Modifier.fillMaxWidth().height(64.dp), Alignment.Center) {
                 when (mode) {
-                    CameraMode.GUIDED -> ShotRow(shot, shots, language, onShot)
+                    CameraMode.GUIDED -> if (guide != null) StepRow(state.step ?: GuideStep.PLACE, state.cue == Cue.HOLD && !state.instruct && state.step != null, language, onStep) else ShotRow(shot, shots, language, onShot)
                     CameraMode.PRO -> ProRow(control, settings, limits, language) { control = it }
                     // The moon needs less light than the camera selects. Phones with manual control do this alone.
                     CameraMode.MOON -> if (!limits.manual) ExposureSlider(settings, limits, language, onSettings)
@@ -331,7 +359,7 @@ fun CameraContent(
                 }
             }
         }
-        if (scan is ScanView.Ready) PlanScreen(scan.plan, language, onScan)
+        if (scan is ScanView.Ready) PlanScreen(scan.plan, language, canPose, occasion, onPose, onScan)
     }
 }
 
@@ -420,7 +448,7 @@ private fun TopTools(
             active = settings.timer > 0,
             badge = if (settings.timer > 0) language.pick("${settings.timer}s", "${settings.timer} से") else null,
         ) { onSettings(settings.copy(timer = when (settings.timer) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 })) }
-        // Guided mode has an outline of the person in place of the grid.
+        // Guided mode has a frame for the person in place of the grid.
         if (mode == CameraMode.PRO || mode == CameraMode.MOON) {
             ToolButton(
                 Lucide.drawable.lucide_ic_grid_3x3,
@@ -550,22 +578,79 @@ private fun BoxScope.QuickIdea(idea: Idea, language: Language, glass: HazeState,
 }
 
 @Composable
-private fun CuePanel(cue: Cue, words: String, subject: Subject, language: Language, glass: HazeState, onSkip: () -> Unit) {
-    Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(14.dp), Arrangement.spacedBy(10.dp)) {
-        AnimatedContent(
-            words, Modifier.fillMaxWidth(),
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "cue",
-        ) { text ->
-            Text(
-                text, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center,
-            )
+private fun CuePanel(cue: Cue, words: String, spec: ShotSpec, language: Language, glass: HazeState, onSkip: () -> Unit) {
+    // The feet and the hands are near the bottom. A low panel does not hide them.
+    val small = spec.fullBody || spec.pose != null
+    Column(Modifier.fillMaxWidth().glass(glass, dark = true).padding(if (small) 8.dp else 14.dp), Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.heightIn(min = if (small) 40.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(
+                words, Modifier.weight(1f),
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "cue",
+            ) { text ->
+                Text(
+                    text, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                    style = if (small && cue.advice) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall, color = Color.White, textAlign = TextAlign.Center,
+                )
+            }
+            if (small && cue.advice) TextButton(onSkip) { Text(language.pick("Skip", "छोड़ें"), style = MaterialTheme.typography.labelLarge) }
         }
-        Checklist(cue, subject, language)
-        if (cue.advice) {
+        if (!small) Checklist(cue, spec.subject, language)
+        if (cue.advice && !small) {
             TextButton(onSkip, Modifier.align(Alignment.CenterHorizontally)) {
                 Text(language.pick("Skip this", "इसे छोड़ें"), style = MaterialTheme.typography.labelLarge)
             }
+        }
+    }
+}
+
+/** The photo to copy, small in the corner. A tap makes it large, and small again. */
+@Composable
+private fun Example(reference: File?, guide: PoseGuide?, language: Language, modifier: Modifier) {
+    var large by remember { mutableStateOf(false) }
+    val width by animateDpAsState(if (large) 210.dp else 84.dp, label = "example")
+    val name = language.pick("The photo to copy", "जिस फ़ोटो जैसा पोज़ चाहिए")
+    val shape = RoundedCornerShape(14.dp)
+    val frame = modifier.width(width).aspectRatio(0.75f).clip(shape).border(2.dp, Color.White, shape)
+        .clickable(onClickLabel = if (large) language.pick("Make it small", "छोटा कीजिए") else language.pick("Make it large", "बड़ा कीजिए"), role = Role.Button) { large = !large }
+    if (guide != null) Image(painterResource(guide.example), name, frame, contentScale = ContentScale.Crop)
+    else if (reference != null) Photo(reference, name, 4, ContentScale.Crop, frame)
+}
+
+/** The instruction of this step, or one correction with the instruction below it. */
+@Composable
+private fun StepPanel(guide: PoseGuide, state: DirectorState, correction: String, language: Language, glass: HazeState, onNext: () -> Unit) {
+    val step = state.step ?: GuideStep.PLACE
+    val instruction = guide.words(step).of(language)
+    val starting = state.step == null || state.instruct
+    val fixing = !starting && state.cue != Cue.HOLD
+    Row(
+        Modifier.fillMaxWidth().glass(glass, dark = true).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp).heightIn(min = 48.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(step.icon), null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            AnimatedContent(if (starting) instruction else correction, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "step") { text ->
+                Text(text, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium, color = Color.White)
+            }
+            if (fixing) Text(instruction, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (step != GuideStep.FACE || (fixing && state.cue.advice)) {
+            TextButton(onNext) { Text(language.pick("Next", "आगे"), style = MaterialTheme.typography.labelLarge) }
+        } else {
+            Box(Modifier.width(10.dp))
+        }
+    }
+}
+
+/** The four steps. A tap goes to a step again. */
+@Composable
+private fun StepRow(step: GuideStep, ready: Boolean, language: Language, onStep: (GuideStep) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        GuideStep.entries.forEach { item ->
+            val state = if (item < step || ready) CheckState.DONE else if (item == step) CheckState.ACTIVE else CheckState.WAITING
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape).selectable(item == step, role = Role.Tab) { onStep(item) }, Alignment.Center,
+            ) { CheckItem(item.title.of(language), state, Lucide.drawable.lucide_ic_check) }
         }
     }
 }
@@ -628,6 +713,8 @@ private fun LightMark(spot: Offset) {
         drawCircle(color, 34.dp.toPx(), center, style = Stroke(3.dp.toPx()))
     }
 }
+
+private val MoonPlace = Stencil(marks = listOf(Mark.Ring(FRAME_WIDTH / 2, 0.42f, 0.2f, 0.2f, Tone.GUIDE)))
 
 /** Night mode turns on alone. A tap turns it off, and on again. */
 @Composable

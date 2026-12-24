@@ -57,10 +57,11 @@ fun FrameReading.guessSubject(): Subject? {
     }
 }
 
-private val FaceReading.left get() = centerX - width / 2
-private val FaceReading.right get() = centerX + width / 2
-private fun FaceReading.looksAway() = abs(yaw) > 28f || abs(pitch) > 25f
-private fun FaceReading.eyesClosed() = (eyesOpen ?: 1f) < 0.4f
+internal val FaceReading.left get() = centerX - width / 2
+internal val FaceReading.right get() = centerX + width / 2
+/** Some poses look to the side, for example two people who look at each other. */
+internal fun FaceReading.looksAway(limit: Float = 28f) = abs(yaw) > limit || abs(pitch) > 25f
+internal fun FaceReading.eyesClosed() = (eyesOpen ?: 1f) < 0.4f
 
 /** The rules for two or more people. */
 internal fun peopleCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue>): Cue {
@@ -81,7 +82,7 @@ internal fun peopleCue(reading: FrameReading, shot: ShotSpec, skip: Set<Cue>): C
     val middle = people.map { it.centerY }.average().toFloat()
     if (middle < shot.faceCenterY.start) return Cue.RAISE_CAMERA
     if (middle > shot.faceCenterY.endInclusive) return Cue.LOWER_CAMERA
-    if (people.any { it.looksAway() }) return Cue.EVERYONE_LOOKS
+    if (people.any { it.looksAway(shot.turn.endInclusive) }) return Cue.EVERYONE_LOOKS
 
     val row = people.sortedBy { it.centerX }
     val gap = row.zipWithNext { a, b -> b.left - a.right }.max()

@@ -101,7 +101,11 @@ import com.aayanrehman.realphotostudio.camera.moonSettings
 import com.aayanrehman.realphotostudio.camera.readLimits
 import com.aayanrehman.realphotostudio.camera.turnTo
 import com.aayanrehman.realphotostudio.director.Cue
+import com.aayanrehman.realphotostudio.director.Coach
 import com.aayanrehman.realphotostudio.director.Director
+import com.aayanrehman.realphotostudio.director.Guidance
+import com.aayanrehman.realphotostudio.shoot.Occasion
+import com.aayanrehman.realphotostudio.shoot.guideOf
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.Language
@@ -189,10 +193,13 @@ fun CameraScreen(
     drafts: File,
     app: AppSettings,
     memory: TipMemory,
-    /** Look for a good place before the first photo of a pack. */
+    /** Look for a good place first, for example before a pack. */
     startWithPlace: Boolean,
     /** The app must not change the shot, for example in a pack. */
     fixedShot: Boolean,
+    /** The scan also shows poses. Not in a pack, because its photos are fixed. */
+    canPose: Boolean,
+    occasion: Occasion?,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
@@ -215,7 +222,7 @@ fun CameraScreen(
     }
 
     if (granted) {
-        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
+        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, canPose, occasion, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
         return
     }
 
@@ -267,10 +274,10 @@ private fun LiveCamera(
     drafts: File,
     app: AppSettings,
     memory: TipMemory,
-    /** Look for a good place before the first photo of a pack. */
     startWithPlace: Boolean,
-    /** The app must not change the shot, for example in a pack. */
     fixedShot: Boolean,
+    canPose: Boolean,
+    occasion: Occasion?,
     onApp: (AppSettings) -> Unit,
     onMode: (CameraMode) -> Unit,
     onShot: (Shot) -> Unit,
@@ -318,7 +325,8 @@ private fun LiveCamera(
     DisposableEffect(click) { onDispose { click.release() } }
     val motion = remember { Motion(context) }
     DisposableEffect(motion) { onDispose { motion.close() } }
-    var director by remember { mutableStateOf<Director?>(null) }
+    var director by remember { mutableStateOf<Guidance?>(null) }
+    val pose = remember(shot.id) { guideOf(shot.id) }
     val picker = remember(mode, app.tips) { TipPicker(memory.stopped()) }
     var tip by remember(mode, app.tips) { mutableStateOf<Tip?>(null) }
     /** The last automatic change, with the settings before it. */
@@ -632,6 +640,7 @@ private fun LiveCamera(
             problem = null
         }
         state = Waiting
+        last = null
         val provider = try {
             ProcessCameraProvider.awaitInstance(context)
         } catch (_: IllegalStateException) {
@@ -708,7 +717,9 @@ private fun LiveCamera(
             }
         } else if (mode == CameraMode.GUIDED) {
             val stopped = memory.stopped()
-            val guide = Director(shot.spec, Cue.entries.filter { it.name in stopped }.toSet())
+            val without = Cue.entries.filter { it.name in stopped }.toSet()
+            val guide: Guidance = if (pose != null) Coach(shot.spec, without) else Director(shot.spec, without)
+            state = Waiting
             guide.auto = currentApp.autoPhoto && shot.spec.subject.takesItself
             director = guide
             var spoken: Txt? = null
@@ -731,7 +742,8 @@ private fun LiveCamera(
                         val full = complete(reading)
                         last = full
                         state = guide.update(full, now)
-                        if (state.speak && settings.voice) voice.say(state.words(full, currentApp).of(language))
+                        val step = state.step.takeIf { state.instruct }
+                        if (state.speak && settings.voice) voice.say((if (step != null && pose != null) pose.words(step) else state.words(full, currentApp)).of(language))
                         // The user does not have to tell the app how many people there are.
                         val count = full.people().size
                         val better = when {
@@ -914,13 +926,25 @@ private fun LiveCamera(
         mode = mode,
         shot = shot,
         shots = shots,
+        reading = last.takeIf { mode == CameraMode.GUIDED && camera != null },
+        guide = pose.takeIf { mode == CameraMode.GUIDED },
+        onStep = { (director as? Coach)?.go(it) },
+        onNext = { (director as? Coach)?.next() },
+        canPose = canPose,
+        occasion = occasion,
+        onPose = {
+            // The direction of the pose, or the best light when the app did not see its place.
+            it.direction?.let { sector -> target = sector * RoomScan.STEP }
+            scan = ScanView.Turning(null, there = false)
+            onShot(it.guide.shot)
+        },
         state = state,
         settings = settings,
         limits = limits,
         language = language,
         problem = problem,
         countdown = countdown,
-        idea = idea.takeIf { app.suggestions && (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) },
+        idea = idea.takeIf { pose == null && app.suggestions && (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) },
         reference = reference.takeIf { mode == CameraMode.GUIDED && shot.id == COPY_SHOT_ID },
         lastPhoto = lastPhoto,
         canSwitch = canSwitch,

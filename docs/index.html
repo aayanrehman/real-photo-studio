@@ -107,7 +107,7 @@ nav [aria-current=true] { background: var(--ink); color: var(--on-ink); }
 // The color of each feature comes from its example photo.
 const features = [
   { name: 'Ideas', color: '#FFB938', title: 'You, on your best day.', text: 'Ideas that fit this hour: poses, outfits, light and places.', screens: ['home', 'ideas', 'ideas-outfits', 'idea'] },
-  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'It scans your room and says what to change: the light, the background, the clothes, the pose.', screens: ['scan', 'scan-plan', 'scan-turn', 'light-behind', 'guided', 'manual', 'advice', 'friend', 'guided-idea', 'guided-ready', 'review', 'copy'] },
+  { name: 'Guide', color: '#1F4D3A', light: true, title: 'A guide talks you through it.', text: 'Select the occasion. It scans the place, recommends a pose, and shows you where to stand.', screens: ['poses', 'pose', 'scan', 'scan-poses', 'scan-turn', 'step-place', 'step-fix', 'step-ready', 'light-behind', 'stencil-group', 'guided', 'manual', 'advice', 'friend', 'guided-idea', 'guided-ready', 'review', 'copy'] },
   { name: 'Subjects', color: '#D9C7F2', title: 'Not only portraits.', text: 'Eight types of photo. Each type has its own rules.', screens: ['group', 'couple', 'pet', 'food'] },
   { name: 'Camera', color: '#A9C8E4', title: 'A full camera, too.', text: 'Night mode turns on alone. Filters, 4K, level line, Pro, Moon and QR too.', screens: ['night', 'tip-ask', 'tip-auto', 'photo', 'pro', 'moon', 'more', 'square', 'qr', 'photo-plain'] },
   { name: 'Video', color: '#741B33', light: true, title: 'Switch cameras while you record.', text: 'Start with your face. End with the view. It stays one video.', screens: ['video', 'more-video', 'video-recording', 'video-flipped'] },
@@ -130,8 +130,8 @@ const tool = (place, to, label) => [2 + place * 17.5, 84, 18 + place * 17.5, 90,
 const saveEdit = [4, 92, 96, 99, 'viewer', 'Save a copy'];
 const closeEdit = [0, 0, 14, 7, 'viewer', 'Close'];
 const screens = {
-  home: { title: 'Home', text: 'One person, two people, a group, a child, a pet, food, a product or a view.', hindi: true,
-    spots: [[4, 8, 96, 55, 'guided', 'Start a guided shoot'], [86, 1, 99, 7, 'settings', 'Settings'], [4, 64, 24, 76, 'guided', 'One person'], [25, 64, 46, 76, 'couple', 'Two people'], [47, 64, 67, 76, 'group', 'Group'], [89, 64, 100, 76, 'pet', 'Pet'], [4, 83, 100, 90, 'idea', 'Open an idea'], [80, 78, 98, 82, 'ideas', 'All ideas'], ...tabs] },
+  home: { title: 'Home', text: 'Select the occasion. Then find a pose.', hindi: true,
+    spots: [[4, 8, 96, 57, 'poses', 'Find my pose'], [86, 1, 99, 7, 'settings', 'Settings'], [4, 64, 100, 86, 'poses', 'Select an occasion'], ...tabs] },
   'home-lower': { title: 'Home, lower part', text: 'Shoot packs, tools, your photos.',
     spots: [[4, 22, 49, 36, 'copy', 'Copy a photo'], [51, 22, 98, 36, 'video', 'Video'], [4, 37, 49, 51, 'moon', 'Moon'], [51, 37, 98, 51, 'pro', 'Pro camera'], [4, 52, 49, 66, 'edit-background', 'New background'], [4, 72, 98, 89, 'viewer', 'Open a photo'], ...tabs] },
   ideas: { title: 'Ideas', text: 'Poses, outfits, light, places, expression.',
@@ -147,9 +147,9 @@ const screens = {
   pet: { title: 'A pet', text: 'Eye level, and a quick photo. Pets do not wait.', spots: [...modes, scanner, bulb, shutter('photos')] },
   food: { title: 'Food', text: 'The angle of the phone and the light. You press the button.', spots: [[2, 68, 18, 74, 'pet', 'Pet'], ...modes, scanner, bulb, shutter('photos')] },
   review: { title: 'Keep or retake', text: 'Three photos. The star is the best one. You decide.', spots: [[4, 92, 48, 99, 'guided', 'Retake'], [51, 92, 96, 99, 'photos', 'Keep']] },
-  scan: { title: 'Scan this place', text: 'Turn around one time. The app looks at the light and the things.', spots: [[55, 58, 97, 66, 'scan-plan', 'Show the plan now'], [4, 58, 24, 66, 'guided', 'Skip']] },
-  'scan-plan': { title: 'Your plan', text: 'The best direction, and what to do in this place.', spots: [[4, 92, 49, 99, 'scan', 'Scan again'], [51, 92, 96, 99, 'scan-turn', 'Show me'], [86, 0, 100, 6, 'guided', 'Close the plan']] },
-  'scan-turn': { title: 'Turn to the light', text: 'An arrow and the voice show the way.', spots: [[4, 56, 96, 66, 'guided', 'Turn right']] },
+  scan: { title: 'Scan this place', text: 'Turn around one time. The app looks at the light and the things.', spots: [[55, 58, 97, 66, 'scan-poses', 'Show the plan now'], [4, 58, 24, 66, 'guided', 'Skip']] },
+  'scan-poses': { title: 'Your plan', text: 'Poses for this place, with the reason, and the best direction.', spots: [[4, 16, 98, 43, 'scan-turn', 'Select a pose'], [4, 92, 49, 99, 'scan', 'Scan again'], [51, 92, 96, 99, 'scan-turn', 'Show me'], [86, 0, 100, 6, 'guided', 'Close the plan']] },
+  'scan-turn': { title: 'Turn to the light', text: 'An arrow and the voice show the way.', spots: [[4, 56, 96, 66, 'step-place', 'Turn right']] },
   'light-behind': { title: 'Remove a light', text: 'A ring shows the light that makes the photo bad.', spots: [[35, 59, 65, 65, 'guided', 'Skip this'], ...modes, scanner, bulb] },
   manual: { title: 'Automatic photo off', text: 'The guide helps. Only you press the button.', spots: [[25, 81, 38, 88, 'guided', 'Automatic photo'], ...modes, scanner, bulb, shutter('review')] },
   night: { title: 'Night mode', text: 'It turns on alone, and it joins 6 photos.', spots: [...modes, scanner, bulb, shutter('review')] },
@@ -169,6 +169,12 @@ const screens = {
   qr: { title: 'QR code', text: 'Point at a code. See the receiver before you tap.', spots: [...modes, bulb, shutter('photos')] },
   pro: { title: 'Pro mode', text: 'Manual controls that explain themselves. RAW too.', spots: [...modes, shutter('photos')] },
   moon: { title: 'Moon mode', text: 'It takes 20 photos and joins the sharpest.', spots: [...modes, shutter('photos')] },
+  poses: { title: 'Find your pose', text: 'Poses for each occasion. Each pose has an example photo.', spots: [[0, 0, 14, 7, 'home', 'Back'], [4, 21, 96, 34, 'scan', 'Scan this place'], [4, 35, 96, 99, 'pose', 'Open a pose']] },
+  pose: { title: 'One pose', text: 'Place, body, hands, face. Four short steps.', spots: [[0, 0, 14, 8, 'poses', 'Back'], [4, 91, 96, 99, 'step-place', 'Guide me']] },
+  'step-place': { title: 'First step: the place', text: 'Move into the 3D outline. The example photo stays in the corner.', spots: [...modes, bulb, [82, 58, 96, 66, 'step-fix', 'Next']] },
+  'step-fix': { title: 'One correction', text: 'The yellow line shows the arm that must move.', spots: [...modes, bulb, [82, 58, 96, 66, 'step-ready', 'Next']] },
+  'step-ready': { title: 'All correct', text: 'The outline is green. The app takes the photo.', spots: [...modes, bulb, shutter('review')] },
+  'stencil-group': { title: 'Who must change', text: 'The yellow ring shows who looks away.', spots: [...modes, bulb, shutter('review')] },
   copy: { title: 'Copy a photo', text: 'Match the pose of a photo you like.', spots: [...modes, bulb, shutter('review')] },
   photos: { title: 'Photos', text: 'Your private gallery.', spots: [[0, 13, 100, 70, 'viewer', 'Open a photo'], ...tabs] },
   viewer: { title: 'One photo', text: 'Send it with one tap. The badge shows that the photo is signed.', spots: [[0, 0, 14, 8, 'photos', 'Back'], [8, 92, 28, 99, 'edit-background', 'Edit']] },
@@ -185,7 +191,7 @@ const screens = {
   settings: { title: 'Settings', text: 'Suggestions: off, ask me or auto. Proof, alerts, gallery.', spots: [[0, 0, 16, 7, 'home', 'Back'], [5, 25, 33, 31, 'home-plain', 'Turn suggestions off'], [62, 25, 97, 31, 'tip-auto', 'Automatic tips'], [33, 25, 62, 31, 'tip-ask', 'Ask me']] },
   'home-plain': { title: 'Home without ideas', text: 'Suggestions are off.', spots: [[86, 1, 99, 7, 'settings', 'Settings'], [10, 48, 90, 55, 'photo-plain', 'Open the camera'], ...tabs] },
 };
-const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', scan: 'Scan', 'scan-plan': 'Your plan', 'scan-turn': 'Turn', 'light-behind': 'Remove a light', manual: 'Auto off', night: 'Night mode', advice: 'Outfit check', friend: 'A friend helps', 'tip-ask': 'Ask me', 'tip-auto': 'Auto', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
+const labels = { 'home-lower': 'Tools', 'ideas-outfits': 'Outfits', 'guided-idea': 'Quick idea', scan: 'Scan', 'scan-poses': 'Your plan', 'scan-turn': 'Turn', 'light-behind': 'Remove a light', manual: 'Auto off', poses: 'Poses', pose: 'One pose', 'step-place': 'Step 1', 'step-fix': 'Correct', 'step-ready': 'Ready', 'stencil-group': 'Who must change', night: 'Night mode', advice: 'Outfit check', friend: 'A friend helps', 'tip-ask': 'Ask me', 'tip-auto': 'Auto', guided: 'Live tips', 'photo-plain': 'Suggestions off', 'home-plain': 'Home without ideas',
   'edit-background': 'Background', 'edit-style': 'Styles', more: 'Settings', 'more-video': 'Settings', square: 'Square', photo: 'Photo', pro: 'Pro', moon: 'Moon', video: 'Ready', 'video-flipped': 'Other camera', edit: 'Looks', viewer: 'Share' };
 const whiteTop = new Set(['home', 'home-lower', 'home-plain', 'ideas', 'ideas-outfits', 'idea', 'photos', 'settings']);
 const order = features.flatMap(f => f.screens);

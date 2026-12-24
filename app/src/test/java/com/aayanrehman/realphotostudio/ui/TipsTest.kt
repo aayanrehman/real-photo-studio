@@ -131,7 +131,7 @@ class TipsTest {
 
     /** The limit for "busy" must agree with pictures, not only with drawings. */
     @Test fun aPlainWallIsNotBusy() {
-        fun busy(name: String) = LumaGrid.from(BitmapFactory.decodeFile(File("src/main/res/drawable-nodpi/$name.jpg").path), 128)
+        fun busy(name: String) = LumaGrid.from(BitmapFactory.decodeFile(File("src/test/resources/photos/$name.jpg").path), 128)
             .edges(Region(0f, 0f, 1f, 0.35f), Region(0.25f, 0f, 0.75f, 0.5f))
         val values = listOf("a_formal", "b_formal", "b_portrait", "a_portrait", "a_candid", "a_casual", "a_full", "b_full").associateWith(::busy)
         println("BUSY $values")

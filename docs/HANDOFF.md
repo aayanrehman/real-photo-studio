@@ -4,10 +4,13 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
-- Build 9 is released. 146 tests pass. Nobody tested the app on a real phone.
+- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. 195 tests pass. Nobody tested the app on a real phone.
 - The app name is still "Real Photo Studio".
 
+- 15 example photos in New York (SoHo) style are in the app (`s_*`). The owner does not want many more. The older test photos are in `app/src/test/resources/photos`.
+
 ## Open questions for the owner
+
 
 1. The name. Suggestion: Asli. Others: Khichik, Truframe, Sachcam. Do not rename the app before the owner selects one.
 2. AI that makes new pictures (new scene from words, moving photo, object removal). It needs a paid server, and photos leave the phone.
@@ -30,6 +33,10 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - No Ultra HDR and no phone-brand camera modes now. They conflict with the signature or the live checks.
 - Filters, styles, stickers, text and a new background remove the Captured Real badge.
 - The badge needs the certificate of this phone and a camera source in all versions of the photo (`CapturedReal.owns`). C2PA data alone is not enough.
+- Each pose has a 3D outline (`o_*.webp`), made from the depth of its example photo. The owner asked for it on 2026-12-24. A plain flat cutout looked strange to the owner. `design/outlines` makes the files. The outline stays at a fixed place, and a selfie mirrors it.
+- Example photos show mixed people in street style. Indian clothes are a moderate part: only in "Weddings and festivals", and never first. `ContentTest` checks this.
+- The poses use fixed steps. The app only checks them. `CoachTest` checks that the framing accepts the example photo.
+- The release has two app files: `real-photo-studio.apk` (64-bit) and `real-photo-studio-old-phones.apk` (32-bit).
 - The paywall locks a photo, not a pack. The first photo of each pack is free.
 
 ## Build on the owner's laptop

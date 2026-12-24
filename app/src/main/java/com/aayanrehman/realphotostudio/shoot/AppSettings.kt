@@ -25,6 +25,8 @@ data class AppSettings(
     val proof: Boolean = true,
     val moonAlert: Boolean = false,
     val goldenAlert: Boolean = false,
+    /** The frame and the marks on the live picture, in the Guided mode. */
+    val stencil: Boolean = true,
     val grid: Boolean = false,
     /** A line that shows if the phone is level. */
     val level: Boolean = false,
@@ -59,6 +61,7 @@ fun SharedPreferences.readSettings(): AppSettings {
         proof = getBoolean("proof", usual.proof),
         moonAlert = getBoolean("moonAlert", usual.moonAlert),
         goldenAlert = getBoolean("goldenAlert", usual.goldenAlert),
+        stencil = getBoolean("stencil", usual.stencil),
         grid = getBoolean("grid", usual.grid),
         level = getBoolean("level", usual.level),
         mirrorSelfie = getBoolean("mirrorSelfie", usual.mirrorSelfie),
@@ -83,6 +86,7 @@ fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putBoolean("proof", settings.proof)
     .putBoolean("moonAlert", settings.moonAlert)
     .putBoolean("goldenAlert", settings.goldenAlert)
+    .putBoolean("stencil", settings.stencil)
     .putBoolean("grid", settings.grid)
     .putBoolean("level", settings.level)
     .putBoolean("mirrorSelfie", settings.mirrorSelfie)

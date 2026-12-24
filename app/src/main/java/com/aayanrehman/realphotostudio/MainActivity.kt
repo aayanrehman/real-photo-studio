@@ -56,7 +56,11 @@ import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.IDEAS
+import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.guideOf
+import com.aayanrehman.realphotostudio.ui.PoseScreen
+import com.aayanrehman.realphotostudio.ui.PosesScreen
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.PhotoStore
 import com.aayanrehman.realphotostudio.shoot.Shot
@@ -151,6 +155,9 @@ private data class CameraJob(
     val shotId: String = Shots.portrait.id,
     val pack: Pack? = null,
     val ideaId: String? = null,
+    val occasion: Occasion? = null,
+    /** Look at the place first. The scan then recommends poses. */
+    val scan: Boolean = false,
 ) : Serializable
 
 @Composable
@@ -184,6 +191,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     // The screens, from the bottom to the top. The first one that is set, from the top, is visible.
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var ideaId by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The pose library is open for this occasion. */
+    var occasion by rememberSaveable { mutableStateOf<Occasion?>(null) }
+    var poseId by rememberSaveable { mutableStateOf<String?>(null) }
     var job by rememberSaveable { mutableStateOf(if (settings.openCamera) CameraJob(CameraMode.PHOTO) else null) }
     var changing by rememberSaveable { mutableStateOf(false) }
     /** The new photos of a guided shot. The user selects one. */
@@ -348,6 +358,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     fun setPlaceTag(on: Boolean) = if (on) placeQuestion.launch(Manifest.permission.ACCESS_COARSE_LOCATION) else change(settings.copy(placeTag = false))
 
     val idea = IDEAS.find { it.id == ideaId }
+    val posed = guideOf(poseId)
     val viewed = store.photos.find { it.file.name == viewing }
     val edited = store.photos.find { it.file.name == editing }
 
@@ -358,11 +369,13 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             taken != null -> taken = null
             job != null -> job = null
             changing -> changing = false
+            posed != null -> poseId = null
+            occasion != null -> occasion = null
             idea != null -> ideaId = null
             else -> tab = Tab.HOME
         }
     }
-    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || changing || idea != null || tab != Tab.HOME)) { back() }
+    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || changing || posed != null || occasion != null || idea != null || tab != Tab.HOME)) { back() }
 
     val dark = edited != null || viewed != null || job != null
     SystemBars(lightBackground = !dark)
@@ -456,7 +469,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             } else {
                                 job = null
                                 ideaId = null
-                                tab = Tab.PHOTOS
+                                poseId = null
+                                // After a pose, the user goes back to the poses for the next one.
+                                if (occasion == null) tab = Tab.PHOTOS
                                 viewing = photo.file.name
                             }
                         })
@@ -471,8 +486,10 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             drafts = store.drafts,
                             app = settings,
                             memory = memory,
-                            fixedShot = current.pack != null || current.shotId == COPY_SHOT_ID,
-                            startWithPlace = current.pack != null && current.pack != Pack.SHOP && current.pack.shots.none { store.latest(it.id) != null },
+                            fixedShot = current.pack != null || current.shotId == COPY_SHOT_ID || guideOf(current.shotId) != null,
+                            canPose = current.pack == null,
+                            occasion = current.occasion,
+                            startWithPlace = current.scan || current.pack != null && current.pack != Pack.SHOP && current.pack.shots.none { store.latest(it.id) != null },
                             onApp = change,
                             onMode = { job = job?.copy(mode = it) },
                             onShot = {
@@ -481,7 +498,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                     job = null
                                     paying = true
                                 } else {
-                                    job = current.copy(shotId = it.id)
+                                    job = current.copy(mode = CameraMode.GUIDED, shotId = it.id)
                                 }
                             },
                             onClose = { job = null },
@@ -509,6 +526,18 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                         crash = CrashLog.exists(context)
                     },
                 ) { changing = false }
+            }
+
+            posed != null -> GalleryTheme {
+                PoseScreen(posed, language, onBack = { poseId = null }, onTry = { job = CameraJob(CameraMode.GUIDED, posed.id, occasion = occasion) })
+            }
+
+            occasion != null -> GalleryTheme {
+                val reason = occasion ?: Occasion.STREET
+                PosesScreen(
+                    reason, remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }, language, onOccasion = { occasion = it }, onGuide = { poseId = it.id },
+                    onScan = { job = CameraJob(CameraMode.GUIDED, reason.start.id, occasion = reason, scan = true) }, onBack = { occasion = null },
+                )
             }
 
             idea != null -> GalleryTheme {
@@ -540,6 +569,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 onSubject = { guide(Shots.of(it)) },
                                 onEditAny = { anyPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onScan = ::scanPaper,
+                                onOccasion = { occasion = it },
                             )
 
                             Tab.IDEAS -> IdeasScreen(language) { ideaId = it.id }

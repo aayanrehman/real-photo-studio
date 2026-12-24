@@ -24,16 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.director.Language
-import com.aayanrehman.realphotostudio.director.ShotSpec
-import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.Tilt
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.Look
@@ -119,40 +115,5 @@ fun LevelLine(tilt: Tilt) {
         drawLine(Color.White.copy(alpha = 0.6f), Offset(center.x - half * 1.5f, center.y), Offset(center.x - half * 1.15f, center.y), stroke)
         drawLine(Color.White.copy(alpha = 0.6f), Offset(center.x + half * 1.15f, center.y), Offset(center.x + half * 1.5f, center.y), stroke)
         rotate(if (level) 0f else tilt.roll) { drawLine(color, Offset(center.x - half, center.y), Offset(center.x + half, center.y), stroke, StrokeCap.Round) }
-    }
-}
-
-/** Shows where the subject must be. */
-@Composable
-fun SubjectGuide(spec: ShotSpec, color: Color, modifier: Modifier, dashed: Boolean) {
-    if (spec.subject == Subject.PERSON) return Silhouette(spec, color, modifier, dashed)
-    Canvas(modifier) {
-        val dash = if (dashed) PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 7.dp.toPx())) else null
-        val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
-        fun head(x: Float, y: Float, height: Float) {
-            val h = height * size.height
-            drawOval(color, Offset(x * size.width - h * 0.38f, y * size.height - h / 2), Size(h * 0.76f, h), style = stroke)
-        }
-        when (spec.subject) {
-            Subject.COUPLE -> { head(0.36f, 0.35f, 0.22f); head(0.64f, 0.33f, 0.22f) }
-            Subject.CHILD -> head(0.5f, 0.4f, 0.28f)
-            Subject.PLACE -> for (part in 1..2) {
-                val y = size.height * part / 3
-                drawLine(color, Offset(size.width * 0.06f, y), Offset(size.width * 0.94f, y), stroke.width, pathEffect = dash)
-            }
-            // Four corners, as on a usual camera. A group stands in many ways, so it has no ovals.
-            else -> {
-                val left = size.width * 0.12f
-                val top = size.height * 0.16f
-                val right = size.width - left
-                val bottom = size.height * 0.72f
-                val arm = 34.dp.toPx()
-                val line = 2.5.dp.toPx()
-                for ((x, dx) in listOf(left to arm, right to -arm)) for ((y, dy) in listOf(top to arm, bottom to -arm)) {
-                    drawLine(color, Offset(x, y), Offset(x + dx, y), line, StrokeCap.Round)
-                    drawLine(color, Offset(x, y), Offset(x, y + dy), line, StrokeCap.Round)
-                }
-            }
-        }
     }
 }

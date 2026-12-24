@@ -41,7 +41,7 @@ class NightTest {
 
     /** A dark copy of a photo with grain. Each copy has a different position, as from a hand. A white ball moves. */
     private fun burst(): Pair<Bitmap, List<File>> {
-        val photo = Bitmap.createScaledBitmap(BitmapFactory.decodeFile("src/main/res/drawable-nodpi/a_full.jpg"), 600, 800, true)
+        val photo = Bitmap.createScaledBitmap(BitmapFactory.decodeFile("src/test/resources/photos/a_full.jpg"), 600, 800, true)
         val moves = listOf(0 to 0, 9 to -6, -14 to 4, 5 to 11, -7 to -9, 12 to 3)
         fun make(index: Int, noise: Double, ball: Boolean): Bitmap {
             val out = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
@@ -106,7 +106,7 @@ class NightTest {
         assertEquals(80f / (96 * 128), spot.size, 0.001f)
         assertNull(LumaGrid(96, 128, IntArray(96 * 128) { 200 }).brightSpot(null))
         for (name in listOf("a_formal", "b_formal", "a_portrait", "a_full", "a_casual", "a_candid", "b_full", "b_portrait")) {
-            println("SPOT $name ${LumaGrid.from(BitmapFactory.decodeFile("src/main/res/drawable-nodpi/$name.jpg"), 128).brightSpot(Region(0.2f, 0.1f, 0.8f, 1f))}")
+            println("SPOT $name ${LumaGrid.from(BitmapFactory.decodeFile("src/test/resources/photos/$name.jpg"), 128).brightSpot(Region(0.2f, 0.1f, 0.8f, 1f))}")
         }
     }
 }

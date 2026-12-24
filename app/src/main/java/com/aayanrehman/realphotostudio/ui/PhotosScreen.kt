@@ -118,7 +118,7 @@ private fun NoPhotos(language: Language, onCamera: () -> Unit) {
         Arrangement.Center,
         Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(R.drawable.a_candid), null, Modifier.size(190.dp, 240.dp).clip(CardShape), FaceCrop, ContentScale.Crop)
+        Image(painterResource(R.drawable.s_shades), null, Modifier.size(190.dp, 240.dp).clip(CardShape), FaceCrop, ContentScale.Crop)
         Text(
             language.pick("Your first photo goes here", "आपकी पहली फ़ोटो यहाँ दिखेगी"),
             Modifier.padding(top = 24.dp),

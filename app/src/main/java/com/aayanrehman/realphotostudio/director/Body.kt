@@ -22,6 +22,8 @@ data class BodyReading(
     val rightHip: Spot? = null,
     val leftAnkle: Spot? = null,
     val rightAnkle: Spot? = null,
+    val leftEye: Spot? = null,
+    val rightEye: Spot? = null,
 ) {
     val showsFeet: Boolean get() = leftAnkle != null && rightAnkle != null
 
@@ -49,12 +51,12 @@ data class ArmPose(val leftUpper: Float?, val leftLower: Float?, val rightUpper:
 
     /** The arm that is most different from [target], or null when both are near enough. */
     fun toCorrect(target: ArmPose): Cue? {
-        val direct = worst(target)
-        val mirror = worst(target.mirrored())
-        // Use the mirror only when it is clearly nearer. A tie must not change the arm that the voice names.
-        val nearest = if (mirror.second < direct.second - 0.1f) mirror else direct
-        return nearest.takeIf { it.second > LIMIT }?.first
+        return worst(nearest(target)).takeIf { it.second > LIMIT }?.first
     }
+
+    /** [target] or its mirror. Use the mirror only when it is clearly nearer. A tie must not change the arm that the voice names. */
+    fun nearest(target: ArmPose): ArmPose =
+        target.mirrored().let { if (worst(it).second < worst(target).second - 0.1f) it else target }
 
     private fun worst(target: ArmPose): Pair<Cue, Float> {
         val left = maxOf(difference(leftUpper, target.leftUpper), difference(leftLower, target.leftLower))

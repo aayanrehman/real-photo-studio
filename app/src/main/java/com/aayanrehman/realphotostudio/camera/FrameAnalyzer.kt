@@ -219,5 +219,6 @@ internal fun Pose.toReading(width: Int, height: Int): BodyReading? {
         leftWrist = spot(PoseLandmark.LEFT_WRIST), rightWrist = spot(PoseLandmark.RIGHT_WRIST),
         leftHip = spot(PoseLandmark.LEFT_HIP), rightHip = spot(PoseLandmark.RIGHT_HIP),
         leftAnkle = spot(PoseLandmark.LEFT_ANKLE), rightAnkle = spot(PoseLandmark.RIGHT_ANKLE),
+        leftEye = spot(PoseLandmark.LEFT_EYE), rightEye = spot(PoseLandmark.RIGHT_EYE),
     )
 }

@@ -34,7 +34,7 @@ val IDEAS = listOf(
             Txt("Turn only your face back to the camera.", "सिर्फ़ चेहरा कैमरे की तरफ़ लाइए।"),
             Txt("Put your weight on the back foot.", "वज़न पिछले पैर पर रखिए।"),
         ),
-        Shots.formal, R.drawable.b_formal,
+        Shots.formal, R.drawable.s_crossed,
     ),
     Idea(
         "laugh-away", IdeaKind.POSE, Txt("Laugh and look away", "हँसते हुए दूर देखिए"),
@@ -44,7 +44,7 @@ val IDEAS = listOf(
             Txt("Think of a funny moment.", "कोई मज़ेदार बात सोचिए।"),
             Txt("Let the app take the photo while you laugh.", "हँसते समय ऐप को फ़ोटो लेने दीजिए।"),
         ),
-        Shots.candid, R.drawable.a_candid,
+        Shots.candid, R.drawable.s_shades,
     ),
     Idea(
         "hands-busy", IdeaKind.POSE, Txt("Give your hands a job", "हाथों को काम दीजिए"),
@@ -54,7 +54,7 @@ val IDEAS = listOf(
             Txt("Keep your elbows away from your body.", "कोहनियाँ शरीर से थोड़ी दूर रखिए।"),
             Txt("Relax your fingers.", "उँगलियाँ ढीली रखिए।"),
         ),
-        Shots.casual, R.drawable.a_casual,
+        Shots.casual, R.drawable.s_cup,
     ),
     Idea(
         "stand-tall", IdeaKind.POSE, Txt("Stand tall for full length", "फ़ुल लेंथ में सीधे खड़े होइए"),
@@ -64,7 +64,7 @@ val IDEAS = listOf(
             Txt("Put one foot a little forward.", "एक पैर थोड़ा आगे रखिए।"),
             Txt("Pull your shoulders back and down.", "कंधे पीछे और नीचे रखिए।"),
         ),
-        Shots.full, R.drawable.a_full,
+        Shots.full, R.drawable.s_cross,
     ),
     Idea(
         "chin", IdeaKind.POSE, Txt("Chin forward and down", "ठुड्डी आगे और नीचे"),
@@ -74,7 +74,7 @@ val IDEAS = listOf(
             Txt("Then lower it a little.", "फिर थोड़ी नीचे कीजिए।"),
             Txt("This gives a clear jaw line.", "इससे चेहरे की बनावट साफ़ दिखती है।"),
         ),
-        Shots.headshot, R.drawable.b_portrait,
+        Shots.headshot, R.drawable.s_head,
     ),
     Idea(
         "plain-color", IdeaKind.OUTFIT, Txt("Wear one plain color", "एक सादा रंग पहनिए"),
@@ -84,7 +84,7 @@ val IDEAS = listOf(
             Txt("Do not wear small checks or stripes.", "छोटे चेक या धारियाँ मत पहनिए।"),
             Txt("Choose a color that is different from the wall.", "दीवार से अलग रंग चुनिए।"),
         ),
-        Shots.portrait, R.drawable.a_portrait,
+        Shots.portrait, R.drawable.s_portrait,
     ),
     Idea(
         "saree", IdeaKind.OUTFIT, Txt("Saree, full length", "साड़ी, फ़ुल लेंथ"),
@@ -94,17 +94,17 @@ val IDEAS = listOf(
             Txt("Let the pallu fall straight.", "पल्लू सीधा गिरने दीजिए।"),
             Txt("Wear one main piece of jewelry.", "एक ही मुख्य गहना पहनिए।"),
         ),
-        Shots.traditional, R.drawable.a_full,
+        Shots.traditional, R.drawable.p_saree,
     ),
     Idea(
-        "kurta", IdeaKind.OUTFIT, Txt("Kurta with a jacket", "कुर्ता और जैकेट"),
-        Txt("Light kurta, jacket with a pattern", "हल्का कुर्ता, डिज़ाइन वाली जैकेट"),
+        "leather", IdeaKind.OUTFIT, Txt("Leather jacket, plain shirt", "लेदर जैकेट, सादी शर्ट"),
+        Txt("Open jacket, plain T-shirt under it", "खुली जैकेट, अंदर सादी टी-शर्ट"),
         listOf(
-            Txt("Wear a light, plain kurta.", "हल्के रंग का सादा कुर्ता पहनिए।"),
-            Txt("Add a Nehru jacket in a second color.", "दूसरे रंग की नेहरू जैकेट पहनिए।"),
-            Txt("Clean your shoes. They are in the photo.", "जूते साफ़ कीजिए। वे फ़ोटो में दिखेंगे।"),
+            Txt("Wear a plain white or gray T-shirt.", "सादी सफ़ेद या ग्रे टी-शर्ट पहनिए।"),
+            Txt("Keep the jacket open.", "जैकेट खुली रखिए।"),
+            Txt("Hold the edges, so that your hands have a job.", "किनारे पकड़िए, ताकि हाथों को काम मिले।"),
         ),
-        Shots.traditional, R.drawable.b_full,
+        Shots.casual, R.drawable.s_lapels,
     ),
     Idea(
         "blazer", IdeaKind.OUTFIT, Txt("Blazer that fits", "सही फ़िटिंग का ब्लेज़र"),
@@ -114,7 +114,7 @@ val IDEAS = listOf(
             Txt("Close the top button.", "ऊपर का बटन लगाइए।"),
             Txt("Pull the back down before the photo.", "फ़ोटो से पहले पीछे से नीचे खींचिए।"),
         ),
-        Shots.formal, R.drawable.a_formal,
+        Shots.formal, R.drawable.s_formal,
     ),
     Idea(
         "window", IdeaKind.LIGHT, Txt("Soft window light", "खिड़की की नरम रोशनी"),
@@ -124,7 +124,7 @@ val IDEAS = listOf(
             Txt("Turn your face to the light.", "चेहरा रोशनी की तरफ़ कीजिए।"),
             Txt("Switch off the lamps in the room.", "कमरे की लाइटें बंद कीजिए।"),
         ),
-        Shots.portrait, R.drawable.a_portrait, hours = 8..16,
+        Shots.portrait, R.drawable.s_portrait, hours = 8..16,
     ),
     Idea(
         "golden", IdeaKind.LIGHT, Txt("Golden evening light", "शाम की सुनहरी रोशनी"),
@@ -164,7 +164,7 @@ val IDEAS = listOf(
             Txt("Stand two steps in front of it.", "उससे दो क़दम आगे खड़े होइए।"),
             Txt("This removes your shadow from the wall.", "इससे दीवार पर छाया नहीं पड़ती।"),
         ),
-        Shots.formal, R.drawable.a_formal,
+        Shots.formal, R.drawable.s_formal,
     ),
     Idea(
         "balcony", IdeaKind.PLACE, Txt("Balcony with plants", "पौधों वाली बालकनी"),
@@ -174,7 +174,7 @@ val IDEAS = listOf(
             Txt("Remove clothes and buckets from the frame.", "कपड़े और बाल्टी हटाइए।"),
             Txt("Face the open sky.", "खुले आसमान की तरफ़ मुँह कीजिए।"),
         ),
-        Shots.candid, R.drawable.a_candid, hours = 7..18,
+        Shots.candid, R.drawable.s_shades, hours = 7..18,
     ),
     Idea(
         "arches", IdeaKind.PLACE, Txt("Arches and corridors", "मेहराब और गलियारे"),
@@ -194,7 +194,7 @@ val IDEAS = listOf(
             Txt("Clear the table in front of you.", "सामने की मेज़ साफ़ कीजिए।"),
             Txt("Lean forward a little.", "थोड़ा आगे झुकिए।"),
         ),
-        Shots.casual, R.drawable.a_casual, hours = 9..17,
+        Shots.casual, R.drawable.s_cup, hours = 9..17,
     ),
     Idea(
         "real-smile", IdeaKind.EXPRESSION, Txt("A real smile", "असली मुस्कान"),
@@ -204,7 +204,7 @@ val IDEAS = listOf(
             Txt("Open them and think of a person you love.", "खोलिए और किसी अपने को याद कीजिए।"),
             Txt("Let the smile start in your eyes.", "मुस्कान आँखों से शुरू होने दीजिए।"),
         ),
-        Shots.portrait, R.drawable.a_portrait,
+        Shots.portrait, R.drawable.s_portrait,
     ),
     Idea(
         "calm", IdeaKind.EXPRESSION, Txt("Calm and confident", "शांत और आत्मविश्वासी"),
@@ -214,7 +214,7 @@ val IDEAS = listOf(
             Txt("Close your mouth softly.", "होंठ धीरे से बंद कीजिए।"),
             Txt("Look into the lens, not at the screen.", "स्क्रीन नहीं, लेंस में देखिए।"),
         ),
-        Shots.headshot, R.drawable.b_formal,
+        Shots.headshot, R.drawable.s_crossed,
     ),
 )
 

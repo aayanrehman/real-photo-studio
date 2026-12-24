@@ -70,6 +70,12 @@ fun SettingsScreen(
                 settings.autoPhoto,
             ) { onSettings(settings.copy(autoPhoto = it)) }
             Setting(
+                Lucide.drawable.lucide_ic_person_standing,
+                language.pick("Marks on the picture", "तस्वीर पर निशान"),
+                language.pick("A frame for your place, and one mark for the next change.", "आपकी जगह का फ़्रेम, और अगले बदलाव का एक निशान।"),
+                settings.stencil,
+            ) { onSettings(settings.copy(stencil = it)) }
+            Setting(
                 Lucide.drawable.lucide_ic_volume_2,
                 language.pick("Voice", "आवाज़"),
                 language.pick("The guide speaks to you.", "गाइड आपसे बोलकर कहेगा।"),

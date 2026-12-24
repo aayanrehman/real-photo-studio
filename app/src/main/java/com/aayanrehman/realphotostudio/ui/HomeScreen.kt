@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.Subject
+import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Idea
+import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.quickIdeas
@@ -69,6 +71,7 @@ fun HomeScreen(
     onSubject: (Subject) -> Unit = {},
     onEditAny: () -> Unit = {},
     onScan: () -> Unit = {},
+    onOccasion: (Occasion) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
         Row(
@@ -83,9 +86,14 @@ fun HomeScreen(
                 ToolButton(Lucide.drawable.lucide_ic_settings, language.pick("Settings", "सेटिंग्स"), onClick = onSettings)
             }
         }
-        Hero(language, suggestions) { if (suggestions) onPack(Pack.MATRIMONY) else onCamera() }
+        Hero(language, suggestions) { if (suggestions) onOccasion(Occasion.entries.first()) else onCamera() }
 
         if (suggestions) {
+            SectionTitle(language.pick("What is the occasion?", "क्या मौक़ा है?"), Modifier.padding(top = 14.dp))
+            CardRow(Occasion.entries) { occasion ->
+                val count = GUIDES.count { occasion in it.occasions }
+                PictureCard(occasion.cover, occasion.title.of(language), Modifier.size(140.dp, 186.dp), language.pick(if (count == 1) "1 pose" else "$count poses", "$count पोज़")) { onOccasion(occasion) }
+            }
             SectionTitle(language.pick("What is in the photo?", "फ़ोटो में क्या है?"), Modifier.padding(top = 14.dp))
             CardRow(Subject.entries) { SubjectButton(it, language) { onSubject(it) } }
             SectionTitle(language.pick("Good for right now", "अभी के लिए सही"), Modifier.padding(top = 14.dp), language.pick("All ideas", "सभी आइडिया"), onAllIdeas)
@@ -166,7 +174,7 @@ private fun SubjectButton(subject: Subject, language: Language, onClick: () -> U
 private fun Hero(language: Language, suggestions: Boolean, onStart: () -> Unit) {
     val glass = rememberHazeState()
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(0.86f).clip(RoundedCornerShape(28.dp))) {
-        Image(painterResource(R.drawable.a_casual), null, Modifier.fillMaxSize().hazeSource(glass), Alignment.TopCenter, ContentScale.Crop)
+        Image(painterResource(R.drawable.s_hero), null, Modifier.fillMaxSize().hazeSource(glass), Alignment.TopCenter, ContentScale.Crop)
         Column(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(glass).padding(16.dp)) {
             Text(
                 language.pick("You, on your best day.", "आप, अपने सबसे अच्छे दिन पर।"),
@@ -176,7 +184,7 @@ private fun Hero(language: Language, suggestions: Boolean, onStart: () -> Unit) 
             )
 
             PrimaryButton(
-                if (suggestions) language.pick("Start a guided shoot", "निर्देशित शूट शुरू करें") else language.pick("Open the camera", "कैमरा खोलें"),
+                if (suggestions) language.pick("Find my pose", "मेरा पोज़ ढूँढिए") else language.pick("Open the camera", "कैमरा खोलें"),
                 Modifier.fillMaxWidth(),
                 if (suggestions) Lucide.drawable.lucide_ic_scan_face else Lucide.drawable.lucide_ic_camera,
                 onClick = onStart,
