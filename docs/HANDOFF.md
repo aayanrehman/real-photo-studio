@@ -61,4 +61,5 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 
 - The release build removes code that looks unused. Builds 11 and 12 passed all tests, but the app closed at the start: the build removed constructors that Android calls by name (`WorkDatabase_Impl` and the ML Kit registrars).
 - `app/proguard-rules.pro` keeps them. Check this file when you add or update a library.
-- `scripts/start-test.sh` opens the release app and the camera on a virtual phone. GitHub does not publish a build that fails this test.
+- Build 14 opened, but it closed when the camera saw a person: the native body model (`libxeno_native.so`) finds Java classes by name, and the build had removed 234 of them. The rules now keep all of ML Kit.
+- `scripts/start-test.sh` uses the release app on a virtual phone with a person in front of the camera: photo, scan, guided pose, front camera, video. GitHub does not publish a build that fails this test. The screens are in the artifact `screens`.

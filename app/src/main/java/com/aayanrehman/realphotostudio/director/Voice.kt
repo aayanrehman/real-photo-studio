@@ -33,7 +33,8 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
         // The engine calls the listener later on the main thread, after the constructor.
         engine = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                ready = engine.setLanguage(wanted) >= TextToSpeech.LANG_AVAILABLE
+                // The speech app belongs to the phone. Its error must not close the camera.
+                ready = try { engine.setLanguage(wanted) >= TextToSpeech.LANG_AVAILABLE } catch (_: RuntimeException) { false }
                 change()
                 pending?.let(::say)
                 pending = null
@@ -44,6 +45,10 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
     /** The next pose starts with a different voice. A phone with one voice gets a small change of the tone. */
     fun change() {
         if (!ready) return
+        try { nextSpeaker() } catch (_: RuntimeException) { /* The usual voice stays. */ }
+    }
+
+    private fun nextSpeaker() {
         // Some engines give null, or an error, when they have no list.
         val speakers: Set<Speaker> = try { engine.voices.orEmpty() } catch (_: Exception) { emptySet() }
         val good = goodVoices(speakers.map { VoiceFacts(it.name, it.locale, it.quality, !it.isNetworkConnectionRequired, TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()) }, wanted)

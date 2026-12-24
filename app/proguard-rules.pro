@@ -15,3 +15,12 @@
 -keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
 -keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
 -keep class * implements com.google.android.datatransport.runtime.backends.BackendFactory { <init>(); }
+
+# The native parts of ML Kit find Java classes and fields by name. The build cannot see that, and it removed many of
+# them. The app then closed when the camera saw a person. Keep all of ML Kit.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.android.libraries.barhopper.** { *; }
+-keep class com.google.android.libraries.vision.** { *; }
+-keep class com.google.mediapipe.** { *; }
+-keep class com.google.photos.** { *; }

@@ -158,6 +158,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -686,7 +687,8 @@ private fun LiveCamera(
         last = null
         val provider = try {
             ProcessCameraProvider.awaitInstance(context)
-        } catch (_: IllegalStateException) {
+        } catch (error: RuntimeException) {
+            if (error is CancellationException) throw error
             problem = language.pick("The camera did not start.", "कैमरा शुरू नहीं हुआ।")
             return@LaunchedEffect
         }
@@ -849,7 +851,9 @@ private fun LiveCamera(
                 if (holding && recording == null) startVideo()
             }
             awaitCancellation()
-        } catch (_: IllegalArgumentException) {
+        } catch (error: RuntimeException) {
+            // A camera can also fail in ways that only one type of phone has. The app must stay open.
+            if (error is CancellationException) throw error
             recording?.stop()
             if (mode == CameraMode.VIDEO && (app.smooth60 || app.steadyVideo || app.videoSize == VideoSize.UHD)) {
                 // This phone cannot use these options together. The usual video always works.

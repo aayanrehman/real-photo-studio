@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- Build 15 (2026-12-24). Repairs the camera: in build 14 the app closed when the camera saw a person. GitHub now takes a photo, scans a place, starts a guided pose and opens the video on a virtual phone, with a person in the picture, before each release.
 - Build 14 (2026-12-24). Repairs the start: builds 11 and 12 closed before the first screen. GitHub now opens the release app on a virtual phone before each release.
 - Build 12 (2026-12-24). The guide speaks like a photographer: many different sentences, praise only for a real correction, and a different voice for each pose. New poses for couples and groups, with their own spacing. Filters for the number of people and the style. Three selfie poses that open the correct camera. Cleaner 3D outlines. The brightness bar has a name and a value. A selfie does not flip after you take it.
 - Build 11 (2026-12-24). The scan needs two views of a thing before it uses it, and it ignores one sudden change of the light. The scan panel and the busy panel have a calm animation, and the scan shows only real results. The tip card has "Auto", "Ask next" and a second choice. Automatic brightness makes one step, then waits until the light of the place changes. Undo stays undone. The dark-room tip uses auto flash. The tall shape always asks first. The color of Auto fix follows the photo.
