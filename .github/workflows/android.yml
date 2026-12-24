@@ -72,13 +72,15 @@ jobs:
       - name: Open the app on a virtual phone
         run: |
           sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           SDK="$ANDROID_HOME"
           IMAGE="system-images;android-34;google_apis;x86_64"
           yes 2>/dev/null | "$SDK/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$IMAGE" > /dev/null || true
           echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
           "$SDK/emulator/emulator" -avd phone -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back virtualscene -camera-front emulated -memory 3072 > emulator.log 2>&1 &
           export PATH="$SDK/platform-tools:$PATH"
-          timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -n 40 emulator.log; exit 1; }
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -n 40 emulator.log; exit 1; }
           bash scripts/start-test.sh app-x86_64-release.apk
 
   publish:

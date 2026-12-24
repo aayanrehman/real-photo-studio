@@ -5,7 +5,7 @@ Date: 2026-12-24
 ## The app can
 
 **What is in the photo?**
-- Builds 11 and 12 did not open. Build 13 repairs this. Do not use builds 11 and 12.
+- Builds 11 and 12 did not open. Build 14 repairs this. Do not use builds 11 and 12.
 - 8 types: one person, two people, group, child, pet, food, product, view. Each type has its own rules and words.
 - Group: "Someone is cut off on the left", "2 people look away", "6 people in one row. Make two rows".
 - Pet and child: go down to the eyes. The photo is quick, because they do not wait.
