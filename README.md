@@ -37,7 +37,7 @@
 
 ## What it does
 
-| | |
+| Feature | What you get |
 | --- | --- |
 | **Poses** | 23 poses for one person, two people and groups. Filter by occasion, people and style. |
 | **Your poses** | Add a pose from your library, the camera, or another app. Use it again at any time. |
@@ -67,16 +67,10 @@ A new version installs over the old one. You keep your photos and poses.
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[Camera] --> B[Face, body, light, place]
-  B --> C[One instruction]
-  C --> D[Voice and outline]
-  D --> A
-  B --> E[All correct]
-  E --> F[Photo]
-  F --> G[Signature]
-```
+1. The camera reads the face, the body, the light and the place.
+2. The app selects the one thing that matters most now.
+3. The voice and the outline show you how to correct it.
+4. When all is correct, it takes the photo and signs it.
 
 Built with Kotlin, Jetpack Compose, CameraX and ML Kit.
 
