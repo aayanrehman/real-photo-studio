@@ -1,7 +1,10 @@
 package com.aayanrehman.realphotostudio.director
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice as Speaker
 import java.util.Locale
 
@@ -25,6 +28,13 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
     private val memory = context.applicationContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
     private var ready = false
     private var pending: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var speaking = false
+    private var turn = 0
+    private val next = Runnable {
+        speaking = false
+        pending?.let { say(it) }
+    }
     private lateinit var engine: TextToSpeech
     private val wanted: Locale
         get() = if (language == Language.HINDI) Locale.forLanguageTag("hi-IN") else Locale.getDefault().takeIf { it.language == "en" } ?: Locale.US
@@ -35,9 +45,16 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
             if (status == TextToSpeech.SUCCESS) {
                 // The speech app belongs to the phone. Its error must not close the camera.
                 ready = try { engine.setLanguage(wanted) >= TextToSpeech.LANG_AVAILABLE } catch (_: RuntimeException) { false }
+                engine.setSpeechRate(SPEED)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) = Unit
+                    override fun onDone(id: String?) = finished(id)
+                    @Deprecated("Old phones call this one.")
+                    override fun onError(id: String?) = finished(id)
+                    override fun onError(id: String?, errorCode: Int) = finished(id)
+                })
                 change()
-                pending?.let(::say)
-                pending = null
+                pending?.let { say(it) }
             }
         }
     }
@@ -60,18 +77,57 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
         memory.edit().putString(key, next?.name).putInt("round", round).apply()
     }
 
-    fun say(text: String) {
-        if (ready) engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, text) else pending = text
+    /**
+     * Speaks calmly: a little slower, with a pause between sentences and after the last one. It finishes a sentence before the next one.
+     * When more words come while it speaks, only the newest words count. [now] is for words that are wrong a moment later.
+     */
+    fun say(text: String, now: Boolean = false) {
+        if (!ready || (!now && speaking)) {
+            pending = text
+            return
+        }
+        pending = null
+        speaking = true
+        turn++
+        val parts = phrases(text)
+        parts.forEachIndexed { index, part ->
+            if (index > 0) engine.playSilentUtterance(BREATH_MS, TextToSpeech.QUEUE_ADD, "pause")
+            engine.speak(part, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (index == parts.lastIndex) "$turn" else "part")
+        }
+        // Some speech apps never tell that they finished.
+        handler.removeCallbacks(next)
+        handler.postDelayed(next, 3_000L + text.length * 140L)
+    }
+
+    private fun finished(id: String?) {
+        handler.post {
+            if (id == "$turn" && speaking) {
+                handler.removeCallbacks(next)
+                handler.postDelayed(next, REST_MS)
+            }
+        }
     }
 
     fun stop() {
         pending = null
+        speaking = false
+        handler.removeCallbacks(next)
         engine.stop()
     }
 
-    override fun close() = engine.shutdown()
+    override fun close() {
+        handler.removeCallbacksAndMessages(null)
+        engine.shutdown()
+    }
 
     private companion object {
         val TONES = floatArrayOf(1f, 0.92f, 1.07f)
+        /** 1 is the usual speed of the phone. */
+        const val SPEED = 0.86f
+        const val BREATH_MS = 450L
+        const val REST_MS = 900L
     }
 }
+
+/** The sentences of a text. The voice breathes between them. */
+fun phrases(text: String): List<String> = text.split(Regex("(?<=[.!?।])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }

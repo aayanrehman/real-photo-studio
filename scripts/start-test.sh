@@ -56,6 +56,29 @@ check "2-photo" 25
 adb shell input keyevent KEYCODE_VOLUME_UP
 check "3-photo-taken" 10
 
+# The saved photo must have the shape that the button shows. The button is at the same place on this phone.
+newest() { adb shell "ls -t /sdcard/Pictures/Real\\ Photo\\ Studio/*.jpg" | head -1 | tr -d "\r"; }
+shape() {
+    adb pull "$(newest)" "$OUT/$1.jpg" > /dev/null || { echo "No saved photo: $1"; exit 1; }
+    size=$(identify -auto-orient -format "%w %h" "$OUT/$1.jpg" 2> /dev/null || file "$OUT/$1.jpg" | grep -oE "[0-9]+x[0-9]+" | tail -1 | tr x " ")
+    set -- "$1" "$2" $size
+    long=$(($3 > $4 ? $3 : $4)); short=$(($3 > $4 ? $4 : $3))
+    echo "The photo $1 is $3 x $4"
+    part=$((short * 1000 / long))
+    [ $((part - $2)) -le 8 ] && [ $(($2 - part)) -le 8 ] || { echo "Wrong shape: $1 has $part, not $2"; exit 1; }
+}
+shape photo-4x3 750
+adb shell input tap 310 200
+sleep 2
+adb shell input keyevent KEYCODE_VOLUME_UP
+check "3-tall" 8
+shape photo-9x16 562
+adb shell input tap 310 200
+sleep 2
+adb shell input keyevent KEYCODE_VOLUME_UP
+check "3-square" 8
+shape photo-1x1 1000
+
 restart
 tap "Find my pose"
 tap "Scan this place"

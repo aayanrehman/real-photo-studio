@@ -12,7 +12,7 @@ enum class VideoSize(val title: String) { HD("HD"), FULL("Full HD"), UHD("4K") }
 /** The choices that the app remembers. */
 data class AppSettings(
     val language: Language = Language.ENGLISH,
-    val tips: TipMode = TipMode.ASK,
+    val tips: TipMode = TipMode.AUTO,
     val voice: Boolean = true,
     /** The guide takes the photo when all is correct. Off: the user always presses the button. */
     val autoPhoto: Boolean = true,
@@ -48,8 +48,8 @@ data class AppSettings(
 
 fun SharedPreferences.readSettings(): AppSettings {
     val usual = AppSettings()
-    // Older builds had only on and off.
-    val tips = getString("tips", null) ?: if (getBoolean("suggestions", true)) TipMode.ASK.name else TipMode.OFF.name
+    // Before build 16 the usual choice was "Ask me", and the app saved it for each user. Only "Off" was a real choice.
+    val tips = getString("tipMode", null) ?: if (getString("tips", null) == TipMode.OFF.name || !getBoolean("suggestions", true)) TipMode.OFF.name else usual.tips.name
     return AppSettings(
         language = if (getString("language", null) == Language.HINDI.name) Language.HINDI else Language.ENGLISH,
         tips = TipMode.entries.find { it.name == tips } ?: usual.tips,
@@ -77,7 +77,7 @@ fun SharedPreferences.readSettings(): AppSettings {
 
 fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putString("language", settings.language.name)
-    .putString("tips", settings.tips.name)
+    .putString("tipMode", settings.tips.name)
     .putBoolean("voice", settings.voice)
     .putBoolean("autoPhoto", settings.autoPhoto)
     .putBoolean("autoSave", settings.autoSave)

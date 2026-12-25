@@ -18,11 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -42,7 +42,7 @@ import kotlin.math.abs
 @Composable
 fun MorePanel(
     mode: CameraMode, settings: CameraSettings, limits: CameraLimits, app: AppSettings, language: Language, glass: HazeState,
-    onSettings: (CameraSettings) -> Unit, onApp: (AppSettings) -> Unit, onClose: () -> Unit,
+    onSettings: (CameraSettings) -> Unit, onApp: (AppSettings) -> Unit, onFriend: () -> Unit, onIdea: (() -> Unit)?, onClose: () -> Unit,
 ) {
     val on = language.pick("On", "चालू")
     val off = language.pick("Off", "बंद")
@@ -52,10 +52,13 @@ fun MorePanel(
             ToolButton(Lucide.drawable.lucide_ic_x, language.pick("Close the settings", "सेटिंग बंद करें"), onClick = onClose)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
-            if (mode == CameraMode.PHOTO) {
-                Options(language.pick("Shape", "आकार"), listOf("4:3", "9:16", "1:1"), if (settings.square) 2 else if (settings.tall) 1 else 0) {
-                    onSettings(settings.copy(tall = it == 1, square = it == 2))
+            if (mode == CameraMode.GUIDED) {
+                Options(language.pick("Phone", "फ़ोन"), listOf(language.pick("You take it alone", "आप अकेले हैं"), language.pick("A friend holds it", "दोस्त के हाथ में")), if (app.friend) 1 else 0) {
+                    if ((it == 1) != app.friend) onFriend()
                 }
+                val times = listOf(0, 3, 5, 10)
+                Options(language.pick("Timer", "टाइमर"), times.map { if (it == 0) off else language.pick("$it s", "$it से") }, times.indexOf(settings.timer).coerceAtLeast(0)) { onSettings(settings.copy(timer = times[it])) }
+            } else if (mode == CameraMode.PHOTO) {
                 Options(language.pick("Filter", "फ़िल्टर"), Look.entries.map { it.title.of(language) }, settings.look.ordinal) {
                     onSettings(settings.copy(look = Look.entries[it]))
                 }
@@ -69,8 +72,14 @@ fun MorePanel(
                 if (limits.smooth60) Options(language.pick("Movement", "गति"), listOf(language.pick("Usual", "सामान्य"), "60 fps"), if (app.smooth60) 1 else 0) { onApp(app.copy(smooth60 = it == 1)) }
                 if (limits.steadyVideo) Options(language.pick("Steady", "स्थिर"), listOf(off, on), if (app.steadyVideo) 1 else 0) { onApp(app.copy(steadyVideo = it == 1)) }
             }
-            Options(language.pick("Grid", "ग्रिड"), listOf(off, on), if (settings.grid) 1 else 0) { onSettings(settings.copy(grid = it == 1)) }
-            Options(language.pick("Level line", "सीधी रेखा"), listOf(off, on), if (app.level) 1 else 0) { onApp(app.copy(level = it == 1)) }
+            // Guided mode has an outline for the person in place of these lines.
+            if (mode != CameraMode.GUIDED) {
+                Options(language.pick("Grid", "ग्रिड"), listOf(off, on), if (settings.grid) 1 else 0) { onSettings(settings.copy(grid = it == 1)) }
+                Options(language.pick("Level line", "सीधी रेखा"), listOf(off, on), if (app.level) 1 else 0) { onApp(app.copy(level = it == 1)) }
+            }
+            if (onIdea != null && mode != CameraMode.VIDEO) {
+                TextButton({ onClose(); onIdea() }, Modifier.padding(horizontal = 4.dp)) { Text(language.pick("Give me an idea", "एक आइडिया दीजिए"), style = MaterialTheme.typography.labelLarge) }
+            }
         }
     }
 }
@@ -90,16 +99,6 @@ fun LockChip(language: Language, glass: HazeState, modifier: Modifier) {
     Row(modifier.height(40.dp).glass(glass, CircleShape, dark = true).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(painterResource(Lucide.drawable.lucide_ic_lock), null, Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
         Text(language.pick("Focus and light locked", "फ़ोकस और रोशनी लॉक"), style = MaterialTheme.typography.labelMedium, color = Color.White)
-    }
-}
-
-/** Covers the parts that a square photo does not keep. */
-@Composable
-fun SquareMask() = Canvas(Modifier.fillMaxSize()) {
-    val bar = (size.height - size.width) / 2
-    if (bar > 0) {
-        drawRect(Color.Black.copy(alpha = 0.88f), Offset.Zero, Size(size.width, bar))
-        drawRect(Color.Black.copy(alpha = 0.88f), Offset(0f, size.height - bar), Size(size.width, bar))
     }
 }
 

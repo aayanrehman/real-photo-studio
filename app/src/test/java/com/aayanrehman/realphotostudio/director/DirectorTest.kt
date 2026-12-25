@@ -145,7 +145,7 @@ class DirectorTest {
     @Test fun repeatsACueOnlyAfterAPause() {
         val director = Director(shot)
         val empty = FrameReading(emptyList(), goodLight)
-        val spokenAt = (0L..19_000L step 100).filter { director.update(empty, it).speak }
-        assertEquals(listOf(400L, 6_400L, 18_400L), spokenAt)
+        val spokenAt = (0L..25_000L step 100).filter { director.update(empty, it).speak }
+        assertEquals(listOf(400L, 8_400L, 24_400L), spokenAt)
     }
 }

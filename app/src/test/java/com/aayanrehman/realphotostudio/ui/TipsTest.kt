@@ -69,6 +69,19 @@ class TipsTest {
         assertNull("night mode is better than the flash", findTip(CameraMode.PHOTO, dark, CameraSettings(), limits, day, false))
     }
 
+    /** The app selects 9:16 for one full body. The outline must fit in that part of the picture. */
+    @Test fun tallPosesFitInTheTallShape() {
+        for (guide in com.aayanrehman.realphotostudio.shoot.GUIDES.filter { shapeFor(it.shot.spec) == PhotoShape.TALL }) {
+            val picture = android.graphics.BitmapFactory.decodeResource(org.robolectric.RuntimeEnvironment.getApplication().resources, guide.outline)
+            val side = picture.width / 8
+            var outside = 0
+            var all = 0
+            for (y in 0 until picture.height step 4) for (x in 0 until picture.width step 4) if (picture.getPixel(x, y) ushr 24 > 60) { all++; if (x < side || x >= picture.width - side) outside++ }
+            println("TALL ${guide.id} ${picture.width}x${picture.height} outside $outside of $all")
+            assertTrue("${guide.id}: $outside of $all", outside < all / 50)
+        }
+    }
+
     /** The brightness of the skin alone must never start a tip. */
     @Test fun sameTipsForAllSkinTones() {
         for (skin in 25..235 step 5) assertNull("skin $skin", tip(light = light.copy(face = skin.toFloat())))

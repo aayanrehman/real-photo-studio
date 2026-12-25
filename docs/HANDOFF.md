@@ -4,7 +4,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
-- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. Build 12 adds the new words and voices (`director/Talk.kt`, `Voice.kt`), the couple and group poses, and the filters. 219 tests pass. `camera/Selfie.kt` flips the pixels of a selfie; a mirror mark in the file is not sufficient, because other apps ignore it. Nobody tested the app on a real phone.
+- Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. Build 12 adds the new words and voices (`director/Talk.kt`, `Voice.kt`), the couple and group poses, and the filters. 232 tests pass. `camera/Selfie.kt` flips the pixels of a selfie; a mirror mark in the file is not sufficient, because other apps ignore it. Nobody tested the app on a real phone.
 - The app name is still "Real Photo Studio".
 
 - 15 example photos in New York (SoHo) style are in the app (`s_*`). The owner does not want many more. The older test photos are in `app/src/test/resources/photos`.
@@ -63,3 +63,12 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - `app/proguard-rules.pro` keeps them. Check this file when you add or update a library.
 - Build 14 opened, but it closed when the camera saw a person: the native body model (`libxeno_native.so`) finds Java classes by name, and the build had removed 234 of them. The rules now keep all of ML Kit.
 - `scripts/start-test.sh` uses the release app on a virtual phone with a person in front of the camera: photo, scan, guided pose, front camera, video. GitHub does not publish a build that fails this test. The screens are in the artifact `screens`.
+
+## Shape, light and voice (build 16)
+
+- The photo camera always runs in 4:3. `PhotoShape` cuts the picture on the screen, and `setCropAspectRatio` cuts the photo. Do not start the camera again for a shape: that resets the zoom and the light.
+- The marks and the outline use the full 3:4 picture, also when the screen shows a part of it.
+- `camera/AutoLight.kt` moves the brightness in small steps, only when "Auto" is on. It stops when the user moves the brightness.
+- `camera/NightStack.kt` compares blocks, not pixels. `NightFaceTest` checks that a head that moves does not smear.
+- `Voice.say` waits for the end of a sentence. Only the newest words wait. Use `now = true` only for a direction such as "Stop".
+- `scripts/start-test.sh` also checks the shape of the saved photos.

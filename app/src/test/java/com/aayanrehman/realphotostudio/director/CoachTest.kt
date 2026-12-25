@@ -78,7 +78,7 @@ class CoachTest {
         val states = coach.run(guide.correct(), 0, 30_000)
         assertEquals(guide.id, GuideStep.entries, states.mapNotNull { it.step }.distinct())
         assertEquals(guide.id, 1, states.count { it.capture })
-        assertTrue(guide.id, states.indexOfFirst { it.capture } in 150..220)
+        assertTrue(guide.id, states.indexOfFirst { it.capture } in 200..260)
         assertEquals("each instruction is said one time", 5, states.count { it.speak })
     }
 
@@ -99,8 +99,8 @@ class CoachTest {
 
     @Test fun aPersonWhoMovesAwayHearsItAtOnce() {
         val coach = Coach(window.shot.spec)
-        coach.run(window.correct(), 0, 4_000)
-        val state = coach.run(window.correct().let { it.copy(faces = listOf(it.faces.single().copy(centerX = 0.2f))) }, 4_100, 4_700).last()
+        coach.run(window.correct(), 0, 5_000)
+        val state = coach.run(window.correct().let { it.copy(faces = listOf(it.faces.single().copy(centerX = 0.2f))) }, 5_100, 5_700).last()
         assertEquals(GuideStep.BODY, state.step)
         assertEquals(Cue.CENTER, state.cue)
         assertFalse(state.instruct)

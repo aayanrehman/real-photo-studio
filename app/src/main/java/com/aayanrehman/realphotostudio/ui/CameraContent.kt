@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -69,6 +70,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -142,10 +144,8 @@ data class CameraSettings(
     val exposure: Int = 0,
     val pro: ProSettings = ProSettings(),
     val voice: Boolean = true,
-    /** The tall 9:16 shape, for stories. Video always uses it. */
-    val tall: Boolean = false,
-    /** The photo keeps only the middle square. */
-    val square: Boolean = false,
+    /** Photo and Guided use it. Video is always tall. */
+    val shape: PhotoShape = PhotoShape.USUAL,
     /** The filter on the live picture and on the photo. */
     val look: Look = Look.REAL,
     /** The focus and the light do not change until the next tap. */
@@ -192,6 +192,8 @@ fun CameraContent(
     code: String? = null,
     /** What the app does now, for example during a burst. */
     busy: String? = null,
+    /** What the app changed alone a moment ago. */
+    note: String? = null,
     tip: Tip? = null,
     /** True when the app already used the tip. The user can then undo it. */
     tipDone: Boolean = false,
@@ -250,19 +252,33 @@ fun CameraContent(
     var control by remember { mutableStateOf(ProControl.ISO) }
     var more by remember(mode) { mutableStateOf(startWithMore) }
     BackHandler(enabled = more) { more = false }
-    val tall = mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)
+    val photoShape = when (mode) {
+        CameraMode.VIDEO -> PhotoShape.TALL
+        CameraMode.PHOTO, CameraMode.GUIDED -> settings.shape
+        else -> PhotoShape.USUAL
+    }
+    // The guide needs the feet in view, so its tall picture stays above the controls.
+    val tall = photoShape == PhotoShape.TALL && mode != CameraMode.GUIDED
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         // The preview keeps the shape of the photo. The user sees exactly what the camera takes.
         // The usual shape becomes smaller on a short screen, so that all controls always have space.
         // The tall shape goes behind the controls.
-        val previewHeight = if (tall) minOf(maxWidth * 16 / 9, maxHeight) else minOf(maxWidth * 4 / 3, maxHeight - 254.dp)
-        val shape = Modifier.height(previewHeight).aspectRatio(if (tall) 9f / 16f else 3f / 4f)
-        Box(Modifier.align(Alignment.TopCenter).offset(y = if (tall) 0.dp else 56.dp).then(shape).clip(PanelShape)) {
+        // The change of the shape is a movement, not a jump. The camera does not start again.
+        val usual = minOf(maxWidth * 4 / 3, maxHeight - 254.dp)
+        val high = when {
+            tall -> minOf(maxWidth * 16 / 9, maxHeight)
+            photoShape == PhotoShape.SQUARE -> usual * 3 / 4
+            else -> usual
+        }
+        val previewHeight by animateDpAsState(high, tween(260), label = "height")
+        val previewWidth by animateDpAsState(high * photoShape.ratio, tween(260), label = "width")
+        val previewTop by animateDpAsState(if (tall) 0.dp else 56.dp + (usual - high) / 2, tween(260), label = "top")
+        val shape = Modifier.fillMaxWidth().height(usual)
+        Box(Modifier.align(Alignment.TopCenter).offset(y = previewTop).size(previewWidth, previewHeight).clip(PanelShape)) {
             viewfinder(Modifier.fillMaxSize().hazeSource(glass))
             TouchLayer(settings, limits, onSettings, onFocus, onLock, onFlip = { if (canSwitch) onSwitch() })
             if (settings.grid && mode != CameraMode.GUIDED) Grid()
-            if (settings.square && mode == CameraMode.PHOTO) SquareMask()
             if (app.level && tilt != null && mode != CameraMode.GUIDED) LevelLine(tilt)
             if (tall) {
                 Box(
@@ -274,28 +290,28 @@ fun CameraContent(
                     ),
                 )
             }
+            // The marks use the full 3:4 picture that the app checks. The other shapes show only a part of it.
+            val full = if (previewWidth * 4 < previewHeight * 3) previewHeight else previewWidth * 4 / 3
+            Box(Modifier.align(Alignment.Center).requiredSize(full * 3 / 4, full)) {
+                if (mode == CameraMode.GUIDED && countdown == 0 && place == null && scan == null && !sideways && app.stencil && problem == null && busy == null) {
+                    // During an instruction there is only the outline, or the frame. It becomes green when the pose is ready.
+                    val shown = if (state.instruct) Cue.FIND_FACE else state.cue
+                    val drawing = remember(shot.spec, reading, shown) { stencil(shot.spec, reading, shown) }
+                    if (guide != null) PoseOutline(guide.outline, mirror = reading?.around?.mirror == true, quiet = !state.instruct && !drawing.ready, ready = drawing.ready, Modifier.fillMaxSize())
+                    // The outline shows the place. A frame around it is too much.
+                    StencilView(if (guide == null) drawing else drawing.copy(marks = drawing.marks.filter { it !is Mark.Corners }), Modifier.fillMaxSize())
+                }
+                if (mode == CameraMode.MOON && busy == null && (moon == MoonStep.FIND || moon == MoonStep.CENTER)) StencilView(MoonPlace, Modifier.fillMaxSize())
+                if (mark != null && scan == null && busy == null) LightMark(mark)
+            }
         }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (recording != null) {
                 RecordingTime(recording, language)
             } else {
-                TopTools(mode, settings, limits, suggestions, friend, canScan, scan != null || place != null, language, more, { more = !more }, onSettings, onIdea, onSuggestions, onFriend, { if (canScan) onScan(ScanAction.START) else onPlace(it) }, onClose)
+                TopTools(mode, settings, limits, suggestions, canScan, scan != null || place != null, language, more, { more = !more }, onSettings, onSuggestions, { if (canScan) onScan(ScanAction.START) else onPlace(it) }, onClose)
             }
             Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
-                if (mode == CameraMode.GUIDED && countdown == 0 && place == null && scan == null) {
-                    if (!sideways && app.stencil && problem == null && busy == null) {
-                        // During an instruction there is only the outline, or the frame. It becomes green when the pose is ready.
-                        val shown = if (state.instruct) Cue.FIND_FACE else state.cue
-                        val drawing = remember(shot.spec, reading, shown) { stencil(shot.spec, reading, shown) }
-                        if (guide != null) PoseOutline(guide.outline, mirror = reading?.around?.mirror == true, quiet = !state.instruct && !drawing.ready, ready = drawing.ready, Modifier.fillMaxSize().clip(PanelShape))
-                        // The outline shows the place. A frame around it is too much.
-                        StencilView(if (guide == null) drawing else drawing.copy(marks = drawing.marks.filter { it !is Mark.Corners }), Modifier.fillMaxSize().clip(PanelShape))
-                    }
-                }
-                if (mode == CameraMode.MOON && busy == null && (moon == MoonStep.FIND || moon == MoonStep.CENTER)) {
-                    StencilView(MoonPlace, Modifier.fillMaxSize().clip(PanelShape))
-                }
-                if (mark != null && scan == null && busy == null) LightMark(if (tall) mark.copy(x = (mark.x - 0.5f) * 4 / 3 + 0.5f) else mark)
                 if ((reference != null || guide != null) && scan == null) Example(reference, guide, language, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 if (dark && scan == null && busy == null && idea == null && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
                     NightChip(settings.night && settings.flash != Flash.ON, language, glass, Modifier.align(Alignment.TopStart).padding(12.dp)) {
@@ -305,6 +321,7 @@ fun CameraContent(
                 // The example picture is in the corner on the right.
                 val lockPlace = if (guide != null || reference != null) Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 68.dp) else Modifier.align(Alignment.TopEnd).padding(12.dp)
                 if (settings.locked && scan == null && busy == null) LockChip(language, glass, lockPlace)
+                if (note != null && scan == null && busy == null) NoteChip(note, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = if (dark || settings.locked) 68.dp else 12.dp))
                 if (idea != null && scan == null) {
                     QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
                 }
@@ -320,7 +337,7 @@ fun CameraContent(
                     Alignment.CenterHorizontally,
                 ) {
                     if (more && recording == null) {
-                        MorePanel(mode, settings, limits, app, language, glass, onSettings, onApp) { more = false }
+                        MorePanel(mode, settings, limits, app, language, glass, onSettings, onApp, onFriend, onIdea.takeIf { suggestions }) { more = false }
                         return@Column
                     }
                     if (code != null) CodeCard(code, language, glass) { onCode(code) }
@@ -417,16 +434,13 @@ private fun TopTools(
     settings: CameraSettings,
     limits: CameraLimits,
     suggestions: Boolean,
-    friend: Boolean,
     canScan: Boolean,
     placing: Boolean,
     language: Language,
     more: Boolean,
     onMore: () -> Unit,
     onSettings: (CameraSettings) -> Unit,
-    onIdea: () -> Unit,
     onSuggestions: (Boolean) -> Unit,
-    onFriend: () -> Unit,
     onPlace: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -450,7 +464,9 @@ private fun TopTools(
                 badge = if (settings.flash == Flash.AUTO) language.pick("Auto", "ऑटो") else null,
             ) { onSettings(settings.copy(flash = next)) }
         }
-        ToolButton(
+        if (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED) ShapeButton(settings.shape, language) { onSettings(settings.copy(shape = settings.shape.next())) }
+        // In Guided mode the timer is in the panel, because the guide takes the photo.
+        if (mode != CameraMode.GUIDED) ToolButton(
             Lucide.drawable.lucide_ic_timer,
             if (settings.timer == 0) language.pick("Timer is off", "टाइमर बंद है") else language.pick("Timer: ${settings.timer} seconds", "टाइमर: ${settings.timer} सेकंड"),
             active = settings.timer > 0,
@@ -482,24 +498,15 @@ private fun TopTools(
         }
         if (mode == CameraMode.GUIDED) {
             ToolButton(
-                if (friend) Lucide.drawable.lucide_ic_users else Lucide.drawable.lucide_ic_user,
-                if (friend) language.pick("A friend holds the phone", "फ़ोन दोस्त के हाथ में है") else language.pick("You take the photo alone", "आप अकेले फ़ोटो ले रहे हैं"),
-                active = friend, onClick = onFriend,
-            )
-            ToolButton(
                 if (settings.voice) Lucide.drawable.lucide_ic_volume_2 else Lucide.drawable.lucide_ic_volume_x,
                 if (settings.voice) language.pick("Turn the voice off", "आवाज़ बंद करें") else language.pick("Turn the voice on", "आवाज़ चालू करें"),
             ) { onSettings(settings.copy(voice = !settings.voice)) }
         }
-        if (mode == CameraMode.PHOTO || mode == CameraMode.VIDEO) {
+        if (mode == CameraMode.PHOTO || mode == CameraMode.VIDEO || mode == CameraMode.GUIDED) {
             ToolButton(Lucide.drawable.lucide_ic_sliders_horizontal, language.pick("More settings", "और सेटिंग"), active = more, onClick = onMore)
         }
-        if (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) {
-            if (suggestions) {
-                ToolButton(Lucide.drawable.lucide_ic_lightbulb, language.pick("Give me an idea", "एक आइडिया दीजिए"), onClick = onIdea)
-            } else {
-                ToolButton(Lucide.drawable.lucide_ic_lightbulb_off, language.pick("Turn suggestions on", "सुझाव चालू करें")) { onSuggestions(true) }
-            }
+        if (mode == CameraMode.PHOTO && !suggestions) {
+            ToolButton(Lucide.drawable.lucide_ic_lightbulb_off, language.pick("Turn suggestions on", "सुझाव चालू करें")) { onSuggestions(true) }
         }
     }
 }
@@ -758,7 +765,7 @@ private fun TipCard(
             }
             TextButton({ onAnswer(false) }) { Text(language.pick("Undo", "वापस करें"), style = MaterialTheme.typography.labelLarge) }
         } else {
-            if (tip.canAuto && tipMode == TipMode.ASK) {
+            if (tipMode == TipMode.ASK) {
                 // Seamless upgrade: accept this change and turn on Auto for future safe fixes.
                 TextButton({
                     onTipMode(TipMode.AUTO)
@@ -833,6 +840,35 @@ private fun LightMark(spot: Offset) {
 }
 
 private val MoonPlace = Stencil(marks = listOf(Mark.Ring(FRAME_WIDTH / 2, 0.42f, 0.2f, 0.2f, Tone.GUIDE)))
+
+/** Tells what the app changed alone. */
+@Composable
+private fun NoteChip(text: String, glass: HazeState, modifier: Modifier) {
+    Row(
+        modifier.height(40.dp).glass(glass, CircleShape, dark = true).padding(horizontal = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(Lucide.drawable.lucide_ic_sparkles), null, Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
+    }
+}
+
+/** Shows the shape of the photo. Each tap selects the next one. */
+@Composable
+private fun ShapeButton(shape: PhotoShape, language: Language, onClick: () -> Unit) {
+    val label = language.pick("Photo shape: ${shape.title}", "फ़ोटो का आकार: ${shape.title}")
+    Box(
+        Modifier.size(56.dp, 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = language.pick("Change the shape", "आकार बदलें"), onClick = onClick)
+            .semantics { contentDescription = label },
+        Alignment.Center,
+    ) {
+        Text(
+            shape.title,
+            Modifier.clearAndSetSemantics {}.border(1.5.dp, Color.White, RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
+        )
+    }
+}
 
 /** Night mode turns on alone. A tap turns it off, and on again. */
 @Composable

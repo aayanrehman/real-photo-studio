@@ -74,6 +74,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aayanrehman.realphotostudio.camera.AutoLight
 import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.CodeKind
 import com.aayanrehman.realphotostudio.camera.FrameAnalyzer
@@ -124,7 +125,6 @@ import com.aayanrehman.realphotostudio.camera.keepAsSeen
 import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.Tilt
 import com.aayanrehman.realphotostudio.director.people
-import com.aayanrehman.realphotostudio.shoot.Crop
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.Look
 import com.aayanrehman.realphotostudio.shoot.Shots
@@ -137,6 +137,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.media.MediaActionSound
 import android.util.Range
+import android.util.Rational
 import android.view.Surface
 import android.view.View
 import androidx.activity.compose.LocalActivity
@@ -186,6 +187,8 @@ private const val GROUP_BURST = 6
 private const val HOLD_BURST = 30
 private const val MOON_BURST = 20
 private const val NIGHT_BURST = 6
+/** The automatic light does these in small steps, so it needs no card. */
+private val LIGHT_TIPS = setOf(TipKind.DARKER, TipKind.BRIGHTER)
 
 @Composable
 fun CameraScreen(
@@ -342,6 +345,26 @@ private fun LiveCamera(
     var tip by remember(mode) { mutableStateOf<Tip?>(null) }
     /** The last automatic change, with the settings before it. */
     var changed by remember(mode) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
+    /** What the app changed alone a moment ago. */
+    var note by remember { mutableStateOf<Txt?>(null) }
+    LaunchedEffect(note) {
+        if (note != null) {
+            delay(2_400)
+            note = null
+        }
+    }
+    /** The user moved the brightness. The app then leaves it alone until the camera starts again. */
+    var lightByHand by remember { mutableStateOf(false) }
+    /** The app selected the shape for the pose. A shape from the user stays. */
+    var autoShape by remember { mutableStateOf(false) }
+    LaunchedEffect(shot.id, mode, app.tips) {
+        val wanted = if (mode == CameraMode.GUIDED && app.tips == TipMode.AUTO) shapeFor(shot.spec) else if (mode == CameraMode.PHOTO && autoShape) PhotoShape.USUAL else return@LaunchedEffect
+        autoShape = mode == CameraMode.GUIDED
+        if (wanted != settings.shape) {
+            settings = settings.copy(shape = wanted)
+            if (mode == CameraMode.GUIDED) note = Txt("Auto: ${wanted.title} for this pose", "ऑटो: इस पोज़ के लिए ${wanted.title}")
+        }
+    }
     LaunchedEffect(app.tips) {
         if (app.tips == TipMode.OFF) {
             tip = null
@@ -385,10 +408,11 @@ private fun LiveCamera(
         PreviewView(context).apply {
             // The glass can blur the live preview only in this mode.
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FIT_CENTER
+            // The screen shows the part of the picture that the photo keeps.
+            scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
-    val shape = if (mode == CameraMode.VIDEO || (mode == CameraMode.PHOTO && settings.tall)) Tall else FourByThree
+    val shape = if (mode == CameraMode.VIDEO) Tall else FourByThree
     val raw = mode == CameraMode.PRO && settings.raw
     val capture = remember(shape, raw, mode == CameraMode.MOON, app.smallFiles) {
         ImageCapture.Builder()
@@ -436,6 +460,12 @@ private fun LiveCamera(
     /** Takes one photo. A selfie stays as the user sees it on the screen. */
     suspend fun shootTo(file: File, details: ImageCapture.Metadata, rawFile: File? = null) {
         val asSeen = selfie && currentApp.mirrorSelfie
+        if (rawFile == null) {
+            // CameraX cuts the photo to the shape on the screen. The camera does not start again for this.
+            val ratio = (if (currentMode == CameraMode.PHOTO || currentMode == CameraMode.GUIDED) settings.shape else PhotoShape.USUAL).let { Rational((it.ratio * 144).roundToInt(), 144) }
+            val lying = capture.targetRotation == Surface.ROTATION_90 || capture.targetRotation == Surface.ROTATION_270
+            capture.setCropAspectRatio(if (lying) Rational(ratio.denominator, ratio.numerator) else ratio)
+        }
         capture.save(ContextCompat.getMainExecutor(context), file, rawFile, details)
         if (asSeen) withContext(Dispatchers.Default) { file.keepAsSeen() }
     }
@@ -472,9 +502,7 @@ private fun LiveCamera(
                             joined.recycle()
                             if (!saved) throw IOException("Cannot write the photo")
                             files[best].copyTo(single, overwrite = true)
-                            if (takenIn == CameraMode.PHOTO && (settings.square || look != Look.REAL)) {
-                                draft.repaint(Edits(crop = if (settings.square) Crop.SQUARE else Crop.ORIGINAL).with(look))
-                            }
+                            if (look != Look.REAL) draft.repaint(Edits().with(look))
                         }
                         // In Guided mode the user can also select the photo without the night work.
                         currentOnPhoto(Taken(takenIn, if (takenIn == CameraMode.GUIDED) listOf(draft, single) else listOf(draft), joined = true, filtered = look != Look.REAL))
@@ -512,8 +540,7 @@ private fun LiveCamera(
                     else -> withContext(NonCancellable) {
                         val rawFile = if (raw) File(drafts, "draft.dng") else null
                         shootTo(draft, details, rawFile)
-                        val change = settings.square && takenIn == CameraMode.PHOTO || look != Look.REAL
-                        if (change) withContext(Dispatchers.Default) { draft.repaint(Edits(crop = if (settings.square) Crop.SQUARE else Crop.ORIGINAL).with(look)) }
+                        if (look != Look.REAL) withContext(Dispatchers.Default) { draft.repaint(Edits().with(look)) }
                         currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile, filtered = look != Look.REAL))
                     }
                 }
@@ -729,6 +756,7 @@ private fun LiveCamera(
         var more = 0
         var analyzer: FrameReader? = null
         moonByHand = false
+        lightByHand = false
         meter.now = null
         val light = { meter.now?.ev }
         fun complete(reading: FrameReading) =
@@ -737,13 +765,22 @@ private fun LiveCamera(
                 inHand = mode == CameraMode.GUIDED && useFront && pose?.framing?.inHand == true,
                 tilt = level.tilt?.let { if (useFront) it.copy(down = -it.down) else it },
             ))
+        val autoLight = AutoLight()
+        fun adjustLight(reading: FrameReading) {
+            if (!active || taking || lightByHand || settings.locked || settings.flash == Flash.ON || currentScan != null || currentApp.tips != TipMode.AUTO) return
+            val next = autoLight.update(reading.light, sceneEv(reading.light.ev, settings.exposure, limits), settings.exposure, limits, SystemClock.elapsedRealtime())
+            if (next == settings.exposure) return
+            note = if (next > settings.exposure) Txt("Auto: brighter", "ऑटो: रोशनी ज़्यादा") else Txt("Auto: darker", "ऑटो: रोशनी कम")
+            settings = settings.copy(exposure = next)
+        }
         fun offerTip(raw: FrameReading) {
+            if (mode == CameraMode.PHOTO) adjustLight(raw)
             if (!active || taking || changed != null || currentScan != null) return
             val reading = complete(raw)
             last = reading
             val ev = sceneEv(meter.now?.ev, settings.exposure, limits)
-            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, picker.done, sideways), SystemClock.elapsedRealtime(), ev)
-            if (found?.apply != null && found.canAuto && currentApp.tips == TipMode.AUTO) useTip(found, autoApplied = true) else tip = found
+            val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, if (currentApp.tips == TipMode.AUTO) picker.done + LIGHT_TIPS else picker.done, sideways), SystemClock.elapsedRealtime(), ev)
+            if (found?.apply != null && currentApp.tips == TipMode.AUTO) useTip(found, autoApplied = true) else tip = found
         }
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).setTargetRotation(level.rotation).build()
         analysisNow = analysis
@@ -794,6 +831,7 @@ private fun LiveCamera(
                     } else {
                         val full = complete(reading)
                         last = full
+                        adjustLight(full)
                         state = guide.update(full, now)
                         if (state.speak) {
                             val words = talk.spoken(state, full, shot.spec, pose, currentApp.friend, currentApp.autoPhoto && shot.spec.subject.takesItself)
@@ -934,7 +972,7 @@ private fun LiveCamera(
             if (good >= 5) {
                 scan = ScanView.Turning(0, there = true)
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (settings.voice) voice.say(language.pick("Stop. This is the place.", "रुकिए। यही जगह है।"))
+                if (settings.voice) voice.say(language.pick("Stop. This is the place.", "रुकिए। यही जगह है।"), now = true)
                 delay(1_500)
                 scan = null
             } else {
@@ -942,7 +980,7 @@ private fun LiveCamera(
                 val right = left?.let { it > 0 }
                 if (right != null && right != said && abs(left) >= 14f && settings.voice) {
                     said = right
-                    voice.say(if (right) language.pick("Turn right", "दाईं तरफ़ घूमिए") else language.pick("Turn left", "बाईं तरफ़ घूमिए"))
+                    voice.say(if (right) language.pick("Turn right", "दाईं तरफ़ घूमिए") else language.pick("Turn left", "बाईं तरफ़ घूमिए"), now = true)
                 }
                 delay(100)
             }
@@ -1009,6 +1047,7 @@ private fun LiveCamera(
         recording = recording?.let { RecordingState(seconds, paused) },
         code = code,
         busy = busy,
+        note = note?.of(language),
         tip = changed?.first ?: tip.takeIf { code == null },
         tipDone = changed != null,
         friend = app.friend,
@@ -1099,6 +1138,11 @@ private fun LiveCamera(
             if (settings.voice && !it.voice) voice.stop()
             // Ask for the microphone again when the user turns the sound on.
             if (it.mic && !settings.mic && !micGranted) micAsked = false
+            if (it.exposure != settings.exposure) lightByHand = true
+            if (it.shape != settings.shape) {
+                autoShape = false
+                picker.finish(TipKind.TALL)
+            }
             if (settings.voice != it.voice || settings.grid != it.grid) onApp(app.copy(voice = it.voice, grid = it.grid))
             if (mode == CameraMode.MOON && (it.zoom != settings.zoom || it.exposure != settings.exposure)) moonByHand = true
             settings = it
@@ -1109,7 +1153,7 @@ private fun LiveCamera(
         },
         onIdeaClose = { idea = null },
         onSuggestions = { on ->
-            onApp(app.copy(tips = if (on) TipMode.ASK else TipMode.OFF))
+            onApp(app.copy(tips = if (on) TipMode.AUTO else TipMode.OFF))
             if (!on) {
                 idea = null
                 voice.stop()

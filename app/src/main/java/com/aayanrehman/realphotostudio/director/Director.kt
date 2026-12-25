@@ -197,7 +197,7 @@ class Director(
         const val SETTLE_MS = 350L
         const val HOLD_MS = 1_200L
         const val QUICK_HOLD_MS = 400L
-        const val MIN_GAP_MS = 1_800L
-        const val REPEAT_MS = 6_000L
+        const val MIN_GAP_MS = 2_600L
+        const val REPEAT_MS = 8_000L
     }
 }

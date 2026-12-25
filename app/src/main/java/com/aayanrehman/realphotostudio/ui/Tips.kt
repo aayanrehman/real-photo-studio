@@ -28,8 +28,6 @@ data class Tip(
     val kind: TipKind,
     val title: Txt,
     val reason: Txt,
-    /** False when auto-applying would be disruptive (for example, changing the frame shape). */
-    val canAuto: Boolean = true,
     /** Optional secondary choices shown as quick chips on the card. */
     val options: List<TipOption> = emptyList(),
     val apply: ((CameraSettings) -> CameraSettings)?,
@@ -74,13 +72,13 @@ fun findTip(
         }
         TipKind.LESS_LIGHT !in done && light.blownFace > 0.15f && reading.isOutside() == true -> advice(TipKind.LESS_LIGHT, Cue.LESS_LIGHT, reading)
 
-        light.blownFace > 0.15f && settings.exposure > limits.exposure.first -> Tip(
+        TipKind.DARKER !in done && light.blownFace > 0.15f && settings.exposure > limits.exposure.first -> Tip(
             TipKind.DARKER, Txt("Make it darker", "रोशनी कम करें"),
             Txt("A part of the face is pure white.", "चेहरे का एक हिस्सा बिल्कुल सफ़ेद है।"),
         ) { it.copy(exposure = (it.exposure - step).coerceIn(limits.exposure)) }
 
         // Keep a dead zone below DARKER (0.15) so exposure never climbs and bounces back.
-        light.blownBackground > 0.18f && light.blownFace <= 0.08f && light.frame - (light.face ?: light.frame) > 45f && settings.exposure < limits.exposure.last -> Tip(
+        TipKind.BRIGHTER !in done && light.blownBackground > 0.18f && light.blownFace <= 0.08f && light.frame - (light.face ?: light.frame) > 45f && settings.exposure < limits.exposure.last -> Tip(
             TipKind.BRIGHTER, Txt("Make the face brighter", "चेहरा उजला करें"),
             Txt("The light is behind the face.", "रोशनी चेहरे के पीछे है।"),
         ) { it.copy(exposure = (it.exposure + step).coerceIn(limits.exposure)) }
@@ -93,11 +91,10 @@ fun findTip(
         TipKind.MESS !in done && (reading.scene.busy ?: 0f) > 0.35f && reading.around.things.any { it.type == ThingType.MESS } ->
             advice(TipKind.MESS, Cue.PLAIN_BACKGROUND, reading)
 
-        reading.body?.showsFeet == true && !settings.tall && !settings.square && !sideways -> Tip(
+        reading.body?.showsFeet == true && settings.shape == PhotoShape.USUAL && !sideways -> Tip(
             TipKind.TALL, Txt("Use the tall shape", "लंबा आकार चुनें"),
             Txt("The full body is in the picture.", "पूरा शरीर दिख रहा है।"),
-            canAuto = false,
-        ) { it.copy(tall = true) }
+        ) { it.copy(shape = PhotoShape.TALL) }
 
         reading.body?.showsFeet != true && face.height in 0.1f..0.2f && abs(face.centerX - 0.5f) < 0.2f && settings.zoom < 1.5f && 2f in limits.zoom -> Tip(
             TipKind.ZOOM, Txt("Zoom to 2×", "2× ज़ूम करें"),

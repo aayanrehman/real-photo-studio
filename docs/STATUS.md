@@ -25,7 +25,7 @@ Date: 2026-12-24
 - Each couple and group pose has its own spacing. The guide tells people to come together only when the pose needs it.
 - A selfie pose opens the front camera. The mirror selfie opens the back camera.
 - A selfie stays as you see it on the screen. It does not flip, also in other apps.
-- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice.
+- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice. The voice speaks slowly, pauses between sentences, and finishes a sentence before the next one.
 - Group: a ring on the person who must change. Food and pet: a gauge shows the angle of the phone. View: a line shows the horizon.
 - You can turn the outline and the marks off in the settings.
 - 15 new example photos show mixed people in New York street style. They are also the covers in Home, Ideas and Shoots.
@@ -47,10 +47,10 @@ Date: 2026-12-24
 - **Ask me**: the app gives a tip and the reason. You tap "Use", "Auto" (to accept future safe changes), or "Not now".
 - **Auto**: the app changes safe settings alone. One tap undoes it, and "Ask next" keeps it but asks the next time.
 - Tips: light behind you, strong sun, mess behind you, brightness, auto flash, zoom, tall shape, Pro settings. After three times "no", a tip stops.
-- Automatic brightness makes one step. It waits until the light of the place changes. Undo stays undone.
+- With "Auto", the app sets the brightness for the face in small steps, in Photo and Guided. It stops when you move the brightness. "Auto" is the usual choice now.
 - Some tips have a second choice, for example "Boost face".
 - During the scan and when the app works, a calm animation shows. The scan marks only what it found.
-- The tall shape tip always asks first. It stays quiet for square photos or sideways phones.
+- For a full-length pose, the app selects 9:16. One button on the camera changes the shape at any time.
 - Auto fix in the editor changes color based on how strong the colors already are.
 - The light rule does not use the brightness of the skin.
 
@@ -94,6 +94,7 @@ Date: 2026-12-24
 - The app file is 50 MB (before: 79 MB). Old 32-bit phones use a different file (46 MB). Most of it is the photo models and the signature library.
 - The app knows about 25 types of things, such as a shelf, laundry, plants or stairs. It can miss one. It does not know a window: it sees strong light, and the hour tells if it is a window or a lamp.
 - Night mode needs a phone that you hold still for some seconds.
+- If a person moves in night mode, that part of the photo keeps more grain. It does not smear.
 - The background cut is not perfect at hair and at objects near the person.
 - For pets and things, the cut needs Google Play. The phone downloads the model one time.
 - Google ML Kit reads the pictures on the phone. It sends use data, but no pictures, to Google. The privacy text in Google Play must say this.

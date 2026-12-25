@@ -48,7 +48,7 @@ class AroundTest {
     @Test fun doesNotSayTheSameWordsAgain() {
         val reading = frame(3f, around = Around(late = true))
         val director = Director(shot)
-        val spoken = (0L..19_000L step 100).map { director.update(reading, it) }.filter { it.speak }
+        val spoken = (0L..25_000L step 100).map { director.update(reading, it) }.filter { it.speak }
             .map { state -> state.cue.lines(reading).let { it[state.turn % it.size] }.of(Language.ENGLISH) }
         assertEquals(3, spoken.size)
         assertEquals("$spoken", 3, spoken.toSet().size)

@@ -302,7 +302,7 @@ class ShowcaseTest {
     @Test fun stencilChild() = camera("stencil-child", CameraMode.GUIDED, "s_cross", Shots.child, Cue.FIND_FACE, reading = FrameReading(emptyList(), LightReading(118f, null)))
     @Test fun photo() = camera("photo", CameraMode.PHOTO, "s_cup", settings = CameraSettings(Flash.AUTO, timer = 3, grid = true))
     @Test fun photoWithoutSuggestions() {
-        camera("photo-plain", CameraMode.PHOTO, "s_cross", suggestions = false, settings = CameraSettings(tall = true))
+        camera("photo-plain", CameraMode.PHOTO, "s_cross", suggestions = false, settings = CameraSettings(shape = PhotoShape.TALL))
         compose.onNodeWithText("Guided").assertDoesNotExist()
         compose.onNode(hasContentDescription("Turn suggestions on")).assertExists()
     }
@@ -324,8 +324,6 @@ class ShowcaseTest {
         var settings = CameraSettings()
         var app = AppSettings()
         camera("more", CameraMode.PHOTO, "s_cup", more = true, app = AppSettings(level = true), tilt = Tilt(4f, 0f), settings = CameraSettings(grid = true), onSettings = { settings = it }, onApp = { app = it })
-        compose.onNodeWithText("1:1").performClick()
-        assertEquals(true, settings.square)
         compose.onNodeWithText("Warm").performScrollTo().performClick()
         assertEquals(Look.WARM, settings.look)
         compose.onNodeWithText("Many photos").performClick()
@@ -337,9 +335,23 @@ class ShowcaseTest {
         compose.onNodeWithText("4K").performClick()
         assertEquals(VideoSize.UHD, app.videoSize)
     }
+    @Test fun oneTapChangesTheShape() {
+        var settings = CameraSettings()
+        camera("shape", CameraMode.PHOTO, "s_cup", onSettings = { settings = it })
+        compose.onNode(hasContentDescription("Photo shape: 4:3")).performClick()
+        assertEquals(PhotoShape.TALL, settings.shape)
+    }
+    @Test fun tallGuide() = camera("guide-tall", CameraMode.GUIDED, "s_cross", settings = CameraSettings(shape = PhotoShape.TALL), guide = "pose-cross", step = GuideStep.BODY, instruct = true)
+    @Test fun squareGuide() = camera("guide-square", CameraMode.GUIDED, "s_portrait", settings = CameraSettings(shape = PhotoShape.SQUARE), cue = Cue.LEVEL_HEAD)
+    @Test fun moreGuidedSettings() {
+        var settings = CameraSettings()
+        camera("more-guided", CameraMode.GUIDED, "s_portrait", more = true, onSettings = { settings = it })
+        compose.onNodeWithText("3 s").performClick()
+        assertEquals(3, settings.timer)
+    }
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     @Test fun smallMore() = camera("small-more", CameraMode.PHOTO, "s_portrait", more = true, language = Language.HINDI)
-    @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "s_portrait", settings = CameraSettings(square = true, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
+    @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "s_portrait", settings = CameraSettings(shape = PhotoShape.SQUARE, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
     @Test fun photoDuringVideo() {
         var count = 0
         camera("video-photo", CameraMode.VIDEO, "s_shades", recording = RecordingState(8), onSnapshot = { count++ })

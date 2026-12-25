@@ -138,8 +138,8 @@ class Coach(private val shot: ShotSpec, skip: Set<Cue> = emptySet()) : Guidance 
 
         /** The time to hear the instruction and to do it. */
         fun readTime(step: GuideStep) = when (step) {
-            GuideStep.PLACE, GuideStep.FACE -> 3_500L
-            GuideStep.BODY, GuideStep.HANDS -> 5_000L
+            GuideStep.PLACE, GuideStep.FACE -> 4_500L
+            GuideStep.BODY, GuideStep.HANDS -> 6_000L
         }
     }
 }

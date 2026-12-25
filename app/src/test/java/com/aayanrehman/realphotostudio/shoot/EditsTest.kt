@@ -113,10 +113,14 @@ class EditsTest {
     @Test fun settingsStayAfterARestart() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("test", 0)
         assertEquals(AppSettings(), prefs.readSettings())
-        val changed = AppSettings(Language.HINDI, TipMode.AUTO, voice = false, autoSave = false, openCamera = true, friend = true, proof = false, moonAlert = true, goldenAlert = true)
+        val changed = AppSettings(Language.HINDI, TipMode.ASK, voice = false, autoSave = false, openCamera = true, friend = true, proof = false, moonAlert = true, goldenAlert = true)
         prefs.writeSettings(changed)
         assertEquals(changed, prefs.readSettings())
         // A choice from an older build stays.
+        prefs.edit().clear().putString("tips", "OFF").commit()
+        assertEquals(TipMode.OFF, prefs.readSettings().tips)
+        prefs.edit().clear().putString("tips", "ASK").commit()
+        assertEquals("the old usual choice becomes the new one", TipMode.AUTO, prefs.readSettings().tips)
         prefs.edit().clear().putBoolean("suggestions", false).commit()
         assertEquals(TipMode.OFF, prefs.readSettings().tips)
     }
