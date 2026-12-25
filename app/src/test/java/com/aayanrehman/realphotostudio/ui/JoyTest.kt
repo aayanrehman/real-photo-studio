@@ -56,6 +56,7 @@ class JoyTest {
 
     private fun record(name: String, count: Int, before: (Int) -> Unit = {}) = repeat(count) { index ->
         before(index)
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(64)
         // All frames make a film for a person to look at. The usual test needs only some.
         if (index % 12 == 6 || System.getenv("JOY_FRAMES") != null) frame("$name-%02d".format(index))
@@ -110,6 +111,7 @@ class JoyTest {
         record("steps", 40) { index ->
             state = if (index < 24) state.copy(step = steps[(index / 6).coerceAtMost(3)]) else state.copy(step = GuideStep.FACE, instruct = false, holdProgress = (index - 23) / 16f)
         }
+        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Perfect. Hold still").assertExists()
     }
 

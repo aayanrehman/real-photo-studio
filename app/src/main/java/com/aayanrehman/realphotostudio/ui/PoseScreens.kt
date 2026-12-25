@@ -121,9 +121,15 @@ fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (
                 }
                 StyleChips(style, people, language) { style = it }
                 ScanCard(language, onScan)
-                Text(language.pick("Your poses", "आपके पोज़"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                MyPoseRow(mine.filter { people == null || minOf(it.people, MOST_PEOPLE) == people }, done, language, PaddingValues(), onAddPose, onMine)
-                Text(language.pick("Poses to try", "ये पोज़ आज़माइए"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                val own = mine.filter { people == null || minOf(it.people, MOST_PEOPLE) == people }
+                if (own.isEmpty()) {
+                    // An empty row would push the other poses off the screen.
+                    SecondaryButton(language.pick("Add a pose you like", "पसंद का पोज़ जोड़ें"), Modifier.fillMaxWidth(), Lucide.drawable.lucide_ic_plus, onClick = onAddPose)
+                } else {
+                    Text(language.pick("Your poses", "आपके पोज़"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                    MyPoseRow(own, done, language, PaddingValues(), onAddPose, onMine)
+                    Text(language.pick("Poses to try", "ये पोज़ आज़माइए"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                }
             }
         }
         items(poses, key = { it.id }) { guide ->
