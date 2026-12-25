@@ -3,6 +3,8 @@ name: Android
 on:
   push:
     branches: [main, 'qa/**']
+    # A change of only text or the website does not make a new app.
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
 
 permissions:

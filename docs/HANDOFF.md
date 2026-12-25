@@ -89,3 +89,5 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - A push to `qa/**` runs all tests and does not release. Only `main` releases.
 
 - The build number is the GitHub run number. Runs on `qa/**` use numbers too, so the public builds can skip some (17 and 18 were tests).
+
+- A push that changes only `docs/` or `.md` files does not make a build. The README pictures are in `docs/readme`. They have no app name in the headlines.
