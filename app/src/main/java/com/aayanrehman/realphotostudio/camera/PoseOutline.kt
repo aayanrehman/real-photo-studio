@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import com.aayanrehman.realphotostudio.director.FaceReading
 import com.aayanrehman.realphotostudio.shoot.Mask
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -80,7 +82,7 @@ internal fun Mask.inside(frame: PoseFrame, photoWidth: Int, photoHeight: Int, wi
 }
 
 /** ARGB pixels: a white edge with a dark line around it, and the light and the folds of the body inside. */
-fun drawOutline(mask: FloatArray, light: FloatArray, wide: Int, high: Int): IntArray {
+fun drawOutline(mask: FloatArray, light: FloatArray, wide: Int, high: Int, faces: List<FaceReading> = emptyList()): IntArray {
     val smooth = blur(blur(mask, wide, high, 3), wide, high, 3)
     val people = largeParts(BooleanArray(smooth.size) { smooth[it] > 0.5f }, wide, high) { it / 10 }
     // A small hole is a mistake of the mask. The space between an arm and the body is larger.
@@ -105,7 +107,9 @@ fun drawOutline(mask: FloatArray, light: FloatArray, wide: Int, high: Int): IntA
         val edge = if (cut) 0f else (1f - (within[index] - EDGE)).coerceIn(0f, 1f)
         fun at(px: Int, py: Int) = round[py.coerceIn(0, high - 1) * wide + px.coerceIn(0, wide - 1)]
         val slope = (at(x + 3, y) - at(x - 3, y)) * 1.1f + (at(x, y + 3) - at(x, y - 3)) * 0.8f
-        val fold = ((fine[index] - broad[index]) * 0.9f).coerceIn(-0.16f, 0.16f)
+        // No folds on a face, so that the face of the other person does not lie on the face of the user.
+        val clear = faces.minOfOrNull { hypot((x / wide.toFloat() - it.centerX) / it.width, (y / high.toFloat() - it.centerY) / it.height) } ?: 9f
+        val fold = ((fine[index] - broad[index]) * 0.9f).coerceIn(-0.16f, 0.16f) * ((clear - 0.75f) / 0.35f).coerceIn(0f, 1f)
         val shade = (0.14f + slope * 1.9f + fold).coerceIn(-0.38f, 0.42f)
         val alpha = max(edge, kotlin.math.abs(shade))
         val white = if (shade >= 0f) 255 else (255 * edge).toInt()

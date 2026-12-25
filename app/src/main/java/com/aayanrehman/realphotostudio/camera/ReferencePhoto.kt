@@ -46,7 +46,7 @@ suspend fun readPose(context: Context, source: File): NewPose? {
         .use { it.process(InputImage.fromBitmap(framed, 0)).result() }.toReading(framed.width, framed.height)
     return withContext(Dispatchers.Default) {
         val shape = mask.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT)
-        val outline = drawOutline(shape, framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT)
+        val outline = drawOutline(shape, framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT, faces)
         NewPose(faces, body, photo.shown(frame), Bitmap.createBitmap(outline, OUTLINE_WIDTH, OUTLINE_HEIGHT, Bitmap.Config.ARGB_8888))
     }
 }

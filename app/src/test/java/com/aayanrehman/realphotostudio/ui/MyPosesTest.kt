@@ -145,6 +145,19 @@ class MyPosesTest {
         assertNull(File(folder.root, "poses").listFiles()!!.find { it.name.startsWith(first.id) })
     }
 
+    @Test fun theOtherFaceDoesNotShow() {
+        val wide = 90
+        val high = 120
+        val mask = FloatArray(wide * high) { 1f }
+        // Dark eyes on a bright face.
+        val light = FloatArray(wide * high) { if (it / wide in 50..60 && it % wide in 35..55) 0f else 1f }
+        val plain = FloatArray(wide * high) { 1f }
+        val face = listOf(FaceReading(0.5f, 0.46f, 0.4f, 0f, 0f, 0f, null, null, 0.45f))
+        val middle = 55 * wide + 45
+        assertTrue(drawOutline(mask, light, wide, high)[middle] != drawOutline(mask, plain, wide, high)[middle])
+        assertEquals(drawOutline(mask, plain, wide, high, face)[middle], drawOutline(mask, light, wide, high, face)[middle])
+    }
+
     @Test fun newPose() {
         var saved: Pair<String, Boolean>? = null
         val shape = outline("brick", 0.5f).second
