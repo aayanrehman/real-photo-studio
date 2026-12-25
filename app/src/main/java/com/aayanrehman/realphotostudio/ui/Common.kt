@@ -22,6 +22,7 @@ import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
 import java.io.File
 import java.io.IOException
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,7 +50,7 @@ fun titleFont(context: Context): Typeface {
 
 /** Loads a photo, or the first picture of a video, off the main thread, at a size that is safe for memory. */
 @Composable
-fun Photo(file: File, description: String?, sampleSize: Int, scale: ContentScale, modifier: Modifier = Modifier) {
+fun Photo(file: File, description: String?, sampleSize: Int, scale: ContentScale, modifier: Modifier = Modifier, onReady: () -> Unit = {}) {
     val bitmap by produceState<ImageBitmap?>(null, file, file.lastModified()) {
         value = withContext(Dispatchers.IO) {
             try {
@@ -62,7 +63,10 @@ fun Photo(file: File, description: String?, sampleSize: Int, scale: ContentScale
             }
         }
     }
-    bitmap?.let { Image(it, description, modifier, contentScale = scale) }
+    bitmap?.let {
+        LaunchedEffect(it) { onReady() }
+        Image(it, description, modifier, contentScale = scale)
+    }
 }
 
 /** Makes the status bar icons visible on a light or a dark screen. */

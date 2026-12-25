@@ -143,7 +143,6 @@ import android.view.View
 import androidx.activity.compose.LocalActivity
 import com.aayanrehman.realphotostudio.shoot.AppSettings
 import com.aayanrehman.realphotostudio.shoot.GUIDES
-import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
 import com.aayanrehman.realphotostudio.shoot.Idea
 import com.aayanrehman.realphotostudio.shoot.Shot
 import com.aayanrehman.realphotostudio.shoot.TipMemory
@@ -197,6 +196,8 @@ fun CameraScreen(
     shots: List<Shot>,
     firstIdea: Idea?,
     reference: File?,
+    /** The shape of a pose that the user added. */
+    outline: File?,
     lastPhoto: File?,
     /** The folder for new photos. */
     drafts: File,
@@ -231,7 +232,7 @@ fun CameraScreen(
     }
 
     if (granted) {
-        LiveCamera(mode, shot, shots, firstIdea, reference, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, canPose, occasion, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
+        LiveCamera(mode, shot, shots, firstIdea, reference, outline, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, canPose, occasion, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
         return
     }
 
@@ -278,6 +279,8 @@ private fun LiveCamera(
     shots: List<Shot>,
     firstIdea: Idea?,
     reference: File?,
+    /** The shape of a pose that the user added. */
+    outline: File?,
     lastPhoto: File?,
     /** The folder for new photos. */
     drafts: File,
@@ -1040,7 +1043,8 @@ private fun LiveCamera(
         problem = problem,
         countdown = countdown,
         idea = idea.takeIf { pose == null && app.suggestions && (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) },
-        reference = reference.takeIf { mode == CameraMode.GUIDED && shot.id == COPY_SHOT_ID },
+        reference = reference.takeIf { mode == CameraMode.GUIDED },
+        outline = outline.takeIf { mode == CameraMode.GUIDED },
         lastPhoto = lastPhoto,
         canSwitch = canSwitch,
         suggestions = app.suggestions,

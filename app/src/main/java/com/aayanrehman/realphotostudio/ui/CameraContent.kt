@@ -50,6 +50,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,6 +190,8 @@ fun CameraContent(
     countdown: Int = 0,
     idea: Idea? = null,
     reference: File? = null,
+    /** The shape of a pose that the user added. */
+    outline: File? = null,
     lastPhoto: File? = null,
     canSwitch: Boolean = true,
     suggestions: Boolean = true,
@@ -290,6 +298,7 @@ fun CameraContent(
                     ),
                 )
             }
+            if (mode == CameraMode.GUIDED && busy == null && problem == null && state.holdProgress > 0f) HoldFrame(state.holdProgress)
             // The marks use the full 3:4 picture that the app checks. The other shapes show only a part of it.
             val full = if (previewWidth * 4 < previewHeight * 3) previewHeight else previewWidth * 4 / 3
             Box(Modifier.align(Alignment.Center).requiredSize(full * 3 / 4, full)) {
@@ -298,8 +307,9 @@ fun CameraContent(
                     val shown = if (state.instruct) Cue.FIND_FACE else state.cue
                     val drawing = remember(shot.spec, reading, shown) { stencil(shot.spec, reading, shown) }
                     if (guide != null) PoseOutline(guide.outline, mirror = reading?.around?.mirror == true, quiet = !state.instruct && !drawing.ready, ready = drawing.ready, Modifier.fillMaxSize())
+                    if (outline != null) PoseOutline(outline, mirror = reading?.around?.mirror == true, ready = drawing.ready, Modifier.fillMaxSize())
                     // The outline shows the place. A frame around it is too much.
-                    StencilView(if (guide == null) drawing else drawing.copy(marks = drawing.marks.filter { it !is Mark.Corners }), Modifier.fillMaxSize())
+                    StencilView(if (guide == null && outline == null) drawing else drawing.copy(marks = drawing.marks.filter { it !is Mark.Corners }), Modifier.fillMaxSize())
                 }
                 if (mode == CameraMode.MOON && busy == null && (moon == MoonStep.FIND || moon == MoonStep.CENTER)) StencilView(MoonPlace, Modifier.fillMaxSize())
                 if (mark != null && scan == null && busy == null) LightMark(mark)
@@ -657,9 +667,32 @@ private fun StepPanel(guide: PoseGuide, state: DirectorState, correction: String
     }
 }
 
+/** Light runs around the picture while the user holds the pose. The photo comes when it closes. */
+@Composable
+private fun HoldFrame(progress: Float) = Canvas(Modifier.fillMaxSize()) {
+    val width = 5.dp.toPx()
+    val round = 24.dp.toPx() - width / 2
+    val edge = Path().apply { addRoundRect(RoundRect(width / 2, width / 2, size.width - width / 2, size.height - width / 2, CornerRadius(round))) }
+    val part = Path()
+    PathMeasure().apply {
+        setPath(edge, true)
+        getSegment(0f, length * progress.coerceIn(0f, 1f), part, true)
+    }
+    drawPath(part, Ready.copy(alpha = 0.35f), style = Stroke(width * 3, cap = StrokeCap.Round))
+    drawPath(part, Ready, style = Stroke(width, cap = StrokeCap.Round))
+}
+
 /** The four steps. A tap goes to a step again. */
 @Composable
 private fun StepRow(step: GuideStep, ready: Boolean, language: Language, onStep: (GuideStep) -> Unit) {
+    // A small tap in the hand for each step that is done. The user looks at the pose, not at the row.
+    val haptics = LocalHapticFeedback.current
+    val finished = if (ready) GuideStep.entries.size else step.ordinal
+    val before = remember { intArrayOf(finished) }
+    LaunchedEffect(finished) {
+        if (finished > before[0]) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        before[0] = finished
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         GuideStep.entries.forEach { item ->
             val state = if (item < step || ready) CheckState.DONE else if (item == step) CheckState.ACTIVE else CheckState.WAITING
@@ -1096,7 +1129,7 @@ private fun ShutterRow(
             } else if (lastPhoto != null) {
                 Photo(
                     lastPhoto, language.pick("Open the last photo", "पिछली फ़ोटो खोलें"), 16, ContentScale.Crop,
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onLastPhoto),
+                    Modifier.fillMaxSize().arrives(lastPhoto.path).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onLastPhoto),
                 )
             }
         }
@@ -1147,10 +1180,14 @@ private fun Shutter(progress: Float, video: Boolean, recording: Boolean, label: 
     val accent = MaterialTheme.colorScheme.primary
     val click by rememberUpdatedState(onClick)
     val hold by rememberUpdatedState(onHold)
+    var down by remember { mutableStateOf(false) }
+    val button by animateFloatAsState(if (down && motionOn()) 0.84f else 1f, bouncy(), label = "shutter")
     val touch = Modifier.pointerInput(Unit) {
         detectTapGestures(
             onPress = {
+                down = true
                 tryAwaitRelease()
+                down = false
                 hold(false)
             },
             onLongPress = { hold(true) },
@@ -1174,7 +1211,7 @@ private fun Shutter(progress: Float, video: Boolean, recording: Boolean, label: 
             val side = 28.dp.toPx()
             drawRoundRect(Red, Offset((size.width - side) / 2, (size.height - side) / 2), Size(side, side), CornerRadius(7.dp.toPx()))
         } else {
-            drawCircle(if (video) Red else Color.White, radius - 7.dp.toPx())
+            drawCircle(if (video) Red else Color.White, (radius - 7.dp.toPx()) * button)
         }
     }
 }

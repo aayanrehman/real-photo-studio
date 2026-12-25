@@ -4,9 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.director.Language
+import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -90,9 +95,15 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    /** Marigold on a light screen. Only for the one main action. */
+    bright: Boolean = false,
     onClick: () -> Unit,
-) = Button(onClick, modifier.heightIn(min = 52.dp), enabled, ControlShape, contentPadding = ButtonPadding) {
-    ButtonContent(text, icon)
+) {
+    val touch = remember { MutableInteractionSource() }
+    val colors = if (bright) ButtonDefaults.buttonColors(containerColor = Marigold, contentColor = Ink) else ButtonDefaults.buttonColors()
+    Button(onClick, modifier.gives(touch).heightIn(min = 52.dp), enabled, ControlShape, colors, contentPadding = ButtonPadding, interactionSource = touch) {
+        ButtonContent(text, icon)
+    }
 }
 
 @Composable
@@ -197,9 +208,14 @@ fun PictureCard(
     detail: String? = null,
     topLabel: String? = null,
     @DrawableRes icon: Int? = null,
+    /** 0 to 1. A bar at the bottom shows it. */
+    progress: Float? = null,
+    /** The user already has this photo. */
+    done: String? = null,
     onClick: () -> Unit,
 ) {
-    Box(modifier.clip(CardShape).background(Color(0xFF2A2A2D)).clickable(role = Role.Button, onClick = onClick)) {
+    val touch = remember { MutableInteractionSource() }
+    Box(modifier.gives(touch).clip(CardShape).background(Color(0xFF2A2A2D)).clickable(touch, LocalIndication.current, role = Role.Button, onClick = onClick)) {
         if (picture != null) {
             Image(painterResource(picture), null, Modifier.matchParentSize(), FaceCrop, ContentScale.Crop)
         } else {
@@ -219,6 +235,16 @@ fun PictureCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White,
             )
+        }
+        if (done != null) {
+            Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).background(Marigold, CircleShape), Alignment.Center) {
+                Icon(painterResource(Lucide.drawable.lucide_ic_check), done, Modifier.size(17.dp), Ink)
+            }
+        }
+        if (progress != null && progress > 0f) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color.White.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(5.dp).background(Marigold))
+            }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 2)
@@ -278,7 +304,7 @@ fun CheckItem(text: String, state: CheckState, @DrawableRes doneIcon: Int, modif
         },
         label = "check",
     )
-    Row(modifier, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    Row(modifier.pops(state == CheckState.DONE), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (state == CheckState.DONE) {
             Icon(painterResource(doneIcon), null, Modifier.size(15.dp), color)
         } else {

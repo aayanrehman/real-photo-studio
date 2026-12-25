@@ -55,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
+import com.aayanrehman.realphotostudio.shoot.MY_POSE
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
 import com.aayanrehman.realphotostudio.shoot.ShareTarget
 import com.aayanrehman.realphotostudio.shoot.Shots
@@ -75,7 +76,7 @@ fun PhotoItem.title(language: Language): String = Shots.byId(shotId)?.title?.of(
     COPY_SHOT_ID -> language.pick("Copied pose", "फ़ोटो जैसा पोज़")
     CameraMode.MOON.photoId -> language.pick("Moon", "चाँद")
     CameraMode.VIDEO.photoId -> language.pick("Video", "वीडियो")
-    else -> language.pick("Photo", "फ़ोटो")
+    else -> if (shotId.startsWith(MY_POSE)) language.pick("My pose", "मेरा पोज़") else language.pick("Photo", "फ़ोटो")
 }
 
 @Composable
@@ -153,6 +154,8 @@ fun ViewerScreen(
     isReal: (File) -> Boolean = { false },
     onShareProof: (PhotoItem) -> Unit = {},
     onCheckProof: () -> Unit = {},
+    /** Keeps the pose of this photo for the next time. */
+    onPose: (PhotoItem) -> Unit = {},
 ) {
     val pager = rememberPagerState(photos.indexOf(start).coerceAtLeast(0)) { photos.size }
     var confirm by remember { mutableStateOf<PhotoItem?>(null) }
@@ -198,6 +201,7 @@ fun ViewerScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
             val item = Modifier.weight(1f)
             if (!photo.isVideo) LabeledAction(Lucide.drawable.lucide_ic_wand_sparkles, language.pick("Edit", "एडिट"), item) { onEdit(photo) }
+            if (!photo.isVideo) LabeledAction(Lucide.drawable.lucide_ic_bookmark_plus, language.pick("Add pose", "पोज़ जोड़ें"), item) { onPose(photo) }
             if (canExport) LabeledAction(Lucide.drawable.lucide_ic_download, language.pick("Save", "सेव"), item) { onSave(photo) }
             LabeledAction(Lucide.drawable.lucide_ic_trash_2, language.pick("Delete", "हटाएँ"), item) { confirm = photo }
         }

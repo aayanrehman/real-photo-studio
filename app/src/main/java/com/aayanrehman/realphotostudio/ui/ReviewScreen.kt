@@ -1,5 +1,9 @@
 package com.aayanrehman.realphotostudio.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -19,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -28,42 +35,70 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.Shot
+import com.aayanrehman.realphotostudio.shoot.Txt
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.io.File
+import kotlinx.coroutines.launch
 
 /** The photo is sharp in the middle. The same photo, behind glass, fills the screen. [best] is the photo that the app prefers. */
 @Composable
-fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, language: Language, onRetake: () -> Unit, onKeep: (File) -> Unit) {
+fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, language: Language, onRetake: () -> Unit, onKeep: (File) -> Unit, done: Set<String> = emptySet()) {
     val glass = rememberHazeState()
     var selected by remember(photos) { mutableIntStateOf(best.coerceIn(photos.indices)) }
     val photo = photos[selected]
+    // This photo is the last one of the set.
+    val completes = pack != null && pack.shots.size > 1 && pack.shots.all { it == shot || it.id in done }
+    var ready by remember(photos) { mutableStateOf(false) }
+    val arrive = remember(photos) { Animatable(if (motionOn()) 0f else 1f) }
+    val flash = remember(photos) { Animatable(if (motionOn()) 0.85f else 0f) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        launch { flash.animateTo(0f, tween(420)) }
+        arrive.animateTo(1f, spring(0.58f, Spring.StiffnessLow))
+    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Photo(photo, null, 8, ContentScale.Crop, Modifier.fillMaxSize().hazeSource(glass))
         Column(Modifier.fillMaxSize().glass(glass, RectangleShape, dark = true, edge = false).safeDrawingPadding().padding(16.dp)) {
             Text(
-                language.pick("Happy with this one?", "यह तस्वीर पसंद आई?"),
+                if (completes) language.pick("That is the full set!", "पूरा सेट तैयार!") else praise(photos.first()).of(language),
                 Modifier.padding(start = 4.dp, top = 8.dp),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            val place = pack?.let { " · ${it.shots.indexOf(shot) + 1}/${it.shots.size}" }.orEmpty()
             Text(
-                shot.title.of(language) + place + if (photos.size > 1) language.pick(" · We chose the best of ${photos.size}", " · ${photos.size} में से सबसे अच्छी") else "",
+                shot.title.of(language) + if (photos.size > 1) language.pick(" · We chose the best of ${photos.size}", " · ${photos.size} में से सबसे अच्छी") else "",
                 Modifier.padding(start = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
             )
+            if (pack != null && pack.shots.size > 1) SetBar(pack, shot, done, arrive.value, language)
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
-                Photo(photo, shot.title.of(language), 2, ContentScale.Crop, Modifier.aspectRatio(3f / 4f).clip(PanelShape))
+                val moving = Modifier.aspectRatio(3f / 4f).graphicsLayer {
+                    scaleX = 0.8f + 0.2f * arrive.value
+                    scaleY = scaleX
+                    rotationZ = -5f * (1f - arrive.value)
+                }
+                Box(moving.clip(PanelShape)) {
+                    Photo(photo, shot.title.of(language), 2, ContentScale.Crop, Modifier.fillMaxSize()) { ready = true }
+                    if (ready && flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+                }
+                Sparks(ready, Modifier.fillMaxSize(), big = completes)
             }
             if (photos.size > 1) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
@@ -73,6 +108,29 @@ fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, languag
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SecondaryButton(language.pick("Retake", "फिर से लें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_rotate_ccw, onClick = onRetake)
                 PrimaryButton(language.pick("Keep", "रखें"), Modifier.weight(1f), Lucide.drawable.lucide_ic_check, onClick = { onKeep(photo) })
+            }
+        }
+    }
+}
+
+private val Praise = listOf(
+    Txt("That's the one", "यही है वो तस्वीर"), Txt("Look at you", "क्या बात है"), Txt("Frame this", "इसे फ़्रेम कीजिए"),
+    Txt("Effortless", "एकदम सहज"), Txt("Oh, this is good", "वाह, बढ़िया है"), Txt("New profile photo?", "नई प्रोफ़ाइल फ़ोटो?"),
+)
+
+/** Different words for each photo. The same photo keeps its words. */
+private fun praise(photo: File) = Praise[((photo.lastModified() / 1000) % Praise.size).toInt()]
+
+/** One part for each photo of the set. The part of the new photo fills now. */
+@Composable
+private fun SetBar(pack: Pack, shot: Shot, done: Set<String>, arrive: Float, language: Language) {
+    val have = pack.shots.count { it == shot || it.id in done }
+    val name = language.pick("$have of ${pack.shots.size} photos", "${pack.shots.size} में से $have फ़ोटो")
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp).semantics { contentDescription = name }, Arrangement.spacedBy(6.dp)) {
+        pack.shots.forEach { item ->
+            val full = if (item == shot) arrive.coerceIn(0f, 1f) else if (item.id in done) 1f else 0f
+            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(full).height(6.dp).background(MaterialTheme.colorScheme.primary))
             }
         }
     }

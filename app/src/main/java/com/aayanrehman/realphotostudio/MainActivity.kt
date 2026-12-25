@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import androidx.core.content.IntentCompat
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -45,7 +46,6 @@ import com.aayanrehman.realphotostudio.alerts.OPEN_MOON
 import com.aayanrehman.realphotostudio.alerts.planAlerts
 import com.aayanrehman.realphotostudio.alerts.saveArea
 import com.aayanrehman.realphotostudio.camera.VolumeShutter
-import com.aayanrehman.realphotostudio.camera.readReference
 import com.aayanrehman.realphotostudio.pay.Plans
 import com.aayanrehman.realphotostudio.pay.isLocked
 import com.aayanrehman.realphotostudio.proof.CapturedReal
@@ -53,7 +53,13 @@ import com.aayanrehman.realphotostudio.proof.Source
 import com.aayanrehman.realphotostudio.proof.VERIFY_PAGE
 import com.aayanrehman.realphotostudio.proof.honest
 import com.aayanrehman.realphotostudio.shoot.AppSettings
-import com.aayanrehman.realphotostudio.shoot.COPY_SHOT_ID
+import com.aayanrehman.realphotostudio.camera.NewPose
+import com.aayanrehman.realphotostudio.camera.readPose
+import com.aayanrehman.realphotostudio.shoot.PoseBook
+import com.aayanrehman.realphotostudio.ui.AddPoseDialog
+import com.aayanrehman.realphotostudio.ui.MyPoseScreen
+import com.aayanrehman.realphotostudio.ui.NewPoseScreen
+import com.aayanrehman.realphotostudio.ui.ReadingPose
 import com.aayanrehman.realphotostudio.shoot.Edits
 import com.aayanrehman.realphotostudio.shoot.IDEAS
 import com.aayanrehman.realphotostudio.shoot.Occasion
@@ -68,7 +74,6 @@ import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.SkyAlert
 import com.aayanrehman.realphotostudio.shoot.TipMemory
 import com.aayanrehman.realphotostudio.shoot.applyEdits
-import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.aayanrehman.realphotostudio.shoot.installedApps
 import com.aayanrehman.realphotostudio.shoot.readSettings
 import com.aayanrehman.realphotostudio.shoot.share
@@ -118,18 +123,30 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     /** The camera that Android asks for, for example with a double press of the power button. */
     private var asked by mutableStateOf<CameraMode?>(null)
+    /** A picture from a different app. The user wants its pose. */
+    private var shared by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         enableEdgeToEdge()
-        if (savedInstanceState == null) asked = intent.cameraMode()
-        setContent { App(asked) { asked = null } }
+        if (savedInstanceState == null) {
+            asked = intent.cameraMode()
+            shared = intent.sharedPicture()
+        }
+        setContent { App(asked, { asked = null }, shared) { shared = null } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         asked = intent.cameraMode()
+        shared = intent.sharedPicture()
+    }
+
+    /** Only a picture that the other app gives. A path to a file could point to the private files of this app. */
+    private fun Intent.sharedPicture(): Uri? {
+        if (action != Intent.ACTION_SEND || type?.startsWith("image/") != true) return null
+        return IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
     }
 
     private fun Intent.cameraMode() = when (action) {
@@ -158,17 +175,19 @@ private data class CameraJob(
     val occasion: Occasion? = null,
     /** Look at the place first. The scan then recommends poses. */
     val scan: Boolean = false,
+    /** The next photo is a picture of a pose. It goes to the poses, not to the photos. */
+    val forPose: Boolean = false,
 ) : Serializable
 
 @Composable
-private fun App(asked: CameraMode?, onAsked: () -> Unit) {
+private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { PhotoStore(context.applicationContext) }
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val messages = remember { SnackbarHostState() }
     val tabStates = rememberSaveableStateHolder()
-    val reference = remember { File(context.cacheDir, "reference.jpg") }
+    val book = remember { PoseBook(File(context.filesDir, "poses")) }
 
     var settings by remember { mutableStateOf(prefs.readSettings()) }
     val language = settings.language
@@ -201,7 +220,10 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var copied by remember { mutableStateOf<Shot?>(null) }
+    var addingPose by rememberSaveable { mutableStateOf(false) }
+    var readingPose by remember { mutableStateOf(false) }
+    var newPose by remember { mutableStateOf<NewPose?>(null) }
+    var myPoseId by rememberSaveable { mutableStateOf<String?>(null) }
     var editTool by remember { mutableStateOf(EditTool.LOOK) }
 
     fun say(english: String, hindi: String) {
@@ -284,25 +306,45 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
         guide(if (locked(next) && !prefs.getBoolean(startedKey(pack), false)) first else next, pack)
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val found = try {
-                    readReference(context, uri, reference)
-                } catch (_: IOException) {
-                    return@launch say("The picture did not open.", "तस्वीर नहीं खुली।")
-                } catch (_: SecurityException) {
-                    return@launch say("The picture did not open.", "तस्वीर नहीं खुली।")
-                } catch (_: MlKitException) {
-                    return@launch say("The app could not read the picture.", "ऐप तस्वीर नहीं पढ़ पाया।")
-                }
-                if (found == null) {
-                    say("No clear face in this picture. Choose a different one.", "इस तस्वीर में साफ़ चेहरा नहीं है। दूसरी चुनिए।")
-                } else {
-                    copied = copyShot(found.face, found.body, found.lightSide)
-                    job = CameraJob(CameraMode.GUIDED, COPY_SHOT_ID)
-                }
+    /** Reads a pose from a picture. [copy] writes the picture to a file of this app first. */
+    fun addPose(copy: (File) -> Unit) {
+        if (readingPose) return
+        readingPose = true
+        scope.launch {
+            val source = File(context.cacheDir, "pose-source")
+            try {
+                withContext(Dispatchers.IO) { copy(source) }
+                val found = readPose(context, source)
+                if (found == null) say("No clear person in this picture. Choose a different one.", "इस तस्वीर में कोई व्यक्ति साफ़ नहीं है। दूसरी चुनिए।") else newPose = found
+            } catch (_: IOException) {
+                say("The picture did not open.", "तस्वीर नहीं खुली।")
+            } catch (_: SecurityException) {
+                say("The picture did not open.", "तस्वीर नहीं खुली।")
+            } catch (_: MlKitException) {
+                say("The app could not read the picture.", "ऐप तस्वीर नहीं पढ़ पाया।")
+            } finally {
+                source.delete()
+                readingPose = false
             }
+        }
+    }
+
+    fun addPose(uri: Uri) = addPose { file ->
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open the picture")
+        input.use { from -> file.outputStream().use { from.copyTo(it) } }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) addPose(uri) }
+
+    LaunchedEffect(shared) {
+        if (shared != null) {
+            changing = false
+            taken = null
+            viewing = null
+            editing = null
+            job = null
+            addPose(shared)
+            onShared()
         }
     }
 
@@ -359,6 +401,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
 
     val idea = IDEAS.find { it.id == ideaId }
     val posed = guideOf(poseId)
+    val made = newPose
+    val myPose = book.find(myPoseId)
     val viewed = store.photos.find { it.file.name == viewing }
     val edited = store.photos.find { it.file.name == editing }
 
@@ -369,13 +413,15 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             taken != null -> taken = null
             job != null -> job = null
             changing -> changing = false
+            made != null -> newPose = null
+            myPose != null -> myPoseId = null
             posed != null -> poseId = null
             occasion != null -> occasion = null
             idea != null -> ideaId = null
             else -> tab = Tab.HOME
         }
     }
-    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || changing || posed != null || occasion != null || idea != null || tab != Tab.HOME)) { back() }
+    BackHandler(enabled = !saving && (edited != null || viewed != null || job != null || changing || made != null || myPose != null || posed != null || occasion != null || idea != null || tab != Tab.HOME)) { back() }
 
     val dark = edited != null || viewed != null || job != null
     SystemBars(lightBackground = !dark)
@@ -441,6 +487,11 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             say("This phone has no browser.", "इस फ़ोन में ब्राउज़र नहीं है।")
                         }
                     },
+                    onPose = { photo ->
+                        viewing = null
+                        job = null
+                        addPose { it.outputStream().use { to -> photo.file.inputStream().use { from -> from.copyTo(to) } } }
+                    },
                     onDelete = { photo ->
                         // Show the next photo after a delete, or close when there are no more.
                         val index = store.photos.indexOf(photo)
@@ -451,12 +502,13 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
             }
 
             current != null -> {
-                val shot = (if (current.shotId == COPY_SHOT_ID) copied else Shots.byId(current.shotId)) ?: Shots.portrait
+                val mine = book.find(current.shotId)
+                val shot = mine?.shot ?: Shots.byId(current.shotId) ?: Shots.portrait
                 CameraTheme {
                     // Android can empty the folder for drafts when the app is closed.
                     val choices = taken?.takeIf { new -> new.files.all { it.exists() } }
                     if (choices != null) {
-                        ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, onKeep = { file ->
+                        ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, done = store.photos.mapTo(HashSet()) { it.shotId }, onKeep = { file ->
                             val photo = added(store.keep(file, shot.id), if (choices.joined && file == choices.files.first()) Source.JOINED else Source.CAPTURE)
                             taken = null
                             current.pack?.let { prefs.edit().putBoolean(startedKey(it), true).apply() }
@@ -479,14 +531,15 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                         CameraScreen(
                             mode = current.mode,
                             shot = shot,
-                            shots = current.pack?.shots ?: (listOfNotNull(copied) + Shots.all),
+                            shots = current.pack?.shots ?: (listOfNotNull(mine?.shot) + Shots.all),
                             firstIdea = IDEAS.find { it.id == current.ideaId },
-                            reference = reference,
+                            reference = mine?.picture,
+                            outline = mine?.outline,
                             lastPhoto = store.photos.firstOrNull()?.file,
                             drafts = store.drafts,
                             app = settings,
                             memory = memory,
-                            fixedShot = current.pack != null || current.shotId == COPY_SHOT_ID || guideOf(current.shotId) != null,
+                            fixedShot = current.pack != null || mine != null || guideOf(current.shotId) != null,
                             canPose = current.pack == null,
                             occasion = current.occasion,
                             startWithPlace = current.scan || current.pack != null && current.pack != Pack.SHOP && current.pack.shots.none { store.latest(it.id) != null },
@@ -504,7 +557,10 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                             onClose = { job = null },
                             onLastPhoto = { viewing = store.photos.firstOrNull()?.file?.name },
                             onPhoto = { new ->
-                                if (new.mode != CameraMode.GUIDED) {
+                                if (current.forPose && new.mode == CameraMode.PHOTO) {
+                                    job = null
+                                    addPose { it.outputStream().use { to -> new.files.first().inputStream().use { from -> from.copyTo(to) } } }
+                                } else if (new.mode != CameraMode.GUIDED) {
                                     val source = if (new.mode == CameraMode.MOON || new.joined) Source.JOINED else Source.CAPTURE
                                     added(store.keep(new.files.first(), new.mode.photoId, new.raw), source.takeIf { !new.filtered })
                                 } else if (job != null) {
@@ -528,6 +584,37 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                 ) { changing = false }
             }
 
+            made != null -> GalleryTheme {
+                val usual = language.pick("My pose ${book.poses.size + 1}", "मेरा पोज़ ${book.poses.size + 1}")
+                NewPoseScreen(made.outline, made.faces.size, usual, language, onBack = { newPose = null }) { name, start ->
+                    newPose = null
+                    scope.launch {
+                        try {
+                            val id = withContext(Dispatchers.IO) { book.add(name, made.faces, made.body, made.picture, made.outline) }
+                            if (start) job = CameraJob(CameraMode.GUIDED, id) else say("The pose is saved.", "पोज़ सेव हो गया।")
+                        } catch (_: IOException) {
+                            say("The pose did not save. Try again.", "पोज़ सेव नहीं हुआ। फिर कोशिश कीजिए।")
+                        }
+                    }
+                }
+            }
+
+            myPose != null -> GalleryTheme {
+                MyPoseScreen(
+                    myPose, language, onBack = { myPoseId = null }, onTry = { job = CameraJob(CameraMode.GUIDED, myPose.id) },
+                    onRename = {
+                        try {
+                            book.rename(myPose, it)
+                        } catch (_: IOException) {
+                            say("The name did not save. Try again.", "नाम सेव नहीं हुआ। फिर कोशिश कीजिए।")
+                        }
+                    },
+                ) {
+                    myPoseId = null
+                    book.delete(myPose)
+                }
+            }
+
             posed != null -> GalleryTheme {
                 PoseScreen(posed, language, onBack = { poseId = null }, onTry = { job = CameraJob(CameraMode.GUIDED, posed.id, occasion = occasion) })
             }
@@ -536,7 +623,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                 val reason = occasion ?: Occasion.STREET
                 PosesScreen(
                     reason, remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }, language, onOccasion = { occasion = it }, onGuide = { poseId = it.id },
-                    onScan = { job = CameraJob(CameraMode.GUIDED, reason.start.id, occasion = reason, scan = true) }, onBack = { occasion = null },
+                    onScan = { job = CameraJob(CameraMode.GUIDED, reason.start.id, occasion = reason, scan = true) }, onBack = { occasion = null }, done = store.photos.mapTo(HashSet()) { it.shotId },
+                    mine = book.poses, onAddPose = { addingPose = true }, onMine = { myPoseId = it.id },
                 )
             }
 
@@ -561,7 +649,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 onPack = ::startPack,
                                 onIdea = { ideaId = it.id },
                                 onAllIdeas = { tab = Tab.IDEAS },
-                                onCopy = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onAddPose = { addingPose = true },
+                                poses = book.poses,
+                                onMyPose = { myPoseId = it.id },
                                 onMoon = { job = CameraJob(CameraMode.MOON) },
                                 onPro = { job = CameraJob(CameraMode.PRO) },
                                 onPhoto = open,
@@ -570,6 +660,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                                 onEditAny = { anyPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onScan = ::scanPaper,
                                 onOccasion = { occasion = it },
+                                onPose = { poseId = it.id },
                             )
 
                             Tab.IDEAS -> IdeasScreen(language) { ideaId = it.id }
@@ -578,6 +669,21 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit) {
                     }
                 }
             }
+        }
+        if (readingPose) GalleryTheme { ReadingPose(language) }
+        if (addingPose) GalleryTheme {
+            AddPoseDialog(
+                language,
+                onCamera = {
+                    addingPose = false
+                    job = CameraJob(CameraMode.PHOTO, forPose = true)
+                    say("Take a photo of the pose.", "पोज़ की फ़ोटो लीजिए।")
+                },
+                onLibrary = {
+                    addingPose = false
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+            ) { addingPose = false }
         }
         if (paying) GalleryTheme {
             PlansDialog(plans.offers, language, onBuy = { offer -> activity?.let { plans.buy(it, offer) }; paying = false }) { paying = false }

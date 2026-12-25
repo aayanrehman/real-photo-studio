@@ -32,6 +32,7 @@ private val CameraColors = darkColorScheme(
     surface = Color(0xFF19191B),
     onSurface = Color(0xFFF7F7F5),
     surfaceVariant = Color(0xFF242427),
+    surfaceContainerHigh = Color(0xFF242427),
     onSurfaceVariant = Color(0xFFB4B4B8),
     outline = Color(0xFF3A3A3E),
     outlineVariant = Color(0xFF2C2C30),
@@ -48,6 +49,8 @@ private val GalleryColors = lightColorScheme(
     surface = Color.White,
     onSurface = Ink,
     surfaceVariant = Color(0xFFF3F3F1),
+    // The dialogs use this. The usual color of the library is violet.
+    surfaceContainerHigh = Color.White,
     onSurfaceVariant = Color(0xFF5C5C60),
     outline = Color(0xFFD6D6D3),
     outlineVariant = Color(0xFFE8E8E5),

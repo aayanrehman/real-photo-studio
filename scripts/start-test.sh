@@ -107,6 +107,26 @@ check "8-front-camera" 12
 adb shell am start -W -a android.media.action.VIDEO_CAMERA -n "$APP/.MainActivity" > /dev/null
 check "9-video" 10
 
+# Adds a pose with the camera, uses it, and finds it again after a restart.
+restart
+adb shell input swipe 540 1500 540 1000 300
+sleep 1
+tap "Add a pose"
+tap "With the camera"
+sleep 8
+adb shell input keyevent KEYCODE_VOLUME_UP
+sleep 12
+check "10-new-pose" 1
+tap "Save and try"
+check "11-my-pose-guide" 15
+restart
+adb shell input swipe 540 1500 540 1000 300
+sleep 1
+check "12-my-poses" 1
+tap "My pose 1"
+tap "Guide me"
+check "13-again" 10
+
 # A failed ML part does not always close the app.
 adb logcat -d > "$OUT/log.txt"
 if grep -E "Invalid component registrar|Could not instantiate com\.google|NoSuchMethodError|NoClassDefFoundError|UnsatisfiedLinkError" "$OUT/log.txt"; then

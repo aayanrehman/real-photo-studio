@@ -51,6 +51,7 @@ import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.isLate
 import com.aayanrehman.realphotostudio.director.suggest
 import com.aayanrehman.realphotostudio.shoot.MOST_PEOPLE
+import com.aayanrehman.realphotostudio.shoot.MyPose
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.PoseGuide
 import com.aayanrehman.realphotostudio.shoot.PoseStyle
@@ -95,7 +96,8 @@ private fun PoseGuide.label(language: Language) = if (people == 1) scene.title.o
 
 /** All poses for one occasion. The scan puts them in order for the real place. */
 @Composable
-fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (Occasion) -> Unit, onGuide: (PoseGuide) -> Unit, onScan: () -> Unit, onBack: () -> Unit) {
+fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (Occasion) -> Unit, onGuide: (PoseGuide) -> Unit, onScan: () -> Unit, onBack: () -> Unit, done: Set<String> = emptySet(), mine: List<MyPose> = emptyList(), onAddPose: () -> Unit = {}, onMine: (MyPose) -> Unit = {}) {
+    val have = language.pick("You have this pose", "यह पोज़ हो गया")
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     var people by rememberSaveable { mutableStateOf<Int?>(null) }
     var style by rememberSaveable { mutableStateOf<PoseStyle?>(null) }
@@ -119,15 +121,18 @@ fun PosesScreen(occasion: Occasion, hour: Int, language: Language, onOccasion: (
                 }
                 StyleChips(style, people, language) { style = it }
                 ScanCard(language, onScan)
+                Text(language.pick("Your poses", "आपके पोज़"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                MyPoseRow(mine.filter { people == null || minOf(it.people, MOST_PEOPLE) == people }, done, language, PaddingValues(), onAddPose, onMine)
+                Text(language.pick("Poses to try", "ये पोज़ आज़माइए"), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
             }
         }
         items(poses, key = { it.id }) { guide ->
-            PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language)) { onGuide(guide) }
+            PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language), done = have.takeIf { guide.id in done }) { onGuide(guide) }
         }
         if (others.isNotEmpty()) {
             item(span = full) { Text(language.pick("From other occasions", "दूसरे मौक़ों से"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground) }
             items(others, key = { it.id }) { guide ->
-                PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language)) { onGuide(guide) }
+                PictureCard(guide.example, guide.title.of(language), Modifier.fillMaxWidth().aspectRatio(0.75f), topLabel = guide.label(language), done = have.takeIf { guide.id in done }) { onGuide(guide) }
             }
         }
         item(span = full) { Box(Modifier.navigationBarsPadding().height(16.dp)) }

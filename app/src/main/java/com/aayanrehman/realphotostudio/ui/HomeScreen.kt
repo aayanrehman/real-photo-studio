@@ -1,6 +1,12 @@
 package com.aayanrehman.realphotostudio.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,25 +36,39 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.R
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Idea
+import com.aayanrehman.realphotostudio.shoot.MyPose
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.Pack
 import com.aayanrehman.realphotostudio.shoot.PhotoItem
+import com.aayanrehman.realphotostudio.shoot.PoseGuide
 import com.aayanrehman.realphotostudio.shoot.quickIdeas
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -63,7 +83,7 @@ fun HomeScreen(
     onPack: (Pack) -> Unit,
     onIdea: (Idea) -> Unit,
     onAllIdeas: () -> Unit,
-    onCopy: () -> Unit,
+    onAddPose: () -> Unit,
     onMoon: () -> Unit,
     onPro: () -> Unit,
     onPhoto: (PhotoItem) -> Unit,
@@ -72,7 +92,12 @@ fun HomeScreen(
     onEditAny: () -> Unit = {},
     onScan: () -> Unit = {},
     onOccasion: (Occasion) -> Unit = {},
+    onPose: (PoseGuide) -> Unit = {},
+    /** The poses that the user added. */
+    poses: List<MyPose> = emptyList(),
+    onMyPose: (MyPose) -> Unit = {},
 ) {
+    val done = remember(photos) { photos.mapTo(HashSet()) { it.shotId } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = ScreenEdge, end = 8.dp, top = 10.dp, bottom = 12.dp),
@@ -89,10 +114,15 @@ fun HomeScreen(
         Hero(language, suggestions) { if (suggestions) onOccasion(Occasion.entries.first()) else onCamera() }
 
         if (suggestions) {
+            PoseProgress(done, language, onPose)
+            SectionTitle(language.pick("Your poses", "आपके पोज़"), Modifier.padding(top = 14.dp))
+            MyPoseRow(poses, done, language, PaddingValues(horizontal = ScreenEdge), onAddPose, onMyPose)
             SectionTitle(language.pick("What is the occasion?", "क्या मौक़ा है?"), Modifier.padding(top = 14.dp))
             CardRow(Occasion.entries) { occasion ->
-                val count = GUIDES.count { occasion in it.occasions }
-                PictureCard(occasion.cover, occasion.title.of(language), Modifier.size(140.dp, 186.dp), language.pick(if (count == 1) "1 pose" else "$count poses", "$count पोज़")) { onOccasion(occasion) }
+                val poses = GUIDES.filter { occasion in it.occasions }
+                val count = poses.size
+                val have = poses.count { it.id in done }
+                PictureCard(occasion.cover, occasion.title.of(language), Modifier.size(140.dp, 186.dp), if (have > 0) language.pick("$have of $count done", "$count में से $have पूरे") else language.pick(if (count == 1) "1 pose" else "$count poses", "$count पोज़"), progress = have / count.toFloat()) { onOccasion(occasion) }
             }
             SectionTitle(language.pick("What is in the photo?", "फ़ोटो में क्या है?"), Modifier.padding(top = 14.dp))
             CardRow(Subject.entries) { SubjectButton(it, language) { onSubject(it) } }
@@ -110,13 +140,13 @@ fun HomeScreen(
                 pack.shots.size == 1 -> language.pick("1 photo", "1 फ़ोटो")
                 else -> language.pick("${pack.shots.size} photos", "${pack.shots.size} फ़ोटो")
             }
-            PictureCard(pack.cover, pack.title.of(language), Modifier.size(248.dp, 190.dp), pack.detail.of(language), count) { onPack(pack) }
+            PictureCard(pack.cover, pack.title.of(language), Modifier.size(248.dp, 190.dp), pack.detail.of(language), count, progress = done / pack.shots.size.toFloat()) { onPack(pack) }
         }
 
         SectionTitle(language.pick("Tools", "टूल"), Modifier.padding(top = 14.dp))
         Row(Modifier.padding(horizontal = ScreenEdge).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
             val tile = Modifier.weight(1f).fillMaxHeight()
-            Tool(Lucide.drawable.lucide_ic_image_plus, language.pick("Copy a photo", "फ़ोटो जैसा पोज़"), language.pick("Match its pose", "वही पोज़ बनाइए"), tile, onCopy)
+            Tool(Lucide.drawable.lucide_ic_image_plus, language.pick("Add a pose", "पोज़ जोड़ें"), language.pick("From any picture", "किसी भी तस्वीर से"), tile, onAddPose)
             Tool(Lucide.drawable.lucide_ic_video, language.pick("Video", "वीडियो"), language.pick("Flip while you record", "रिकॉर्डिंग में कैमरा बदलें"), tile, onVideo)
         }
         Row(Modifier.padding(horizontal = ScreenEdge).padding(top = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
@@ -170,11 +200,61 @@ private fun SubjectButton(subject: Subject, language: Language, onClick: () -> U
     }
 }
 
+private val HeroArt = listOf(R.drawable.s_hero, R.drawable.s_shades, R.drawable.s_lapels, R.drawable.s_friends)
+
+/** The pictures change slowly, to show how different the photos can be. */
+@Composable
+private fun HeroPictures(modifier: Modifier) {
+    var index by remember { mutableIntStateOf(0) }
+    if (motionOn()) LaunchedEffect(Unit) {
+        while (true) {
+            delay(4_500)
+            index = (index + 1) % HeroArt.size
+        }
+    }
+    Crossfade(index, modifier, tween(900), label = "hero") { Image(painterResource(HeroArt[it]), null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop) }
+}
+
+/** How many poses the user has, and the next one to try. */
+@Composable
+private fun PoseProgress(done: Set<String>, language: Language, onPose: (PoseGuide) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val have = GUIDES.count { it.id in done }
+    val next = GUIDES.firstOrNull { it.id !in done } ?: return
+    val part = remember { Animatable(if (motionOn()) 0f else have / GUIDES.size.toFloat()) }
+    LaunchedEffect(have) { part.animateTo(have / GUIDES.size.toFloat(), tween(900)) }
+    val touch = remember { MutableInteractionSource() }
+    Row(
+        Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth().gives(touch, 0.98f).clip(PanelShape).background(Ink)
+            .clickable(touch, LocalIndication.current, role = Role.Button) { onPose(next) }.padding(14.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(58.dp), Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val line = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+                val edge = 3.dp.toPx()
+                val area = Size(size.width - edge * 2, size.height - edge * 2)
+                drawArc(Color.White.copy(alpha = 0.18f), 0f, 360f, false, Offset(edge, edge), area, style = line)
+                if (part.value > 0f) drawArc(Marigold, -90f, 360f * part.value, false, Offset(edge, edge), area, style = line)
+            }
+            Text("$have", style = MaterialTheme.typography.titleLarge, color = Color.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (have == 0) language.pick("Get your first pose", "पहला पोज़ लीजिए") else language.pick("$have of ${GUIDES.size} poses", "${GUIDES.size} में से $have पोज़"),
+                style = MaterialTheme.typography.titleMedium, color = Color.White,
+            )
+            Text(language.pick("Next: ", "अगला: ") + next.title.of(language), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Image(painterResource(next.example), null, Modifier.size(52.dp, 66.dp).clip(RoundedCornerShape(12.dp)), FaceCrop, ContentScale.Crop)
+    }
+}
+
 @Composable
 private fun Hero(language: Language, suggestions: Boolean, onStart: () -> Unit) {
     val glass = rememberHazeState()
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(0.86f).clip(RoundedCornerShape(28.dp))) {
-        Image(painterResource(R.drawable.s_hero), null, Modifier.fillMaxSize().hazeSource(glass), Alignment.TopCenter, ContentScale.Crop)
+        HeroPictures(Modifier.fillMaxSize().hazeSource(glass))
         Column(Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth().glass(glass).padding(16.dp)) {
             Text(
                 language.pick("You, on your best day.", "आप, अपने सबसे अच्छे दिन पर।"),
@@ -187,6 +267,7 @@ private fun Hero(language: Language, suggestions: Boolean, onStart: () -> Unit) 
                 if (suggestions) language.pick("Find my pose", "मेरा पोज़ ढूँढिए") else language.pick("Open the camera", "कैमरा खोलें"),
                 Modifier.fillMaxWidth(),
                 if (suggestions) Lucide.drawable.lucide_ic_scan_face else Lucide.drawable.lucide_ic_camera,
+                bright = true,
                 onClick = onStart,
             )
         }

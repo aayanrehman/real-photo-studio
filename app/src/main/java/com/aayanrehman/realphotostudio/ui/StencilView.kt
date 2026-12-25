@@ -1,5 +1,6 @@
 package com.aayanrehman.realphotostudio.ui
 
+import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -20,6 +22,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -28,6 +32,9 @@ import com.aayanrehman.realphotostudio.director.Mark
 import com.aayanrehman.realphotostudio.director.Spot
 import com.aayanrehman.realphotostudio.director.Stencil
 import com.aayanrehman.realphotostudio.director.Tone
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -53,6 +60,16 @@ fun PoseOutline(@DrawableRes outline: Int, mirror: Boolean, quiet: Boolean, read
         painterResource(outline), null, modifier.graphicsLayer { scaleX = if (mirror) -1f else 1f; alpha = strength },
         contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(color, BlendMode.Modulate),
     )
+}
+
+/** The same for a pose that the user added. Its shape is a file. */
+@Composable
+fun PoseOutline(outline: File, mirror: Boolean, ready: Boolean, modifier: Modifier) {
+    val color by animateColorAsState(if (ready) Ready else Color.White, tween(220), label = "outline")
+    val shape by produceState<ImageBitmap?>(null, outline) { value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(outline.path)?.asImageBitmap() } }
+    shape?.let {
+        Image(it, null, modifier.graphicsLayer { scaleX = if (mirror) -1f else 1f; alpha = 0.95f }, contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(color, BlendMode.Modulate))
+    }
 }
 
 /** A dark edge keeps each line visible on a white wall and on white clothes. */

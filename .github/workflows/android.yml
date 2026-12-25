@@ -2,7 +2,7 @@ name: Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'qa/**']
   pull_request:
 
 permissions:
@@ -80,7 +80,7 @@ jobs:
           path: qa
 
   publish:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, apk, start]
     runs-on: ubuntu-latest
     permissions:

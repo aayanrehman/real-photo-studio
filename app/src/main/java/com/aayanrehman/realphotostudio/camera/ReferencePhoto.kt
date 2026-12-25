@@ -3,9 +3,11 @@ package com.aayanrehman.realphotostudio.camera
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
 import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.FaceReading
+import com.aayanrehman.realphotostudio.director.FrameReading
+import com.aayanrehman.realphotostudio.director.LightReading
+import com.aayanrehman.realphotostudio.director.people
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
@@ -14,7 +16,6 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import java.io.File
-import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -22,27 +23,32 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /** What the app must copy from a picture. */
-data class Reference(val face: FaceReading, val body: BodyReading?, val lightSide: Float)
+class NewPose(val faces: List<FaceReading>, val body: BodyReading?, val picture: Bitmap, val outline: Bitmap)
 
 /**
- * Copies the picture that the user selected to [output], and reads the face, the pose and the light.
- * Returns null when there is no face. The picture stays on the phone.
+ * Reads the pose in [source]: the faces, the arms and the shape of the people. The picture stays on the phone.
+ * Returns null when there is no clear face or no person.
  */
-suspend fun readReference(context: Context, uri: Uri, output: File): Reference? {
-    val photo = withContext(Dispatchers.IO) {
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open the picture")
-        input.use { source -> output.outputStream().use { source.copyTo(it) } }
-        loadSmall(output)
+suspend fun readPose(context: Context, source: File): NewPose? {
+    val photo = withContext(Dispatchers.IO) { loadSmall(source) }
+    val found = findFaces(photo).map { it.toReading(photo.width, photo.height) }
+    val people = FrameReading(found, LightReading(0f, null)).people().ifEmpty { return null }
+    val mask = findMask(context, photo) ?: return null
+    val frame = withContext(Dispatchers.Default) {
+        val rows = mask.rows() ?: return@withContext null
+        val middle = (people.minOf { it.centerX - it.width / 2 } + people.maxOf { it.centerX + it.width / 2 }) / 2
+        poseFrame(photo.width, photo.height, middle * photo.width, rows.start * photo.height, rows.endInclusive * photo.height)
+    } ?: return null
+    val framed = withContext(Dispatchers.Default) { photo.inside(frame) }
+    // The detectors read the picture again in its new frame. So all positions are those of the camera picture.
+    val faces = FrameReading(findFaces(framed).map { it.toReading(framed.width, framed.height) }, LightReading(0f, null)).people().ifEmpty { return null }
+    val body = if (faces.size > 1) null else PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
+        .use { it.process(InputImage.fromBitmap(framed, 0)).result() }.toReading(framed.width, framed.height)
+    return withContext(Dispatchers.Default) {
+        val shape = mask.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT)
+        val outline = drawOutline(shape, framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT)
+        NewPose(faces, body, photo.shown(frame), Bitmap.createBitmap(outline, OUTLINE_WIDTH, OUTLINE_HEIGHT, Bitmap.Config.ARGB_8888))
     }
-    val face = findFace(photo) ?: return null
-    val body = PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
-        .use { it.process(InputImage.fromBitmap(photo, 0)).result() }.toReading(photo.width, photo.height)
-    val box = face.boundingBox
-    val region = Region(
-        box.left.toFloat() / photo.width, box.top.toFloat() / photo.height,
-        box.right.toFloat() / photo.width, box.bottom.toFloat() / photo.height,
-    )
-    return Reference(face.toReading(photo.width, photo.height), body, LumaGrid.from(photo, 256).side(region))
 }
 
 /** An upright copy that is large enough to read a face. */

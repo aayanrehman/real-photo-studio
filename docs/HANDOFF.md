@@ -72,3 +72,18 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - `camera/NightStack.kt` compares blocks, not pixels. `NightFaceTest` checks that a head that moves does not smear.
 - `Voice.say` waits for the end of a sentence. Only the newest words wait. Use `now = true` only for a direction such as "Stop".
 - `scripts/start-test.sh` also checks the shape of the saved photos.
+
+## Rewards (not released yet)
+
+- `ui/Joy.kt` has the movements: `gives` (press), `pops` (a step is done), `arrives` (small picture), `Sparks`. All stop when the phone has animations off.
+- A reward always follows something real: a kept photo, a finished step, a finished set. Do not show invented scores.
+- `JoyTest` checks them. Set `JOY_FRAMES=1` to write all frames to `app/build/screens/joy`.
+
+## Poses of the user (not released yet)
+
+- `camera/ReferencePhoto.kt` (`readPose`) reads a picture. `poseFrame` puts the person in the middle of a 3:4 frame, because the guide expects that. A screenshot is taller and a film picture is wider.
+- `camera/PoseOutline.kt` makes the 3D outline on the phone, from the person mask and the light of the picture. It uses no new model.
+- `shoot/MyPoses.kt` (`PoseBook`) keeps three files for each pose in `files/poses`: JSON, picture, outline. The id starts with `mine-`. There is no server.
+- A saved pose uses `Director`, not `Coach`, because it has no written steps.
+- `MainActivity` accepts only `content:` pictures from other apps, and not from this app.
+- A push to `qa/**` runs all tests and does not release. Only `main` releases.

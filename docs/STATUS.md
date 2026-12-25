@@ -25,7 +25,7 @@ Date: 2026-12-24
 - Each couple and group pose has its own spacing. The guide tells people to come together only when the pose needs it.
 - A selfie pose opens the front camera. The mirror selfie opens the back camera.
 - A selfie stays as you see it on the screen. It does not flip, also in other apps.
-- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice. The voice speaks slowly, pauses between sentences, and finishes a sentence before the next one.
+- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice. The voice speaks slowly, pauses between sentences, and finishes a sentence before the next one. Each finished step pops, and the phone gives a small tap. Green light runs around the picture before the photo. A new photo arrives with sparks.
 - Group: a ring on the person who must change. Food and pet: a gauge shows the angle of the phone. View: a line shows the horizon.
 - You can turn the outline and the marks off in the settings.
 - 15 new example photos show mixed people in New York street style. They are also the covers in Home, Ideas and Shoots.
@@ -39,7 +39,7 @@ Date: 2026-12-24
 - Check light, position, head, shoulders, hands and feet. Check clothes and background for formal photos.
 - Take 3 photos and choose the best. You can choose a different one.
 - Speak in English or Hindi. Speak to you, or to a friend who holds the phone.
-- Copy a photo: face, arms, distance and side of the light.
+- Your poses: add a pose from any picture with a clear face. The app keeps the outline, the arms, the face and the distance. You can rename and delete a pose. The poses stay on this phone. If you delete the app, they go too.
 - Show 19 ideas: poses, outfits, light, places, expression.
 
 **Suggestions: you decide**
