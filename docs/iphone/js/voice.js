@@ -44,12 +44,12 @@ async function load(name) {
   return { name, places, bytes, ready: new Map() };
 }
 
-/** Each pose gets a different voice. */
-export function change() {
+/** Each pose gets a different voice, or always the one that the user selected. */
+export function change(fixed = 'mix') {
   let last = null;
   try { last = localStorage.getItem('voice'); } catch { /* A private window has no memory. */ }
-  const name = NAMES[(NAMES.indexOf(last) + 1) % NAMES.length];
-  load(name).then(it => {
+  const name = NAMES.includes(fixed) ? fixed : NAMES[(NAMES.indexOf(last) + 1) % NAMES.length];
+  return load(name).then(it => {
     pack = it;
     try { localStorage.setItem('voice', name); } catch { /* The next pose starts with the same voice. */ }
   }).catch(error => console.warn('Voice:', error?.message));

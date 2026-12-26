@@ -6,6 +6,7 @@ import * as eyes from './eyes.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
 import * as seal from './seal.js';
+import { pages, send } from './you.js';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text).replace(/[&<>"']/g, it => `&#${it.charCodeAt(0)};`);
@@ -44,9 +45,9 @@ function show(next, returned = false) {
   $('camera').hidden = !dark;
   $('page').hidden = dark;
   if (leaves === 'camera' && !dark) closeCamera();
-  $('bar').hidden = !['home', 'find'].includes(next.name);
+  $('bar').hidden = !['home', 'find', 'you'].includes(next.name);
   if (dark) { $('page').innerHTML = ''; openCamera(next.pose); return; }
-  ({ home, find, pose, own, fresh }[next.name] || home)();
+  ({ home, find, pose, own, fresh, ...me.views }[next.name] || home)();
   if (!$('bar').hidden) bar();
   scrollTo(0, returned ? tops.get(next.name) || 0 : 0);
 }
@@ -58,8 +59,8 @@ document.addEventListener('click', event => {
 
 const actions = {
   back,
-  home: () => go('home', {}, now.name === 'find'),
-  find: to => go('find', { occasion: to || now.occasion || OCCASIONS[0].id }, now.name === 'find'),
+  home: () => go('home', {}, ['find', 'you'].includes(now.name)),
+  find: to => go('find', { occasion: to || now.occasion || OCCASIONS[0].id }, ['find', 'you'].includes(now.name)),
   pose: id => go('pose', { pose: id }),
   own: id => go('own', { pose: id }),
   // The voice and the camera need this tap.
@@ -76,6 +77,9 @@ const actions = {
   remove: askRemove,
 };
 
+const me = pages({ $, esc, go, back, sheet, closeSheet, current: () => now, iPhone, installed });
+Object.assign(actions, me.actions);
+
 function choose(name, value) {
   const next = { ...now, [name]: now[name] === value ? null : value };
   if (next.style && !posesFor(null, next.people, next.style).length) next.style = null;
@@ -88,7 +92,7 @@ function choose(name, value) {
 
 function bar() {
   const tab = (name, title, sign) => `<button data-do="${name}" aria-current="${now.name === name}">${icon(sign)}${title}</button>`;
-  $('bar').innerHTML = `<div class="glass">${tab('home', 'Home', 'house')}${tab('find', 'Poses', 'person-standing')}</div><button data-do="camera" aria-label="Open the camera">${icon('camera', 28)}</button>`;
+  $('bar').innerHTML = `<div class="glass">${tab('home', 'Home', 'house')}${tab('find', 'Poses', 'person-standing')}${tab('you', 'You', 'user')}</div><button data-do="camera" aria-label="Open the camera">${icon('camera', 28)}</button>`;
 }
 
 const HEROES = ['s_hero', 's_shades', 's_friends', 's_lapels', 's_hug'];
@@ -257,8 +261,9 @@ function openCamera(id) {
   talk = guide && new Talk(guide.own ? null : guide, guide.spec);
   if (coach) coach.auto = store.setting('auto');
   finishedSteps = 0;
-  if (guide) voice.change();
+  if (guide) voice.change(store.setting('speaker'));
   $('outline').hidden = $('example').hidden = $('panel').hidden = !guide;
+  if (!store.setting('outline')) $('outline').hidden = true;
   $('example').classList.remove('large');
   if (guide) { $('outline').src = guide.outlineUrl; $('example').firstChild.src = guide.thumb || guide.image; }
   else { $('outline').removeAttribute('src'); $('marks').innerHTML = ''; }
@@ -472,13 +477,24 @@ const special = count => count === 1 || count === 10 || count % 25 === 0;
 function showResult(file) {
   const date = new Date(), count = (store.setting('real') || 0) + 1, party = special(count);
   photo = { file, address: URL.createObjectURL(file) };
-  const shares = !!navigator.canShare?.({ files: [file] }), shown = photo;
-  $('result').innerHTML = `<img class="back" src="${photo.address}" alt=""><h1>${PRAISE[praise++ % PRAISE.length]}</h1><p class="name">${guide ? esc(guide.title) : 'Photo'}</p>
+  const shares = !!navigator.canShare?.({ files: [file] }), shown = photo, first = guide && !store.isDone(guide.id);
+  // The photo stays in the app at once. "Retake" removes it.
+  shown.kept = store.addPhoto(file, guide?.title || 'Photo', date.getTime()).then(id => {
+    if (shown.thrown) return void store.removePhoto(id).catch(() => {});
+    return id;
+  }, error => {
+    console.warn('Keep:', error?.message);
+    if (photo === shown) document.querySelector('.tell').textContent = 'This phone did not give space for the photo. Save it to Photos now.';
+  });
+  store.set('real', count);
+  if (guide) store.markDone(guide.id);
+  shown.undo = () => { shown.thrown = true; shown.kept.then(id => id && store.removePhoto(id)).catch(() => {}); store.set('real', count - 1); if (first) store.unmarkDone(guide.id); };
+  $('result').innerHTML = `<img class="back" src="${photo.address}" alt=""><div class="top"><h1>${PRAISE[praise++ % PRAISE.length]}</h1><button class="icon" id="close" aria-label="Done">${icon('x')}</button></div><p class="name">${guide ? esc(guide.title) : 'Photo'}</p>
     <div id="photo"><div><img src="${photo.address}" alt="Your photo"><i></i>
       <button id="seal" aria-label="Real photo seal" aria-pressed="true"><canvas></canvas><canvas></canvas><b></b></button></div></div><canvas id="sparks"></canvas>
     <p class="count"><b>Real photo #${count}</b><span id="sealTip">Tap the seal to remove it</span></p>
-    <p class="tell">${shares ? 'Send it to Instagram, WhatsApp, TikTok or any app. Or choose "Save Image".' : iPhone ? 'Hold the photo, then choose "Save to Photos".' : ''}</p>
-    <div class="pair"><button class="button plain" id="retake">${icon('rotate-ccw', 20)}Retake</button><button class="button gold" id="keep" style="flex:1.4">${icon(shares || iPhone ? 'share' : 'check', 20)}${shares ? 'Share or save' : 'Save'}</button></div>`;
+    <p class="tell">${shares && iPhone ? 'Tap "Save Image" in the next menu. Instagram, WhatsApp and your other apps are there too.' : 'The photo is in the app, in "You".'}</p>
+    <div class="pair"><button class="button plain" id="retake">${icon('rotate-ccw', 20)}Retake</button><button class="button gold" id="keep" style="flex:1.4">${icon('download', 20)}Save to Photos</button></div>`;
   $('result').hidden = false;
   $('photo').style.setProperty('--room', `${$('photo').clientHeight}px`);
   const picture = $('photo').querySelector('img'), ready = seal.sealed(file, date).then(copy => { shown.copy = copy; }, error => { console.warn('Seal:', error?.message); });
@@ -508,7 +524,7 @@ function showResult(file) {
       setTimeout(() => {
         if (photo !== shown || !$('photo')) return;
         $('photo').classList.add('hit');
-        if (store.setting('voice')) seal.ring(party);
+        if (store.setting('sound')) seal.ring(party);
         navigator.vibrate?.(party ? [18, 60, 18, 60, 30] : 22);
         if (!calm) sparks($('sparks'), party);
         ready.then(() => setTimeout(display, 900));
@@ -516,28 +532,19 @@ function showResult(file) {
     }, calm ? 0 : 520);
   });
   $('seal').onclick = () => { const on = !withSeal(); store.set('stamp', on); $('seal').classList.remove('land'); void $('seal').offsetWidth; $('seal').classList.add('land'); display(); };
-  $('retake').onclick = again;
+  $('close').onclick = back;
+  $('retake').onclick = () => { if (!shown.sent) shown.undo(); again(); };
   $('keep').onclick = async () => {
     // The iPhone opens the menu only soon after the tap. The copy is usually ready before it.
     if (withSeal() && !shown.copy) await Promise.race([ready, new Promise(done => setTimeout(done, 2500))]);
     const chosen = withSeal() && shown.copy || file;
-    if (shares) {
-      try { await navigator.share({ files: [chosen] }); } catch (error) {
-        // The user closed the menu. The photo is still here.
-        if (error.name !== 'AbortError') document.querySelector('.tell').textContent = 'The menu did not open. Tap the button again.';
-        return;
-      }
-    } else if (iPhone) {
-      document.querySelector('.tell').textContent = 'Hold the photo for a moment, then choose "Save to Photos".';
+    const answer = await send([chosen], iPhone);
+    if (answer === 'sent') { shown.sent = true; shown.kept.then(id => id && store.markSent([id])); }
+    if (photo !== shown || answer === 'closed') return;
+    if (answer !== 'sent') {
+      document.querySelector('.tell').textContent = answer === 'hold' ? 'Hold the photo for a moment, then choose "Save to Photos".' : 'The menu did not open. Tap the button again.';
       return;
-    } else {
-      const address = URL.createObjectURL(chosen);
-      Object.assign(document.createElement('a'), { href: address, download: chosen.name }).click();
-      setTimeout(() => URL.revokeObjectURL(address), 10_000);
     }
-    if (!shown.counted) { shown.counted = true; store.set('real', count); }
-    if (guide) store.markDone(guide.id);
-    if (!$('keep')) return;
     $('retake').innerHTML = `${icon('camera', 20)}Take more`;
     $('keep').innerHTML = `${icon('check', 20)}Done`;
     $('keep').onclick = back;
@@ -597,4 +604,4 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ses
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(error => console.warn('Offline copy:', error?.message));
 history.replaceState({ name: 'home' }, '');
 show({ name: 'home' });
-store.load().then(() => { if (store.mine().length && ['home', 'find'].includes(now.name)) ({ home, find })[now.name](); });
+Promise.all([store.load(), store.loadPhotos()]).then(() => { const again = { home, find, you: me.views.you }[now.name]; if (again && (store.mine().length || now.name === 'you')) again(); });
