@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- 2026-12-26. First iPhone version, a web app: find a pose, guided camera, photo mode, own poses. Photos stay on the phone. Not tested on a real iPhone yet.
 - 2026-12-26. The README has a moving demo and all 23 poses. A form for testers.
 - 2026-12-24. New README with a cover and feature pictures. A text or website change does not make a new app.
 - Build 19 (2026-12-24). You can add your own poses: from the library, with the camera, from a photo in the app, or with Share in a different app. The app makes the outline, keeps the pose, and guides you with it. This replaces "Copy a photo". A new photo arrives with a flash and sparks, and with different words. A finished set gets a larger burst. Each finished pose step pops, with a small tap in the hand. Green light runs around the picture during the hold. Home shows how many poses you have and the next one. Finished poses have a gold check.
