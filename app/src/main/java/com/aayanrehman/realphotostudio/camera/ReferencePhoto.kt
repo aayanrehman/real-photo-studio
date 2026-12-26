@@ -23,13 +23,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /** What the app must copy from a picture. */
-class NewPose(val faces: List<FaceReading>, val body: BodyReading?, val picture: Bitmap, val outline: Bitmap)
+/** [solid] is true when the outline has the 3D shape inside. Without the depth model it has only the edge. */
+class NewPose(val faces: List<FaceReading>, val body: BodyReading?, val picture: Bitmap, val outline: Bitmap, val solid: Boolean)
 
 /**
  * Reads the pose in [source]: the faces, the arms and the shape of the people. The picture stays on the phone.
  * Returns null when there is no clear face or no person.
  */
-suspend fun readPose(context: Context, source: File): NewPose? {
+suspend fun readPose(context: Context, source: File, onDownload: (Float) -> Unit = {}): NewPose? {
     val photo = withContext(Dispatchers.IO) { loadSmall(source) }
     val found = findFaces(photo).map { it.toReading(photo.width, photo.height) }
     val people = FrameReading(found, LightReading(0f, null)).people().ifEmpty { return null }
@@ -44,10 +45,11 @@ suspend fun readPose(context: Context, source: File): NewPose? {
     val faces = FrameReading(findFaces(framed).map { it.toReading(framed.width, framed.height) }, LightReading(0f, null)).people().ifEmpty { return null }
     val body = if (faces.size > 1) null else PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
         .use { it.process(InputImage.fromBitmap(framed, 0)).result() }.toReading(framed.width, framed.height)
+    val depth = findDepth(context, framed, onDownload)
     return withContext(Dispatchers.Default) {
         val shape = mask.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT)
-        val outline = drawOutline(shape, framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT, faces)
-        NewPose(faces, body, photo.shown(frame), Bitmap.createBitmap(outline, OUTLINE_WIDTH, OUTLINE_HEIGHT, Bitmap.Config.ARGB_8888))
+        val outline = drawOutline(shape, framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT, faces, depth?.stretched(OUTLINE_WIDTH, OUTLINE_HEIGHT))
+        NewPose(faces, body, photo.shown(frame), Bitmap.createBitmap(outline, OUTLINE_WIDTH, OUTLINE_HEIGHT, Bitmap.Config.ARGB_8888), depth != null)
     }
 }
 

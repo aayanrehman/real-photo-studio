@@ -34,9 +34,12 @@ import com.aayanrehman.realphotostudio.director.LightReading
 import com.aayanrehman.realphotostudio.director.Spot
 import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.nextCue
+import com.aayanrehman.realphotostudio.shoot.GUIDES
 import com.aayanrehman.realphotostudio.shoot.Mask
 import com.aayanrehman.realphotostudio.shoot.MyPose
 import com.aayanrehman.realphotostudio.shoot.PoseBook
+import com.aayanrehman.realphotostudio.shoot.Shots
+import com.aayanrehman.realphotostudio.shoot.opensFront
 import com.aayanrehman.realphotostudio.shoot.poseSpec
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -74,19 +77,25 @@ class MyPosesTest {
         return Mask(picture.width, picture.height, FloatArray(pixels.size) { if (Color.alpha(pixels[it]) > 6) 1f else 0f })
     }
 
+    /** A depth picture of the real model. Red has the high part of each number, green has the low part. */
+    private fun depth(name: String): Mask? = BitmapFactory.decodeFile("src/test/resources/depth/$name.png")?.let { picture ->
+        val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+        Mask(picture.width, picture.height, FloatArray(pixels.size) { (Color.red(pixels[it]) * 256 + Color.green(pixels[it])) / 65_535f })
+    }
+
     private fun outline(name: String, middle: Float): Pair<Bitmap, Bitmap> {
         val photo = BitmapFactory.decodeFile("src/main/res/drawable-nodpi/s_$name.jpg")
         val mask = mask(name)
         val rows = mask.rows()!!
         val frame = poseFrame(photo.width, photo.height, middle * photo.width, rows.start * photo.height, rows.endInclusive * photo.height)
         val framed = photo.inside(frame)
-        val pixels = drawOutline(mask.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT), framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT)
+        val pixels = drawOutline(mask.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT), framed.brightness(OUTLINE_WIDTH, OUTLINE_HEIGHT), OUTLINE_WIDTH, OUTLINE_HEIGHT, depth = depth(name)?.inside(frame, photo.width, photo.height, OUTLINE_WIDTH, OUTLINE_HEIGHT))
         return framed to Bitmap.createBitmap(pixels, OUTLINE_WIDTH, OUTLINE_HEIGHT, Bitmap.Config.ARGB_8888)
     }
 
     private fun book() = PoseBook(File(folder.root, "poses"))
-    private fun PoseBook.put(name: String, art: String, faces: List<FaceReading> = listOf(face), body: BodyReading? = this@MyPosesTest.body) =
-        outline(art, 0.5f).let { (picture, shape) -> find(add(name, faces, body, picture, shape))!! }
+    private fun PoseBook.put(name: String, art: String, faces: List<FaceReading> = listOf(face), body: BodyReading? = this@MyPosesTest.body, solid: Boolean = true) =
+        outline(art, 0.5f).let { (picture, shape) -> find(add(name, faces, body, picture, shape, solid))!! }
 
     private fun show(name: String, dialog: Boolean = false, content: @Composable () -> Unit) {
         compose.setContent { GalleryTheme(content) }
@@ -149,13 +158,42 @@ class MyPosesTest {
         val wide = 90
         val high = 120
         val mask = FloatArray(wide * high) { 1f }
-        // Dark eyes on a bright face.
-        val light = FloatArray(wide * high) { if (it / wide in 50..60 && it % wide in 35..55) 0f else 1f }
-        val plain = FloatArray(wide * high) { 1f }
+        val light = FloatArray(wide * high) { 0.5f }
+        // A nose and eyes in the depth picture.
+        val depth = FloatArray(wide * high) { 10f + it / wide * 0.02f + if (it / wide in 48..62 && it % wide in 38..52) 2f else 0f }
         val face = listOf(FaceReading(0.5f, 0.46f, 0.4f, 0f, 0f, 0f, null, null, 0.45f))
-        val middle = 55 * wide + 45
-        assertTrue(drawOutline(mask, light, wide, high)[middle] != drawOutline(mask, plain, wide, high)[middle])
-        assertEquals(drawOutline(mask, plain, wide, high, face)[middle], drawOutline(mask, light, wide, high, face)[middle])
+        fun strength(faces: List<FaceReading>) = drawOutline(mask, light, wide, high, faces, depth).let { pixels -> (40..70).sumOf { y -> (30..60).sumOf { x -> Color.alpha(pixels[y * wide + x]) } } }
+        assertTrue(strength(face) < strength(emptyList()) * 0.75)
+    }
+
+    /** The mask of the model is soft and moved. The edge must go to the real edge. */
+    @Test fun theEdgeIsExact() {
+        val wide = 120
+        val high = 160
+        val real = FloatArray(wide * high) { if (it % wide in 40..79 && it / wide in 30..159) 1f else 0f }
+        val rough = FloatArray(wide * high) { i -> ((i % wide - 34) / 14f).coerceIn(0f, 1f) * ((90 - i % wide) / 14f).coerceIn(0f, 1f) * (if (i / wide >= 30) 1f else 0f) }
+        val depth = FloatArray(real.size) { 1f + real[it] * 4f }
+        val pixels = drawOutline(rough, FloatArray(real.size) { 0.5f }, wide, high, depth = depth)
+        val row = 100
+        val edge = (0 until 60).maxBy { Color.alpha(pixels[row * wide + it]) * Color.red(pixels[row * wide + it]) }
+        assertTrue("The edge is at $edge, not at 40", edge in 38..42)
+    }
+
+    @Test fun anOldPoseGetsItsShape() {
+        val pose = book().put("Wall", "brick", solid = false)
+        assertEquals(false, book().poses.first().solid)
+        val before = pose.outline.length()
+        book().run { redraw(pose.id, Bitmap.createBitmap(54, 72, Bitmap.Config.ARGB_8888)) }
+        assertTrue(book().poses.first().run { solid && name == "Wall" && spec == pose.spec && outline.length() != before })
+        book().run { redraw("mine-0", Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) }
+        assertEquals(1, book().poses.size)
+    }
+
+    @Test fun onlySelfiesOpenTheFrontCamera() {
+        val front = GUIDES.filter { opensFront(it.id) }
+        assertTrue(front.isNotEmpty() && front.all { it.framing.inHand })
+        assertEquals("The mirror needs the back camera", false, opensFront("pose-mirror"))
+        listOf(Shots.portrait.id, Shots.casual.id, Shots.couple.id, Shots.group.id, "mine-1").forEach { assertEquals(it, false, opensFront(it)) }
     }
 
     @Test fun newPose() {

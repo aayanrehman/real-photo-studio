@@ -5,6 +5,10 @@
 -keep class org.contentauth.c2pa.** { *; }
 -keep class com.sun.jna.** { *; }
 -dontwarn java.awt.**
+
+# The depth model engine finds its Java classes from native code.
+-keep class ai.onnxruntime.** { *; }
+
 -dontwarn javax.naming.**
 -dontwarn org.slf4j.**
 

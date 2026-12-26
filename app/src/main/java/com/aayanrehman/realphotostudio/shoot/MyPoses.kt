@@ -21,8 +21,8 @@ import org.json.JSONObject
 /** The id of a pose of the user starts with this. The photo files use it too. */
 const val MY_POSE = "mine-"
 
-/** A pose that the user added from a picture. */
-data class MyPose(val name: String, val people: Int, val spec: ShotSpec, val picture: File, val outline: File) {
+/** A pose that the user added from a picture. [solid] is false when the outline has no 3D shape yet. */
+data class MyPose(val name: String, val people: Int, val spec: ShotSpec, val picture: File, val outline: File, val solid: Boolean = true) {
     val id: String get() = spec.id
     val shot = Shot(spec, Txt(name, name), Txt("Match the small picture.", "छोटी तस्वीर जैसा कीजिए।"), null)
 }
@@ -63,22 +63,34 @@ class PoseBook(private val folder: File) {
     fun find(id: String?): MyPose? = poses.find { it.id == id }
 
     /** Call this off the main thread. The small file comes last, so a pose is complete or it does not exist. */
-    fun add(name: String, faces: List<FaceReading>, body: BodyReading?, picture: Bitmap, outline: Bitmap): String {
+    fun add(name: String, faces: List<FaceReading>, body: BodyReading?, picture: Bitmap, outline: Bitmap, solid: Boolean = true): String {
         var time = System.currentTimeMillis()
         while (file(MY_POSE + time, "json").exists()) time++
         val id = MY_POSE + time
-        fun save(bitmap: Bitmap, type: String, format: Bitmap.CompressFormat) = file(id, type).outputStream().use {
-            if (!bitmap.compress(format, 90, it)) throw IOException("Cannot write the pose")
-        }
-        save(picture, "jpg", Bitmap.CompressFormat.JPEG)
-        save(outline, "png", Bitmap.CompressFormat.PNG)
-        write(id, name, faces.size, poseSpec(id, faces, body))
+        save(picture, file(id, "jpg"), Bitmap.CompressFormat.JPEG)
+        save(outline, file(id, "png"), Bitmap.CompressFormat.PNG)
+        write(id, name, faces.size, poseSpec(id, faces, body), solid)
         reload()
         return id
     }
 
+    private fun save(bitmap: Bitmap, to: File, format: Bitmap.CompressFormat) = to.outputStream().use {
+        if (!bitmap.compress(format, 90, it)) throw IOException("Cannot write the pose")
+    }
+
     fun rename(pose: MyPose, name: String) {
-        write(pose.id, name, pose.people, pose.spec)
+        write(pose.id, name, pose.people, pose.spec, pose.solid)
+        reload()
+    }
+
+    /** Gives an old pose its 3D shape. Call this off the main thread. */
+    fun redraw(id: String, outline: Bitmap) {
+        // The user can rename or delete the pose during the work.
+        val pose = find(id) ?: return
+        val new = File(folder, "$id.new")
+        save(outline, new, Bitmap.CompressFormat.PNG)
+        Files.move(new.toPath(), pose.outline.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        write(id, pose.name, pose.people, pose.spec, true)
         reload()
     }
 
@@ -89,10 +101,10 @@ class PoseBook(private val folder: File) {
 
     private fun file(id: String, type: String) = File(folder, "$id.$type")
 
-    private fun write(id: String, name: String, people: Int, spec: ShotSpec) {
+    private fun write(id: String, name: String, people: Int, spec: ShotSpec, solid: Boolean) {
         fun ClosedFloatingPointRange<Float>.list() = JSONArray(listOf(start.toDouble(), endInclusive.toDouble()))
         val text = JSONObject()
-            .put("name", name).put("people", people).put("height", spec.faceHeight.list()).put("y", spec.faceCenterY.list())
+            .put("name", name).put("solid", solid).put("people", people).put("height", spec.faceHeight.list()).put("y", spec.faceCenterY.list())
             .put("turn", spec.turn.list()).put("pitch", spec.pitch.list()).put("smile", spec.wantsSmile).put("full", spec.fullBody).put("hands", spec.handsNearFace)
             .putOpt("spacing", spec.spacing?.toDouble())
             .putOpt("arms", spec.pose?.run { JSONArray(listOf(leftUpper, leftLower, rightUpper, rightLower).map { it?.toDouble() ?: JSONObject.NULL }) })
@@ -116,7 +128,7 @@ class PoseBook(private val folder: File) {
             handsNearFace = data.getBoolean("hands"), subject = when (people) { 1 -> Subject.PERSON; 2 -> Subject.COUPLE; else -> Subject.GROUP },
             spacing = if (data.has("spacing")) data.getDouble("spacing").toFloat() else null,
         )
-        MyPose(data.getString("name"), people, spec, file(id, "jpg"), file(id, "png")).takeIf { it.picture.exists() && it.outline.exists() }
+        MyPose(data.getString("name"), people, spec, file(id, "jpg"), file(id, "png"), data.optBoolean("solid")).takeIf { it.picture.exists() && it.outline.exists() }
     } catch (_: JSONException) {
         null // One bad file must not hide the other poses.
     } catch (_: IOException) {

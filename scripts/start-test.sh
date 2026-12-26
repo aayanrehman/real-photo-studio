@@ -41,6 +41,14 @@ tap() {
     sleep 2
 }
 
+# The back camera is number 0.
+lens() {
+    local open=$(adb shell dumpsys media.camera | tr -d '\r' | grep -A3 "Active Camera Clients" | grep -oE "Camera ID: [0-9]+" | head -1 | grep -oE "[0-9]+")
+    echo "The app uses camera ${open:-none}"
+    if [ "$1" = back ] && [ "${open:-0}" != 0 ]; then echo "Wrong shape: this pose must open the back camera"; exit 1; fi
+    if [ "$1" = front ] && [ "${open:-1}" = 0 ]; then echo "Wrong shape: this pose must open the front camera"; exit 1; fi
+}
+
 restart() {
     adb shell am force-stop $APP
     adb shell am start -W -n "$APP/.MainActivity" > /dev/null
@@ -97,12 +105,23 @@ check "6-pose" 1
 tap "Guide me"
 check "7-guided" 30
 
-# A selfie pose opens the front camera.
+# Only a selfie pose opens the front camera.
 restart
 tap "Find my pose"
 tap "Hold the jacket"
 tap "Guide me"
+check "8-back-camera" 12
+lens back
+restart
+tap "Find my pose"
+tap "1 person"
+tap "Selfie"
+adb shell input swipe 540 1900 540 1100 300
+sleep 2
+tap "From above"
+tap "Guide me"
 check "8-front-camera" 12
+lens front
 
 adb shell am start -W -a android.media.action.VIDEO_CAMERA -n "$APP/.MainActivity" > /dev/null
 check "9-video" 10
@@ -115,10 +134,15 @@ tap "Add a pose"
 tap "With the camera"
 sleep 8
 adb shell input keyevent KEYCODE_VOLUME_UP
-sleep 12
+# The first time, the app downloads the depth model.
+for _ in $(seq 30); do adb logcat -d -s Depth | grep -qE "3D shape in|No depth model|did not run" && break; sleep 3; done
+adb logcat -d -s Depth | tail -n 3
+adb logcat -d -s Depth | grep -q "3D shape in" || { echo "Wrong shape: no 3D outline"; look "missing"; exit 1; }
+sleep 6
 check "10-new-pose" 1
 tap "Save and try"
 check "11-my-pose-guide" 15
+lens back
 restart
 adb shell input swipe 540 1500 540 1000 300
 sleep 1

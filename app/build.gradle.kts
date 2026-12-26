@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.mlkit.selfie)
     implementation(libs.mlkit.subject)
     implementation(libs.document.scanner)
+    implementation(libs.onnx)
     implementation(libs.c2pa)
     implementation(libs.bouncycastle)
     implementation(libs.billing)

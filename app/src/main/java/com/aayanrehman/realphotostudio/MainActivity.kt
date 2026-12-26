@@ -117,6 +117,7 @@ import java.io.IOException
 import java.io.Serializable
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -222,6 +223,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
     var saving by remember { mutableStateOf(false) }
     var addingPose by rememberSaveable { mutableStateOf(false) }
     var readingPose by remember { mutableStateOf(false) }
+    /** The one-time download of the depth model, 0 to 1. */
+    var download by remember { mutableStateOf<Float?>(null) }
     var newPose by remember { mutableStateOf<NewPose?>(null) }
     var myPoseId by rememberSaveable { mutableStateOf<String?>(null) }
     var editTool by remember { mutableStateOf(EditTool.LOOK) }
@@ -306,6 +309,21 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
         guide(if (locked(next) && !prefs.getBoolean(startedKey(pack), false)) first else next, pack)
     }
 
+    // Poses from an older version, or from a time without the internet, get their 3D shape now.
+    LaunchedEffect(Unit) {
+        delay(4_000)
+        for (pose in book.poses.filter { !it.solid }) {
+            try {
+                val better = readPose(context, pose.picture)?.takeIf { it.solid } ?: continue
+                withContext(Dispatchers.IO) { book.redraw(pose.id, better.outline) }
+            } catch (_: IOException) {
+                // The old outline stays.
+            } catch (_: MlKitException) {
+                // The old outline stays.
+            }
+        }
+    }
+
     /** Reads a pose from a picture. [copy] writes the picture to a file of this app first. */
     fun addPose(copy: (File) -> Unit) {
         if (readingPose) return
@@ -314,7 +332,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
             val source = File(context.cacheDir, "pose-source")
             try {
                 withContext(Dispatchers.IO) { copy(source) }
-                val found = readPose(context, source)
+                val found = readPose(context, source) { download = it.takeIf { part -> part < 1f } }
                 if (found == null) say("No clear person in this picture. Choose a different one.", "इस तस्वीर में कोई व्यक्ति साफ़ नहीं है। दूसरी चुनिए।") else newPose = found
             } catch (_: IOException) {
                 say("The picture did not open.", "तस्वीर नहीं खुली।")
@@ -325,6 +343,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
             } finally {
                 source.delete()
                 readingPose = false
+                download = null
             }
         }
     }
@@ -590,7 +609,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
                     newPose = null
                     scope.launch {
                         try {
-                            val id = withContext(Dispatchers.IO) { book.add(name, made.faces, made.body, made.picture, made.outline) }
+                            val id = withContext(Dispatchers.IO) { book.add(name, made.faces, made.body, made.picture, made.outline, made.solid) }
                             if (start) job = CameraJob(CameraMode.GUIDED, id) else say("The pose is saved.", "पोज़ सेव हो गया।")
                         } catch (_: IOException) {
                             say("The pose did not save. Try again.", "पोज़ सेव नहीं हुआ। फिर कोशिश कीजिए।")
@@ -670,7 +689,7 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
                 }
             }
         }
-        if (readingPose) GalleryTheme { ReadingPose(language) }
+        if (readingPose) GalleryTheme { ReadingPose(language, download) }
         if (addingPose) GalleryTheme {
             AddPoseDialog(
                 language,

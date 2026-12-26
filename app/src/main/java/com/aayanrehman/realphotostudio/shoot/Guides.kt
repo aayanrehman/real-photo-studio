@@ -26,8 +26,8 @@ enum class Occasion(val title: Txt, val lead: String, val start: Shot) {
 /** How much of the person is in the photo. The limits are for the size and the height of the face. */
 enum class Framing(
     val title: Txt, val phone: Txt, val faceHeight: ClosedFloatingPointRange<Float>, val faceCenterY: ClosedFloatingPointRange<Float>, val fullBody: Boolean = false,
-    /** The camera that this framing needs. Null: the user decides. */
-    val front: Boolean? = null,
+    /** True for the front camera. All other framings open the back camera. */
+    val front: Boolean = false,
     /** The user holds the phone with a long arm. */
     val inHand: Boolean = false,
 ) {
@@ -37,7 +37,7 @@ enum class Framing(
     FULL(Txt("Full length", "फ़ुल लेंथ"), Txt("Phone at waist height, 4 metres away", "फ़ोन कमर की ऊँचाई पर, 4 मीटर दूर"), 0.07f..0.15f, 0.08f..0.36f, fullBody = true),
     ARM(Txt("Selfie", "सेल्फ़ी"), Txt("Phone in your hand, arm long", "फ़ोन हाथ में, बाँह लंबी"), 0.22f..0.50f, 0.20f..0.56f, front = true, inHand = true),
     ARM_GROUP(Txt("Group selfie", "ग्रुप सेल्फ़ी"), Txt("The person with the longest arm holds the phone", "सबसे लंबे हाथ वाला फ़ोन पकड़े"), 0.14f..0.40f, 0.20f..0.58f, front = true, inHand = true),
-    MIRROR(Txt("Mirror", "शीशा"), Txt("Phone in your hand, below your face", "फ़ोन हाथ में, चेहरे से नीचे"), 0.09f..0.28f, 0.12f..0.46f, front = false),
+    MIRROR(Txt("Mirror", "शीशा"), Txt("Phone in your hand, below your face", "फ़ोन हाथ में, चेहरे से नीचे"), 0.09f..0.28f, 0.12f..0.46f),
 }
 
 /** What the people do in the photo. */
@@ -48,6 +48,9 @@ enum class PoseStyle(val title: Txt) {
     CLOSE(Txt("Close together", "पास-पास")),
     SELFIE(Txt("Selfie", "सेल्फ़ी")),
 }
+
+/** The camera for a pose. Only a selfie needs the front camera. The back camera takes better photos of all other poses. */
+fun opensFront(shotId: String): Boolean = guideOf(shotId)?.framing?.front == true
 
 /** The filter has 1, 2, and "3 or more". */
 const val MOST_PEOPLE = 3

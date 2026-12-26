@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -107,6 +108,7 @@ import com.aayanrehman.realphotostudio.director.Director
 import com.aayanrehman.realphotostudio.director.Guidance
 import com.aayanrehman.realphotostudio.shoot.Occasion
 import com.aayanrehman.realphotostudio.shoot.guideOf
+import com.aayanrehman.realphotostudio.shoot.opensFront
 import com.aayanrehman.realphotostudio.director.DirectorState
 import com.aayanrehman.realphotostudio.director.FrameReading
 import com.aayanrehman.realphotostudio.director.Language
@@ -309,12 +311,12 @@ private fun LiveCamera(
     val currentOnMode by rememberUpdatedState(onMode)
     val currentMode by rememberUpdatedState(mode)
     val currentApp by rememberUpdatedState(app)
-    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && (guideOf(shot.id)?.framing?.front ?: (!app.friend && shot.spec.subject.canBeSelfie))) }
+    /** The camera that the user chose for a pose. The next time, the pose opens with it. */
+    val cameras = remember { context.getSharedPreferences("cameras", Context.MODE_PRIVATE) }
+    var frontCamera by rememberSaveable { mutableStateOf(mode == CameraMode.GUIDED && cameras.getBoolean(shot.id, opensFront(shot.id))) }
     LaunchedEffect(shot.id) {
         if (mode != CameraMode.GUIDED) return@LaunchedEffect
-        // A mirror selfie needs the back camera. The other selfies need the front camera.
-        guideOf(shot.id)?.framing?.front?.let { frontCamera = it }
-        if (!shot.spec.subject.canBeSelfie) frontCamera = false
+        frontCamera = cameras.getBoolean(shot.id, opensFront(shot.id))
     }
     var settings by remember { mutableStateOf(CameraSettings(voice = app.voice, grid = app.grid)) }
     var limits by remember { mutableStateOf(CameraLimits()) }
@@ -1129,7 +1131,7 @@ private fun LiveCamera(
         onFriend = {
             onApp(app.copy(friend = !app.friend))
             // A friend uses the better camera, on the back.
-            frontCamera = app.friend
+            if (!app.friend) frontCamera = false
         },
         onPlace = { start ->
             placing = start
@@ -1180,6 +1182,7 @@ private fun LiveCamera(
                 // No sound without a picture: the video pauses until the other camera is ready.
                 recording?.pause()
                 frontCamera = !frontCamera
+                if (mode == CameraMode.GUIDED) cameras.edit { putBoolean(shot.id, frontCamera) }
             }
         },
         onShutter = ::shutter,

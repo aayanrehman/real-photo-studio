@@ -15,8 +15,6 @@ enum class Subject(val title: Txt) {
     PLACE(Txt("View", "नज़ारा"));
 
     val people: Boolean get() = this == PERSON || this == COUPLE || this == GROUP || this == CHILD
-    /** The user can be in the picture and also start the camera. */
-    val canBeSelfie: Boolean get() = this == PERSON || this == COUPLE || this == GROUP
     /** The guide can take the photo alone. For a plate or a view, the user selects the moment. */
     val takesItself: Boolean get() = people || this == PET
     /** Children and animals do not wait. */

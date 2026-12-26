@@ -6,6 +6,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Only to download the models. Photos never leave the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only for the full moon and golden hour alerts. The app asks when the user turns them on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

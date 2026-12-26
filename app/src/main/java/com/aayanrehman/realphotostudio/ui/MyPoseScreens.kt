@@ -98,10 +98,11 @@ fun AddPoseDialog(language: Language, onCamera: () -> Unit, onLibrary: () -> Uni
 
 /** The app reads the picture. This takes a few seconds on a slow phone. */
 @Composable
-fun ReadingPose(language: Language) = Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(null, null) {}, Alignment.Center) {
+fun ReadingPose(language: Language, download: Float? = null) = Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(null, null) {}, Alignment.Center) {
     Column(Modifier.clip(PanelShape).background(Ink).padding(28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-        CircularProgressIndicator(color = Marigold)
-        Text(language.pick("Reading the pose", "पोज़ पढ़ रहे हैं"), style = MaterialTheme.typography.titleMedium, color = Color.White)
+        if (download == null) CircularProgressIndicator(color = Marigold) else CircularProgressIndicator({ download }, color = Marigold, trackColor = Color.White.copy(alpha = 0.2f))
+        Text(if (download == null) language.pick("Making the 3D outline", "3D आकृति बन रही है") else language.pick("Getting the 3D tool", "3D टूल आ रहा है"), style = MaterialTheme.typography.titleMedium, color = Color.White)
+        if (download != null) Text(language.pick("Only the first time", "सिर्फ़ पहली बार"), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
     }
 }
 
