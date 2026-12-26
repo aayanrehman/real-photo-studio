@@ -1,0 +1,31 @@
+name: Tell us what happened
+description: You tested the app and something is wrong, or you have an idea.
+title: "[Test] "
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options: [The app does not open, Camera, Guide and voice, 3D outline, Add your own pose, Scan this place, Editor, Something else]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell us what you tapped, and what you saw. A screen recording helps the most.
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 8, Android 16
+    validations: { required: true }
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The number is in the name of the release.
+      placeholder: build-19
+  - type: markdown
+    attributes:
+      value: This page is public. Do not add a photo of a person who did not agree.

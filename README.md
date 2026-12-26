@@ -35,6 +35,20 @@
   <img src="docs/readme/moon.jpg" width="49%" alt="A full camera, too. Night, video, Pro and Moon.">
 </p>
 
+## Watch it work
+
+<p align="center">
+  <img src="docs/readme/demo.svg" width="100%" alt="The guide corrects a pose step by step: the place, the pose, one arm. Then the outline becomes green.">
+</p>
+
+## 23 poses, and yours
+
+Each pose has a photo, a 3D outline, and its own steps for the place, the body, the hands and the face.
+
+<p align="center">
+  <img src="docs/readme/gallery.jpg" width="100%" alt="All 23 poses. Each card shows the photo on one side and the 3D outline on the other side.">
+</p>
+
 ## What it does
 
 | Feature | What you get |
@@ -64,6 +78,10 @@ A new version installs over the old one. You keep your photos and poses.
 
 > [!NOTE]
 > This is a test version. Before each release, GitHub runs all tests and opens the app on a virtual phone. Tests on real phones are in progress. See the [status](docs/STATUS.md) for the limits.
+
+## Help us test
+
+Did something look wrong? [Tell us here](https://github.com/aayanrehman/real-photo-studio/issues/new?template=feedback.yml). It takes one minute.
 
 ## How it works
 
