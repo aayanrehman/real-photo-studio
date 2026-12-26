@@ -1,0 +1,49 @@
+name: Voices
+
+# Records the lines of the guide. Push the branch "voices" to start it. It adds the recordings to that branch.
+on:
+  push:
+    branches: [voices]
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        voice: [ava, max, emma]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg espeak-ng
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q kokoro==0.9.4 soundfile faster-whisper
+      - run: python design/voices/make.py ${{ matrix.voice }}
+      - run: python design/voices/check.py ${{ matrix.voice }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voice-${{ matrix.voice }}
+          path: |
+            docs/iphone/voices
+            app/src/main/assets/voices
+  keep:
+    needs: record
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: voice-*
+          merge-multiple: true
+      - run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add docs/iphone/voices app/src/main/assets/voices
+          git commit -m "Record the voices"
+          git push
