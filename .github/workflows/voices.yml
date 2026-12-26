@@ -23,7 +23,7 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg espeak-ng
       - run: pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -q kokoro==0.9.4 soundfile faster-whisper
+      - run: pip install -q kokoro==0.9.4 soundfile
       - run: python design/voices/make.py ${{ matrix.voice }}
       - uses: actions/upload-artifact@v7
         with:
@@ -31,7 +31,34 @@ jobs:
           path: |
             docs/iphone/voices
             app/src/main/assets/voices
-      - run: python design/voices/check.py ${{ matrix.voice }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sound-${{ matrix.voice }}
+          path: /tmp/voices
+          retention-days: 3
+
+  # Four parts at the same time. The log shows each recording that sounds different from its text.
+  check:
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        voice: [ava, max, emma]
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q faster-whisper soundfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: sound-${{ matrix.voice }}
+          path: /tmp/voices
+      - run: python design/voices/check.py ${{ matrix.voice }} ${{ matrix.part }} 4
+
   keep:
     needs: record
     runs-on: ubuntu-latest

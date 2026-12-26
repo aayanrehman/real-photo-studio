@@ -5,13 +5,16 @@ import numpy as np
 import soundfile as sf
 from faster_whisper import WhisperModel
 
+name, part, parts_in_all = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 model = WhisperModel("small.en", device="cpu", compute_type="int8")
 plain = lambda it: re.sub(r"[^a-z0-9 ]", "", it.lower().replace("2×", "two times").replace("-", " ")).split()
 bad = 0
 for folder in sorted(pathlib.Path("/tmp/voices").iterdir()):
-    if not (folder / "lines.json").exists() or (sys.argv[1:] and folder.name not in sys.argv[1:]):
+    if not (folder / "lines.json").exists() or folder.name != name:
         continue
     for index, text in enumerate(json.loads((folder / "lines.json").read_text("utf8"))):
+        if index % parts_in_all != part:
+            continue
         sound, rate = sf.read(folder / f"{index:04d}.wav", dtype="float32")
         # The model listens at 16 kHz.
         sound = np.interp(np.arange(0, len(sound), rate / 16000), np.arange(len(sound)), sound).astype("float32")
