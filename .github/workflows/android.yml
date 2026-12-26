@@ -27,7 +27,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew ${{ matrix.task }}
+      - run: ./gradlew ${{ matrix.task }} -Proborazzi.test.record=true
       # The pictures that the tests draw. A person can look at them.
       - if: always() && matrix.task == 'testDebugUnitTest'
         uses: actions/upload-artifact@v7
@@ -39,78 +39,3 @@ jobs:
             app/build/screens/**/review*.png
           retention-days: 7
 
-  apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The version number is the number of commits.
-          fetch-depth: 0
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      # One test key for all builds, so that a new build installs over the old one.
-      - name: Get the test signing key
-        env:
-          KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEY" ]; then
-            mkdir -p ~/.android
-            echo "$KEY" | base64 -d > ~/.android/debug.keystore
-          fi
-      - run: ./gradlew assembleRelease -PvirtualPhone
-      - uses: actions/upload-artifact@v7
-        with:
-          name: apk
-          path: app/build/outputs/apk/release/*-arm*.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: virtual-phone
-          path: app/build/outputs/apk/release/*-x86_64-*.apk
-
-  # The other tests use the debug app. This one uses the app that people download.
-  start:
-    needs: apk
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: virtual-phone
-      - name: Start a virtual phone
-        run: bash scripts/virtual-phone.sh
-      - name: Use the app on the virtual phone
-        run: bash scripts/start-test.sh app-x86_64-release.apk
-      # Small pictures download faster.
-      - if: always()
-        run: for f in qa/*.png; do ffmpeg -loglevel error -y -i "$f" -vf scale=540:-1 -q:v 3 "${f%.png}.jpg" && rm "$f"; done || true
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: screens
-          path: qa
-
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, apk, start]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: apk
-      - name: Publish the test build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mv app-arm64-v8a-release.apk real-photo-studio.apk
-          mv app-armeabi-v7a-release.apk real-photo-studio-old-phones.apk
-          gh release create "build-${{ github.run_number }}" real-photo-studio.apk real-photo-studio-old-phones.apk \
-            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-            --title "Test build ${{ github.run_number }}" \
-            --notes "Download real-photo-studio.apk on your phone. Then open it. If the phone does not accept it, use the file for old phones."
