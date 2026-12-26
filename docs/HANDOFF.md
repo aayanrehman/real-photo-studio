@@ -96,7 +96,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 ## Poses of the user
 
 - `camera/ReferencePhoto.kt` (`readPose`) reads a picture. `poseFrame` puts the person in the middle of a 3:4 frame, because the guide expects that. A screenshot is taller and a film picture is wider.
-- `camera/PoseOutline.kt` makes the 3D outline on the phone, from the person mask and the light of the picture. It uses no new model.
+- `camera/PoseOutline.kt` makes the 3D outline on the phone. See "Own poses: the 3D outline" above.
 - `shoot/MyPoses.kt` (`PoseBook`) keeps three files for each pose in `files/poses`: JSON, picture, outline. The id starts with `mine-`. There is no server.
 - A saved pose uses `Director`, not `Coach`, because it has no written steps.
 - `MainActivity` accepts only `content:` pictures from other apps, and not from this app.
