@@ -65,6 +65,6 @@ const finished = new Set(read('done', []));
 export const isDone = id => finished.has(id);
 export function markDone(id) { finished.add(id); write('done', [...finished]); }
 
-const settings = { voice: true, auto: true, hint: true, ...read('settings', {}) };
+const settings = { voice: true, auto: true, hint: true, stamp: true, real: 0, ...read('settings', {}) };
 export const setting = name => settings[name];
 export function set(name, value) { settings[name] = value; write('settings', settings); }

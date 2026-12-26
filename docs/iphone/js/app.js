@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import * as eyes from './eyes.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
+import * as seal from './seal.js';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text).replace(/[&<>"']/g, it => `&#${it.charCodeAt(0)};`);
@@ -346,7 +347,7 @@ $('flip').onclick = () => {
   if (guide) store.set('cameras', { ...store.setting('cameras'), [guide.id]: front });
   camera.start(front);
 };
-$('shutter').onclick = () => shoot();
+$('shutter').onclick = () => { voice.unlock(); shoot(); };
 
 /** Looks at the picture about eight times each second, and guides. */
 async function watch() {
@@ -465,28 +466,76 @@ async function shoot() {
   }
 }
 
+/** Each kept photo counts. A round number gets a larger party. */
+const special = count => count === 1 || count === 10 || count % 25 === 0;
+
 function showResult(file) {
+  const date = new Date(), count = (store.setting('real') || 0) + 1, party = special(count);
   photo = { file, address: URL.createObjectURL(file) };
-  const shares = !!navigator.canShare?.({ files: [file] });
+  const shares = !!navigator.canShare?.({ files: [file] }), shown = photo;
   $('result').innerHTML = `<img class="back" src="${photo.address}" alt=""><h1>${PRAISE[praise++ % PRAISE.length]}</h1><p class="name">${guide ? esc(guide.title) : 'Photo'}</p>
-    <div id="photo"><div><img src="${photo.address}" alt="Your photo"><i></i></div></div><canvas id="sparks"></canvas>
-    <p class="tell">${shares ? (iPhone ? 'Tap Save, then choose "Save Image".' : '') : iPhone ? 'Hold the photo, then choose "Save to Photos".' : ''}</p>
-    <div class="pair"><button class="button plain" id="retake">${icon('rotate-ccw', 20)}Retake</button><button class="button gold" id="keep">${icon(shares || iPhone ? 'share' : 'check', 20)}Save</button></div>`;
+    <div id="photo"><div><img src="${photo.address}" alt="Your photo"><i></i>
+      <button id="seal" aria-label="Real photo seal" aria-pressed="true"><canvas></canvas><canvas></canvas><b></b></button></div></div><canvas id="sparks"></canvas>
+    <p class="count"><b>Real photo #${count}</b><span id="sealTip">Tap the seal to remove it</span></p>
+    <p class="tell">${shares ? 'Send it to Instagram, WhatsApp, TikTok or any app. Or choose "Save Image".' : iPhone ? 'Hold the photo, then choose "Save to Photos".' : ''}</p>
+    <div class="pair"><button class="button plain" id="retake">${icon('rotate-ccw', 20)}Retake</button><button class="button gold" id="keep" style="flex:1.4">${icon(shares || iPhone ? 'share' : 'check', 20)}${shares ? 'Share or save' : 'Save'}</button></div>`;
   $('result').hidden = false;
   $('photo').style.setProperty('--room', `${$('photo').clientHeight}px`);
-  if (!calm) sparks($('sparks'));
+  const picture = $('photo').querySelector('img'), ready = seal.sealed(file, date).then(copy => { shown.copy = copy; }, error => { console.warn('Seal:', error?.message); });
+  const withSeal = () => store.setting('stamp') !== false;
+  /** What the user sees is what the app sends. */
+  const display = () => {
+    if (photo !== shown || !$('seal')) return;
+    const on = withSeal();
+    $('seal').setAttribute('aria-pressed', on);
+    $('sealTip').textContent = on ? 'Tap the seal to remove it' : 'Tap the corner to add the seal';
+    if (shares || !shown.copy) return;
+    // Without the share menu, the user holds the photo to save it. So the photo must have the seal itself.
+    shown.copyAddress ||= URL.createObjectURL(shown.copy);
+    picture.src = on ? shown.copyAddress : shown.address;
+    $('seal').classList.toggle('inside', on);
+  };
+  picture.decode().catch(() => {}).then(async () => {
+    if (photo !== shown) return;
+    await seal.show($('seal'), date);
+    if (photo !== shown) return;
+    display();
+    if (!withSeal()) { if (!calm) sparks($('sparks'), party); return; }
+    // First the photo lands, then the seal hits it.
+    setTimeout(() => {
+      if (photo !== shown || !$('seal')) return;
+      $('seal').classList.add('land');
+      setTimeout(() => {
+        if (photo !== shown || !$('photo')) return;
+        $('photo').classList.add('hit');
+        if (store.setting('voice')) seal.ring(party);
+        navigator.vibrate?.(party ? [18, 60, 18, 60, 30] : 22);
+        if (!calm) sparks($('sparks'), party);
+        ready.then(() => setTimeout(display, 900));
+      }, calm ? 0 : 190);
+    }, calm ? 0 : 520);
+  });
+  $('seal').onclick = () => { const on = !withSeal(); store.set('stamp', on); $('seal').classList.remove('land'); void $('seal').offsetWidth; $('seal').classList.add('land'); display(); };
   $('retake').onclick = again;
   $('keep').onclick = async () => {
+    // The iPhone opens the menu only soon after the tap. The copy is usually ready before it.
+    if (withSeal() && !shown.copy) await Promise.race([ready, new Promise(done => setTimeout(done, 2500))]);
+    const chosen = withSeal() && shown.copy || file;
     if (shares) {
-      try { await navigator.share({ files: [file] }); } catch (error) {
+      try { await navigator.share({ files: [chosen] }); } catch (error) {
         // The user closed the menu. The photo is still here.
-        if (error.name !== 'AbortError') document.querySelector('.tell').textContent = 'The menu did not open. Hold the photo, then choose "Save to Photos".';
+        if (error.name !== 'AbortError') document.querySelector('.tell').textContent = 'The menu did not open. Tap the button again.';
         return;
       }
     } else if (iPhone) {
       document.querySelector('.tell').textContent = 'Hold the photo for a moment, then choose "Save to Photos".';
       return;
-    } else Object.assign(document.createElement('a'), { href: photo.address, download: file.name }).click();
+    } else {
+      const address = URL.createObjectURL(chosen);
+      Object.assign(document.createElement('a'), { href: address, download: chosen.name }).click();
+      setTimeout(() => URL.revokeObjectURL(address), 10_000);
+    }
+    if (!shown.counted) { shown.counted = true; store.set('real', count); }
     if (guide) store.markDone(guide.id);
     if (!$('keep')) return;
     $('retake').innerHTML = `${icon('camera', 20)}Take more`;
@@ -498,7 +547,7 @@ function showResult(file) {
 function hideResult() {
   $('result').hidden = true;
   $('result').innerHTML = '';
-  if (photo) URL.revokeObjectURL(photo.address);
+  if (photo) { URL.revokeObjectURL(photo.address); if (photo.copyAddress) URL.revokeObjectURL(photo.copyAddress); }
   photo = null;
 }
 
@@ -511,15 +560,15 @@ function again() {
 }
 
 /** One burst of sparks from the edge of the photo. */
-function sparks(canvas) {
+function sparks(canvas, big = false) {
   const scale = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, pen = canvas.getContext('2d');
   canvas.width = w * scale;
   canvas.height = h * scale;
   const colors = ['#FFB938', '#FFB938', '#FFE9BF', '#FF7A59'];
-  const all = Array.from({ length: 44 }, () => ({ angle: Math.random() * 2 * Math.PI, speed: 0.35 + Math.random() * 0.65, size: 0.6 + Math.random(), color: colors[Math.floor(Math.random() * 4)], spin: Math.random() * 9 - 4.5, start: Math.random() * 0.12 }));
+  const all = Array.from({ length: big ? 96 : 48 }, () => ({ angle: Math.random() * 2 * Math.PI, speed: 0.35 + Math.random() * 0.65, size: 0.6 + Math.random(), color: colors[Math.floor(Math.random() * 4)], spin: Math.random() * 9 - 4.5, start: Math.random() * 0.12 }));
   const began = performance.now();
   const frame = () => {
-    const time = (performance.now() - began) / 1300;
+    const time = (performance.now() - began) / (big ? 1900 : 1300);
     if (!canvas.isConnected) return;
     pen.setTransform(scale, 0, 0, scale, 0, 0);
     pen.clearRect(0, 0, w, h);
