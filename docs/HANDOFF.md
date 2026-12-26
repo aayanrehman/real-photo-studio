@@ -9,6 +9,10 @@
 4. The smeared photo from the tester: we never saw it. Ask for it again.
 5. After the release: make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
 
+## iPhone: photos, profile, settings
+
+`js/you.js` has the You tab. Each photo goes into the app at once (IndexedDB stores `photos` and `files`); "Retake" deletes it. A web page cannot write to Photos: the user must tap "Save Image" in the menu of the iPhone. Only a real app can save alone. That needs an Apple Developer account (the owner must buy it). GitHub has Mac computers that can build it. There are no accounts; the profile is only on the phone.
+
 ## Voices, poses and the seal
 
 - **Voices.** `design/voices/make.py` reads the English lines from the code of both apps and records them with Kokoro-82M. It runs on GitHub: push the branch `voices` (workflow `voices.yml`). It records only new lines, and it adds the files to that branch. Merge that branch after it. The apps look for the longest known piece of each text (`pieces` in `Recordings.kt` and `voice.js`). If one word has no recording, the phone reads the text. So: after you change a line, record again.

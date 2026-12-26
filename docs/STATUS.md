@@ -49,6 +49,12 @@ Date: 2026-12-26
 - The iPhone version cannot sign a photo. There, the seal is only a picture.
 - Android has buttons for Instagram, WhatsApp, TikTok, Snapchat, Facebook, Threads, X, Messenger, Telegram, Pinterest, BeReal, ShareChat, Reddit, Discord and LinkedIn. It shows the ones on your phone. The iPhone shows its own share menu.
 
+**iPhone version: You**
+- Each photo stays in the app at once. "Save to Photos" opens the menu of the iPhone. Then tap "Save Image". You can save many photos at one time.
+- The You tab has your name, your picture, your numbers and your photos.
+- Settings: voice, who speaks, automatic photo, outline, seal, seal sound, delete everything.
+- There is no account. All of it stays on the phone.
+
 **Suggestions: you decide**
 - **Off**: a usual camera.
 - **Ask me**: the app gives a tip and the reason. You tap "Use", "Auto" (to accept future safe changes), or "Not now".
