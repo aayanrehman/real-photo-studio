@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- 2026-12-26, iPhone version. 41 poses. The guide speaks with recordings of three natural voices. A gold seal falls on each new photo, with the number of your real photos. You can send the photo to any app, with or without the seal.
 - 2026-12-26. First iPhone version, as a web app: find a pose, guided camera, photo mode, own poses. Photos stay on the phone. Not tested on a real iPhone yet.
 - 2026-12-26. The README has a moving demo and all 23 poses. A form for testers.
 - 2026-12-24. New README with a cover and feature pictures. A text or website change does not make a new app.
