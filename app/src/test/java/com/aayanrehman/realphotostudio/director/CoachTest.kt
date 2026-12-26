@@ -67,6 +67,10 @@ class CoachTest {
         "pose-brick" to (0.185f to 0.135f), "pose-line" to (0.40f to 0.13f), "pose-heads" to (0.31f to 0.15f),
         "pose-high" to (0.33f to 0.32f), "pose-mirror" to (0.28f to 0.15f), "pose-trio" to (0.49f to 0.18f),
         "pose-hands" to (0.315f to 0.084f), "pose-hug" to (0.38f to 0.178f), "pose-table" to (0.46f to 0.118f), "pose-friends" to (0.325f to 0.083f),
+        "pose-rail" to (0.27f to 0.175f), "pose-lookback" to (0.28f to 0.185f), "pose-curb" to (0.235f to 0.175f), "pose-coat" to (0.137f to 0.095f),
+        "pose-book" to (0.355f to 0.24f), "pose-neon" to (0.295f to 0.21f), "pose-floor" to (0.345f to 0.15f), "pose-laugh" to (0.31f to 0.21f), "pose-door" to (0.28f to 0.21f),
+        "pose-back" to (0.34f to 0.19f), "pose-piggy" to (0.39f to 0.21f), "pose-steps2" to (0.27f to 0.09f), "pose-look" to (0.255f to 0.175f), "pose-date" to (0.395f to 0.18f),
+        "pose-steps4" to (0.265f to 0.085f), "pose-three" to (0.28f to 0.16f), "pose-wall3" to (0.36f to 0.17f), "pose-cheers" to (0.38f to 0.165f),
     ).also { assertEquals("measure each photo", GUIDES.map { guide -> guide.id }.toSet(), it.keys) }.forEach { (id, place) ->
         val framing = guideOf(id)!!.framing
         assertTrue(id, place.first in framing.faceCenterY && place.second in framing.faceHeight)
