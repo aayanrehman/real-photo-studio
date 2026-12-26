@@ -2,6 +2,14 @@
 
 Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
+## Now (2026-12-26)
+
+1. Android: branch `qa/shape` has the next build. Own poses get a real 3D outline, and only selfie poses open the front camera. All checks passed, also on the virtual phone (GitHub run 51938122406, 2nd try; the first try stopped when it packed the app, cause unknown). The 3D shape took 19 seconds there. The speed on a real phone is not known. The user must see the outline and say "send". Then merge `qa/shape` to `main`. That is a public release. Then check the links, and email them to the tester in the same thread.
+2. iPhone: the web app is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
+3. The name is open. A list of names is in a Gmail draft to the tester. The user decides. Then change the app label, the share text, the README, the website and the pictures.
+4. The smeared photo from the tester: we never saw it. Ask for it again.
+5. After the release: make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
+
 ## State
 
 - Build 10 adds the poses, the four steps, the 3D outlines and the smaller app file. Build 11 adds the more exact scan, the automatic settings and the calm animation. Build 12 adds the new words and voices (`director/Talk.kt`, `Voice.kt`), the couple and group poses, and the filters. 232 tests pass. `camera/Selfie.kt` flips the pixels of a selfie; a mirror mark in the file is not sufficient, because other apps ignore it. Nobody tested the app on a real phone.
