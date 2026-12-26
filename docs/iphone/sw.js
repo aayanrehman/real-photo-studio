@@ -12,28 +12,30 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-async function keep(name, request, answer) {
+/** Gives the answer at once, and stores a copy while it comes in. */
+function keep(event, name, answer) {
   // A part of a file, or an error page, must not stay.
-  if (answer.status === 200) { try { await (await caches.open(name)).put(request, answer.clone()); } catch { /* The phone is full. */ } }
+  if (answer.status === 200) { const copy = answer.clone(); event.waitUntil(caches.open(name).then(it => it.put(event.request, copy)).catch(() => { /* The phone is full. */ })); }
   return answer;
 }
 
-async function serverFirst(request) {
+async function serverFirst(event) {
+  const { request } = event;
   const old = await caches.match(request, { ignoreSearch: true });
-  const fresh = fetch(request, { cache: 'no-cache' }).then(it => keep(CODE, request, it));
+  const fresh = fetch(request, { cache: 'no-cache' }).then(it => keep(event, CODE, it));
   if (!old) return fresh;
   fresh.catch(() => {});
   const late = new Promise(done => setTimeout(done, SLOW_MS));
   return Promise.race([fresh, late]).then(it => it?.ok ? it : old, () => old);
 }
 
-async function phoneFirst(name, request) {
-  return await caches.match(request) || keep(name, request, await fetch(request));
+async function phoneFirst(event, name) {
+  return await caches.match(event.request) || keep(event, name, await fetch(event.request));
 }
 
 self.addEventListener('fetch', event => {
   const { request } = event, address = new URL(request.url);
   if (request.method !== 'GET' || address.origin !== self.location.origin || request.headers.has('range')) return;
   const large = /\/vendor\/|\/fonts\//.test(address.pathname), image = /\.(jpg|webp|png)$/.test(address.pathname);
-  event.respondWith(large ? phoneFirst(LARGE, request) : image ? phoneFirst(IMAGES, request) : serverFirst(request));
+  event.respondWith(large ? phoneFirst(event, LARGE) : image ? phoneFirst(event, IMAGES) : serverFirst(event));
 });

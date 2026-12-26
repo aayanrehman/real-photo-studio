@@ -8,9 +8,10 @@ let detector, ready;
 self.onmessage = async ({ data }) => {
   const { id, job } = data;
   try {
+    if (job === 'mask') { const { Detector } = await import('./detect.js'); self.postMessage({ id, result: await new Detector().mask(data.images) }); return; }
     ready ??= import('./detect.js').then(async ({ Detector }) => { detector = new Detector(); await detector.load(); });
     await ready;
-    const result = job === 'live' ? await detector.live(data.image, data.people) : job === 'still' ? await detector.still(data.image) : job === 'mask' ? await detector.mask(data.images) : true;
+    const result = job === 'live' ? await detector.live(data.image, data.people) : job === 'still' ? await detector.still(data.image) : true;
     self.postMessage({ id, result });
   } catch (error) {
     self.postMessage({ id, error: String(error?.message || error) });

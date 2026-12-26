@@ -27,7 +27,7 @@ export class Detector {
     // This one finds all faces, also small ones in a group. The next one reads one face at a time.
     this.finder = await FaceDetector.createFromOptions(await fileset(), { baseOptions: base('blaze_face_full_range.tflite'), runningMode: 'IMAGE', minDetectionConfidence: 0.45 });
     this.face = await FaceLandmarker.createFromOptions(await fileset(), {
-      baseOptions: base('face_landmarker.task'), runningMode: 'IMAGE', numFaces: 1, minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.3,
+      baseOptions: base('face_landmarker.task'), runningMode: 'IMAGE', numFaces: 2, minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.3,
       outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
     });
     this.pose = await PoseLandmarker.createFromOptions(await fileset(), { baseOptions: base('pose_landmarker_lite.task'), runningMode: 'VIDEO', numPoses: 1 });
@@ -77,11 +77,16 @@ export class Detector {
     const { width, height } = image, reach = face.height * height * 1.1, x = face.x * width, y = face.y * height;
     const left = Math.round(clamp(x - reach, 0, width - 2)), top = Math.round(clamp(y - reach, 0, height - 2));
     const p = { left, top, width: Math.round(clamp(x + reach, left + 2, width)) - left, height: Math.round(clamp(y + reach, top + 2, height)) - top };
-    const result = this.face.detect(cut(image, p)), points = result.faceLandmarks[0];
-    if (!points) return null;
+    const result = this.face.detect(cut(image, p));
+    // In a hug, the part of one face also has the other face.
+    const far = points => Math.hypot(p.left + points[1].x * p.width - x, p.top + points[1].y * p.height - y);
+    let best = -1;
+    result.faceLandmarks.forEach((it, index) => { if (far(it) < face.height * height * 0.5 && (best < 0 || far(it) < far(result.faceLandmarks[best]))) best = index; });
+    if (best < 0) return null;
+    const points = result.faceLandmarks[best];
     let l = 1, r = 0, t = 1, b = 0;
     for (const it of points) { l = Math.min(l, it.x); r = Math.max(r, it.x); t = Math.min(t, it.y); b = Math.max(b, it.y); }
-    const shapes = Object.fromEntries((result.faceBlendshapes[0]?.categories || []).map(it => [it.categoryName, it.score])), m = result.facialTransformationMatrixes[0]?.data;
+    const shapes = Object.fromEntries((result.faceBlendshapes[best]?.categories || []).map(it => [it.categoryName, it.score])), m = result.facialTransformationMatrixes[best]?.data;
     return {
       // The limits of the poses are for a box that also has a part of the forehead.
       x: (p.left + (l + r) / 2 * p.width) / width, y: (p.top + (t + b) / 2 * p.height) / height, width: (r - l) * p.width / width * 1.15, height: (b - t) * p.height / height * 1.15,
@@ -93,14 +98,13 @@ export class Detector {
     };
   }
 
-  /** How much each point belongs to a person, 0 to 1. The model comes only when the user adds a pose. */
+  /** How much each point belongs to a person, and to the skin of a face, 0 to 1. The model comes only when the user adds a pose. */
   async mask(images) {
-    const cutter = await ImageSegmenter.createFromOptions(await fileset(), { baseOptions: base('selfie_segmenter.tflite'), runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false });
+    const cutter = await ImageSegmenter.createFromOptions(await fileset(), { baseOptions: base('selfie_multiclass_256x256.tflite'), runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false });
     try {
       return images.map(image => {
-        const result = cutter.segment(image);
-        const mask = result.confidenceMasks[0];
-        const copy = { width: mask.width, height: mask.height, values: new Float32Array(mask.getAsFloat32Array()) };
+        const result = cutter.segment(image), [back, , , face] = result.confidenceMasks;
+        const copy = { width: back.width, height: back.height, person: back.getAsFloat32Array().map(it => 1 - it), face: face.getAsFloat32Array().slice() };
         result.close?.();
         return copy;
       });

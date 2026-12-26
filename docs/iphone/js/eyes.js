@@ -55,7 +55,7 @@ export const start = () => starting ??= stops > 2 ? Promise.resolve((state = 'fa
 
 async function run(message, transfer) {
   if (!await start()) throw new Error('No detector');
-  if (local) return message.job === 'live' ? local.live(message.image, message.people) : message.job === 'still' ? local.still(message.image) : local.mask(message.images);
+  if (local) return message.job === 'live' ? local.live(message.image, message.people) : local.still(message.image);
   try {
     return await ask(message, message.job === 'live' ? JOB_MS : START_MS, transfer);
   } catch (error) {
@@ -67,4 +67,23 @@ async function run(message, transfer) {
 
 export const live = (image, people) => run({ job: 'live', image, people }, [image.data.buffer]);
 export const still = image => run({ job: 'still', image });
-export const mask = images => run({ job: 'mask', images });
+
+/** Closes the detector, so that a large job has the memory. The next picture opens it again. */
+export function rest() {
+  if (local || state !== 'ready') return;
+  stop('Rest');
+  starting = null;
+  state = 'off';
+}
+
+/** The mask model runs one time for each new pose. It has its own worker, and gives all its memory back. */
+export function mask(images) {
+  return new Promise((done, fail) => {
+    const once = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const timer = setTimeout(() => end(() => fail(new Error('Too slow'))), START_MS);
+    const end = then => { clearTimeout(timer); once.terminate(); then(); };
+    once.onmessage = ({ data }) => end(() => data.error ? fail(new Error(data.error)) : done(data.result));
+    once.onerror = event => { event.preventDefault?.(); end(() => fail(new Error('The worker stopped'))); };
+    once.postMessage({ id: 0, job: 'mask', images });
+  });
+}
