@@ -47,7 +47,7 @@
 Each pose has a photo, a 3D outline, and its own steps for the place, the body, the hands and the face.
 
 <p align="center">
-  <img src="docs/readme/gallery.jpg" width="100%" alt="All 23 poses. Each card shows the photo on one side and the 3D outline on the other side.">
+  <img src="docs/readme/gallery.jpg" width="100%" alt="All 41 poses. Each card shows the photo on one side and the 3D outline on the other side.">
 </p>
 
 ## What it does

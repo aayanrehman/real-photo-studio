@@ -28,6 +28,16 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew ${{ matrix.task }}
+      # The pictures that the tests draw. A person can look at them.
+      - if: always() && matrix.task == 'testDebugUnitTest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-pictures
+          path: |
+            app/build/screens/joy
+            app/build/screens/**/viewer*.png
+            app/build/screens/**/review*.png
+          retention-days: 7
 
   apk:
     runs-on: ubuntu-latest

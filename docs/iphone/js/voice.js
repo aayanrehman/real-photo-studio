@@ -40,7 +40,7 @@ async function load(name) {
     return index ? it.arrayBuffer() : it.json();
   }));
   // After an update, an old list must not cut the new recordings.
-  if (Object.values(places).some(([from, size]) => from + size > bytes.byteLength)) throw new Error(`The list of ${name} is old`);
+  if (Math.max(...Object.values(places).map(([from, size]) => from + size)) !== bytes.byteLength) throw new Error(`The list of ${name} is old`);
   return { name, places, bytes, ready: new Map() };
 }
 
