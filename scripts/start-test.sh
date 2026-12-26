@@ -41,12 +41,16 @@ tap() {
     sleep 2
 }
 
-# The back camera is number 0.
+# The number of the camera that is open now.
+camera_now() { adb shell dumpsys media.camera | tr -d '\r' | grep -A3 "Active Camera Clients" | grep -oE "Camera ID: [0-9]+" | head -1 | grep -oE "[0-9]+"; }
+
+# Compares the open camera with the back camera. The photo mode always opens the back camera.
 lens() {
-    local open=$(adb shell dumpsys media.camera | tr -d '\r' | grep -A3 "Active Camera Clients" | grep -oE "Camera ID: [0-9]+" | head -1 | grep -oE "[0-9]+")
-    echo "The app uses camera ${open:-none}"
-    if [ "$1" = back ] && [ "${open:-0}" != 0 ]; then echo "Wrong shape: this pose must open the back camera"; exit 1; fi
-    if [ "$1" = front ] && [ "${open:-1}" = 0 ]; then echo "Wrong shape: this pose must open the front camera"; exit 1; fi
+    local open=$(camera_now)
+    echo "The app uses camera ${open:-none}. The back camera is ${BACK:-none}"
+    [ -n "$open" ] && [ -n "$BACK" ] || { echo "Wrong camera: no number"; exit 1; }
+    if [ "$1" = back ] && [ "$open" != "$BACK" ]; then echo "Wrong camera: this pose must open the back camera"; exit 1; fi
+    if [ "$1" = front ] && [ "$open" = "$BACK" ]; then echo "Wrong camera: this pose must open the front camera"; exit 1; fi
 }
 
 restart() {
@@ -61,6 +65,7 @@ for permission in CAMERA RECORD_AUDIO; do adb shell pm grant $APP android.permis
 
 adb shell am start -W -a android.media.action.STILL_IMAGE_CAMERA -n "$APP/.MainActivity" > /dev/null
 check "2-photo" 25
+BACK=$(camera_now)
 adb shell input keyevent KEYCODE_VOLUME_UP
 check "3-photo-taken" 10
 

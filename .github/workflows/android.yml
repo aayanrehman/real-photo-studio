@@ -75,6 +75,9 @@ jobs:
         run: bash scripts/virtual-phone.sh
       - name: Use the app on the virtual phone
         run: bash scripts/start-test.sh app-x86_64-release.apk
+      # Small pictures download faster.
+      - if: always()
+        run: for f in qa/*.png; do ffmpeg -loglevel error -y -i "$f" -vf scale=540:-1 -q:v 3 "${f%.png}.jpg" && rm "$f"; done || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
