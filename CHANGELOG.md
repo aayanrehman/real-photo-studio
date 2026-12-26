@@ -4,6 +4,8 @@ The newest change is first. Each line starts with the commit. The dates are 2026
 
 - Not released yet (2026-12-26). 18 new poses: 41 in total, with more for couples and groups. The guide speaks English with recordings of three natural voices. A gold seal falls on each new photo and shows how many real photos you have. Shared copies can have the seal. Buttons for more apps: TikTok, Threads, Messenger, Pinterest, BeReal and others.
 - Not released yet (2026-12-26). The 3D outline of an own pose is now exact: the phone measures the depth of the picture, the same as for the built-in poses. Older own poses get the new outline too. The camera depends on the pose: only selfie poses open the front camera, and the app remembers your change for each pose.
+- 2026-12-26, iPhone version. Each photo stays in the app at once, and "Save to Photos" opens the menu of the iPhone. New "You" tab: name, picture, numbers and photos. New settings: voice, who speaks, automatic photo, outline, seal, seal sound, delete everything.
+- 2026-12-26, iPhone version. 41 poses. The guide speaks with recordings of three natural voices. A gold seal falls on each new photo, with the number of your real photos. You can send the photo to any app, with or without the seal.
 - 2026-12-26. First iPhone version, as a web app: find a pose, guided camera, photo mode, own poses. Photos stay on the phone. Not tested on a real iPhone yet.
 - 2026-12-26. The README has a moving demo and all 23 poses. A form for testers.
 - 2026-12-24. New README with a cover and feature pictures. A text or website change does not make a new app.
