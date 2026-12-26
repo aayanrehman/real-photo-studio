@@ -46,7 +46,9 @@ camera_now() { adb shell dumpsys media.camera | tr -d '\r' | grep -A3 "Active Ca
 
 # Compares the open camera with the back camera. The photo mode always opens the back camera.
 lens() {
-    local open=$(camera_now)
+    local open=""
+    # The camera needs a moment to open.
+    for _ in $(seq 15); do open=$(camera_now); [ -n "$open" ] && break; sleep 1; done
     echo "The app uses camera ${open:-none}. The back camera is ${BACK:-none}"
     [ -n "$open" ] && [ -n "$BACK" ] || { echo "Wrong camera: no number"; exit 1; }
     if [ "$1" = back ] && [ "$open" != "$BACK" ]; then echo "Wrong camera: this pose must open the back camera"; exit 1; fi
@@ -146,8 +148,9 @@ adb logcat -d -s Depth | grep -q "3D shape in" || { echo "Wrong shape: no 3D out
 sleep 6
 check "10-new-pose" 1
 tap "Save and try"
-check "11-my-pose-guide" 15
+# The person already stands in this pose. The app soon takes the photo and closes the camera, so look at the camera first.
 lens back
+check "11-my-pose-guide" 13
 restart
 adb shell input swipe 540 1500 540 1000 300
 sleep 1
