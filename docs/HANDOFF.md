@@ -1,14 +1,27 @@
 # Start here in a new session
 
-Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## Now (2026-12-26)
 
-1. Android: branch `qa/shape` has the next build. Own poses get a real 3D outline, and only selfie poses open the front camera. All checks passed, also on the virtual phone (GitHub run 51938122406, 2nd try; the first try stopped when it packed the app, cause unknown). The 3D shape took 19 seconds there. The speed on a real phone is not known. The user must see the outline and say "send". Then merge `qa/shape` to `main`. That is a public release. Then check the links, and email them to the tester in the same thread.
-2. iPhone: the web app is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
-3. The name is open. A list of names is in a Gmail draft to the tester. The user decides. Then change the app label, the share text, the README, the website and the pictures.
+1. Android: branch `qa/social` has the next build (it contains `qa/shape`). It adds 18 poses, recorded voices, the real photo seal and more apps to share with. Release it only when the owner says "send". Own poses get a real 3D outline, and only selfie poses open the front camera. All checks passed, also on the virtual phone (GitHub run 51938122406, 2nd try; the first try stopped when it packed the app, cause unknown). The 3D shape took 19 seconds there. The speed on a real phone is not known. The user must see the outline and say "send". Then merge `qa/shape` to `main`. That is a public release. Then check the links, and email them to the tester in the same thread.
+2. iPhone: the web app, with the same new features, is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
+3. The name is open. The owner likes the feel of "Asli": a wide social app where things are real, against the wrong use of AI. The tester got a new list by email on 2026-12-26: Asli, Asliyat, Sachmuch, Hubahu, Sabut, Realsies, Unfaked, Ungenerated, Humanmade, Wasthere, Swearsies. Trademarks and domains are not checked. After the choice, change the app label, the share text, the README, the website and the pictures.
 4. The smeared photo from the tester: we never saw it. Ask for it again.
 5. After the release: make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
+
+## Voices, poses and the seal
+
+- **Voices.** `design/voices/make.py` reads the English lines from the code of both apps and records them with Kokoro-82M. It runs on GitHub: push the branch `voices` (workflow `voices.yml`). It records only new lines, and it adds the files to that branch. Merge that branch after it. The apps look for the longest known piece of each text (`pieces` in `Recordings.kt` and `voice.js`). If one word has no recording, the phone reads the text. So: after you change a line, record again.
+- **Poses.** The words are in `Guides.kt` and `docs/iphone/js/guides.js`. Keep them the same. Each new pose needs a photo, an outline (`design/outlines`) and a measured face in `CoachTest`.
+- **Seal.** `shoot/Seal.kt` and `docs/iphone/js/seal.js` draw the same seal. On Android, only a signed photo gets it, and only on a copy. The count is the number of photos that the user kept. Do not invent numbers.
+
+## Own poses: the 3D outline
+
+`camera/Depth.kt` runs Depth Anything V2 Small with ONNX Runtime. The app downloads the model (27 MB) one time, for the first own pose, and checks its SHA-256. `drawOutline` in `camera/PoseOutline.kt` is the same method as `design/outlines/draw.html`. The mask has only 256 points on a side, so `sharpen` moves its edge to the edge in the depth and in the photo. Without the internet, the outline has only the edge. `PoseBook.redraw` gives the 3D shape later. `OutlineSheetTest` draws a comparison with the built-in outlines (set `OUTLINE_RAW`). Keep ONNX Runtime at 1.22: newer versions are two times as large.
+
+`opensFront` in `shoot/Guides.kt` selects the camera. The app remembers a change by the user for each pose (preferences `cameras`).
+
+Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
 
@@ -20,7 +33,7 @@ Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 ## Open questions for the owner
 
 
-1. The name. Suggestion: Asli. Others: Khichik, Truframe, Sachcam. Do not rename the app before the owner selects one.
+1. The name. See "Now". Do not rename the app before the owner selects one.
 2. AI that makes new pictures (new scene from words, moving photo, object removal). It needs a paid server, and photos leave the phone.
 3. Keep the product document (`PRD.md`) public or not.
 
@@ -90,7 +103,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 ## Poses of the user
 
 - `camera/ReferencePhoto.kt` (`readPose`) reads a picture. `poseFrame` puts the person in the middle of a 3:4 frame, because the guide expects that. A screenshot is taller and a film picture is wider.
-- `camera/PoseOutline.kt` makes the 3D outline on the phone, from the person mask and the light of the picture. It uses no new model.
+- `camera/PoseOutline.kt` makes the 3D outline on the phone. See "Own poses: the 3D outline" above.
 - `shoot/MyPoses.kt` (`PoseBook`) keeps three files for each pose in `files/poses`: JSON, picture, outline. The id starts with `mine-`. There is no server.
 - A saved pose uses `Director`, not `Coach`, because it has no written steps.
 - `MainActivity` accepts only `content:` pictures from other apps, and not from this app.

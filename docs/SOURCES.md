@@ -7,6 +7,8 @@
 | AndroidX, CameraX, Jetpack Compose | Camera and screens | Apache-2.0 |
 | Google ML Kit face, pose (beta), image labels and barcode | Face, head angle, smile, eyes, body, things in the room, QR codes | Google ML Kit terms (free, not open source) |
 | Google ML Kit object detection, selfie segmentation (beta), subject segmentation (beta), document scanner | The main thing in the picture, the new background, the paper scanner | Google ML Kit terms (free, not open source) |
+| [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small), ONNX version | The 3D shape of own poses. The phone downloads it one time | Apache-2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.22.0 | Runs the depth model on the phone | MIT |
 | [contentauth/c2pa-android](https://github.com/contentauth/c2pa-android) 0.1.2 | "Captured Real" signature | Apache-2.0 or MIT |
 | [Bouncy Castle](https://www.bouncycastle.org) | The certificate of the phone | Bouncy Castle License (MIT type) |
 | Google Play Billing | Payments (off now) | Android SDK terms (free, not open source) |
@@ -14,6 +16,8 @@
 | [Lucide](https://lucide.dev), Android package by Composables | Icons (shadcn/ui uses the same set) | ISC |
 | [Roborazzi](https://github.com/takahirom/roborazzi), Robolectric | Draw screens in tests | Apache-2.0, MIT |
 | Anek Devanagari | Font (English and Hindi) | OFL (files in `design/licenses`) |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Made the recordings of the guide (voices af_heart, am_michael, bf_emma). The model is not in the app | Apache-2.0 |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Checks the recordings on GitHub. It is not in the app | MIT |
 
 ## In the iPhone version (`docs/iphone`)
 
