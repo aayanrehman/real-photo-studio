@@ -3,10 +3,11 @@
 
 ## Now (2026-12-26)
 
-1. Branch `qa/shape` has the next Android build. Own poses get a real 3D outline, and only selfie poses open the front camera. GitHub tests it on the virtual phone. Show the user, then merge to `main`. A merge to `main` is a public release. Then email the link to the tester.
-2. Branch `iphone` has the iPhone version: a web app in `docs/iphone`. A separate agent makes it in a git worktree. Run `git worktree list` to find it. It must use the same two rules: the camera depends on the pose, and own poses use the depth model. Look at all screens before it goes to `main`. GitHub Pages then shows it at `/iphone/`.
+1. Android: branch `qa/shape` has the next build. Own poses get a real 3D outline, and only selfie poses open the front camera. All checks passed, also on the virtual phone (GitHub run 51938122406, 2nd try; the first try stopped when it packed the app, cause unknown). The 3D shape took 19 seconds there. The speed on a real phone is not known. The user must see the outline and say "send". Then merge `qa/shape` to `main`. That is a public release. Then check the links, and email them to the tester in the same thread.
+2. iPhone: the web app is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
 3. The name is open. A list of names is in a Gmail draft to the tester. The user decides. Then change the app label, the share text, the README, the website and the pictures.
 4. The smeared photo from the tester: we never saw it. Ask for it again.
+5. After the release: make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
 
 ## Own poses: the 3D outline
 
@@ -105,3 +106,9 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - The build number is the GitHub run number. Runs on `qa/**` use numbers too, so the public builds can skip some (17 and 18 were tests).
 
 - A push that changes only `docs/` or `.md` files does not make a build. The README pictures are in `docs/readme`. They have no app name in the headlines.
+
+## iPhone version
+
+- The web app is in `docs/iphone`. It has no build step. `js/brain.js` has the guide rules from Android, and `js/guides.js` has the poses. Change both when Android changes.
+- When you replace a file in `vendor/`, give it a new path. Files there stay in the cache of the phone.
+- Not tested on a real iPhone. Test first: camera start, camera change, Save, voice, add a pose. The largest risk is the memory when the user adds a pose.

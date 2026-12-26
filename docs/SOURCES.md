@@ -17,6 +17,15 @@
 | [Roborazzi](https://github.com/takahirom/roborazzi), Robolectric | Draw screens in tests | Apache-2.0, MIT |
 | Anek Devanagari | Font (English and Hindi) | OFL (files in `design/licenses`) |
 
+## In the iPhone version (`docs/iphone`)
+
+| Source | Use | License |
+| --- | --- | --- |
+| [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 0.10.35 and its models (pose lite, face landmarker, BlazeFace full range, selfie multiclass) | Face, body and person shape. Do not use 1.x: it sends use data to Google | Apache-2.0 |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.20.1 | Runs the depth model. Users report [too much memory use](https://github.com/microsoft/onnxruntime/issues/26827) on iOS 26 with later versions | MIT |
+| [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small), ONNX version | The 3D shape of own poses | Apache-2.0 |
+| [Lucide](https://lucide.dev) 1.96.0 | Icons | ISC, some MIT |
+
 ## For reference
 
 No code from these is in the app now.
