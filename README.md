@@ -12,7 +12,6 @@
 <p align="center">
   <a href="https://github.com/aayanrehman/real-photo-studio/releases/latest"><img src="https://img.shields.io/badge/Get_the_Android_app-181208?style=for-the-badge&logo=android&logoColor=FFB938" alt="Get the Android app"></a>
   <a href="https://aayanrehman.github.io/real-photo-studio/iphone/"><img src="https://img.shields.io/badge/Try_it_on_iPhone-181208?style=for-the-badge&logo=apple&logoColor=FFB938" alt="Try it on iPhone"></a>
-  <a href="https://aayanrehman.github.io/real-photo-studio/iphone/"><img src="https://img.shields.io/badge/Open_on_iPhone-181208?style=for-the-badge&logo=apple&logoColor=FFB938" alt="Open on iPhone"></a>
   <a href="https://aayanrehman.github.io/real-photo-studio/"><img src="https://img.shields.io/badge/See_it_in_your_browser-FFB938?style=for-the-badge" alt="See it in your browser"></a>
 </p>
 
@@ -87,8 +86,6 @@ It has the poses, the guided camera, the voice and your own poses. The other fea
 3. Open the file. If the phone asks, allow the install.
 
 A new version installs over the old one. You keep your photos and poses.
-
-**iPhone:** open [this page](https://aayanrehman.github.io/real-photo-studio/iphone/) in Safari. Tap Share, then **Add to Home Screen**. It has the poses, the guide, the voice, the photo mode and your own poses. The other parts are only on Android.
 
 > [!NOTE]
 > This is a test version. Before each release, GitHub runs all tests and opens the app on a virtual phone. Tests on real phones are in progress. See the [status](docs/STATUS.md) for the limits.

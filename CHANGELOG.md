@@ -2,7 +2,6 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
-- 2026-12-26. First iPhone version, a web app: find a pose, guided camera, photo mode, own poses. Photos stay on the phone. Not tested on a real iPhone yet.
 - 2026-12-26. First iPhone version, as a web app: find a pose, guided camera, photo mode, own poses. Photos stay on the phone. Not tested on a real iPhone yet.
 - 2026-12-26. The README has a moving demo and all 23 poses. A form for testers.
 - 2026-12-24. New README with a cover and feature pictures. A text or website change does not make a new app.
