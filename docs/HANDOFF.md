@@ -1,5 +1,19 @@
 # Start here in a new session
 
+
+## Now (2026-12-26)
+
+1. Branch `qa/shape` has the next Android build. Own poses get a real 3D outline, and only selfie poses open the front camera. GitHub tests it on the virtual phone. Show the user, then merge to `main`. A merge to `main` is a public release. Then email the link to the tester.
+2. Branch `iphone` has the iPhone version: a web app in `docs/iphone`. A separate agent makes it in a git worktree. Run `git worktree list` to find it. It must use the same two rules: the camera depends on the pose, and own poses use the depth model. Look at all screens before it goes to `main`. GitHub Pages then shows it at `/iphone/`.
+3. The name is open. A list of names is in a Gmail draft to the tester. The user decides. Then change the app label, the share text, the README, the website and the pictures.
+4. The smeared photo from the tester: we never saw it. Ask for it again.
+
+## Own poses: the 3D outline
+
+`camera/Depth.kt` runs Depth Anything V2 Small with ONNX Runtime. The app downloads the model (27 MB) one time, for the first own pose, and checks its SHA-256. `drawOutline` in `camera/PoseOutline.kt` is the same method as `design/outlines/draw.html`. The mask has only 256 points on a side, so `sharpen` moves its edge to the edge in the depth and in the photo. Without the internet, the outline has only the edge. `PoseBook.redraw` gives the 3D shape later. `OutlineSheetTest` draws a comparison with the built-in outlines (set `OUTLINE_RAW`). Keep ONNX Runtime at 1.22: newer versions are two times as large.
+
+`opensFront` in `shoot/Guides.kt` selects the camera. The app remembers a change by the user for each pose (preferences `cameras`).
+
 Read this file, then [STATUS.md](STATUS.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ## State
