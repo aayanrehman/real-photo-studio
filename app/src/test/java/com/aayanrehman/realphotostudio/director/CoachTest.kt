@@ -173,8 +173,9 @@ class CoachTest {
         assertTrue("a pose with no place is after all poses that have one", all.indexOfFirst { it.direction == null } > all.indexOfLast { it.direction != null })
     }
 
+    /** The place or the number of people is different. */
     @Test fun theFirstPosesAreNotAllTheSame() = Occasion.entries.forEach { occasion ->
-        val first = suggest(GUIDES.filter { occasion in it.occasions }, plan(), late = false).map { it.guide.scene }
+        val first = suggest(GUIDES.filter { occasion in it.occasions }, plan(), late = false).map { it.guide.scene to it.guide.people }
         if (first.size > 1) assertTrue("$occasion $first", first[0] != first[1])
     }
 

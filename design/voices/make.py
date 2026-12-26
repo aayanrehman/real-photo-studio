@@ -124,7 +124,7 @@ def main(names):
             sound = even(trim(np.concatenate(parts)))
             seconds += len(sound) / RATE
             sf.write(check / f"{len(fresh) - 1:04d}.wav", sound, RATE)
-            for kind, options in {"m4a": ["-c:a", "aac", "-b:a", "40k", "-movflags", "+faststart"], "ogg": ["-c:a", "libopus", "-b:a", "24k", "-application", "voip"]}.items():
+            for kind, options in {"m4a": ["-c:a", "aac", "-b:a", "28k", "-movflags", "+faststart"], "ogg": ["-c:a", "libopus", "-b:a", "16k", "-application", "voip"]}.items():
                 data = encode(sound, temp / f"clip.{kind}", *options)
                 places[kind][text] = [len(packs[kind]), len(data)]
                 packs[kind] += data
