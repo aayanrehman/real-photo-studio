@@ -1,0 +1,551 @@
+import { GUIDES, OCCASIONS, STYLES, guideOf, peopleText, posesFor } from './guides.js';
+import { Coach, STEPS, Talk, asSeen, canSkip, marks, people } from './brain.js';
+import { Camera, SHAPES, lightOf } from './camera.js';
+import { icon } from './icons.js';
+import * as eyes from './eyes.js';
+import * as store from './store.js';
+import * as voice from './voice.js';
+
+const $ = id => document.getElementById(id);
+const esc = text => String(text).replace(/[&<>"']/g, it => `&#${it.charCodeAt(0)};`);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const agent = navigator.userAgent;
+const iPhone = /iPhone|iPad|iPod/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const inApp = /FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|BytedanceWebview|Twitter|LinkedInApp|Pinterest|GSA\//i.test(agent);
+const late = () => { const hour = new Date().getHours(); return hour >= 19 || hour < 6; };
+const poseOf = id => guideOf(id) || store.find(id);
+const STEP_ICON = { place: 'map-pin', body: 'person-standing', hands: 'hand', face: 'smile' };
+const STEP_NAME = { place: 'Place', body: 'Body', hands: 'Hands', face: 'Face' };
+
+// The screens. The browser keeps the list of them, so a swipe from the edge goes back.
+
+let now = { name: 'home' };
+const tops = new Map();
+
+function go(name, more = {}, replace = false) {
+  tops.set(now.name, scrollY);
+  const next = { name, ...more };
+  history[replace ? 'replaceState' : 'pushState'](next, '');
+  show(next);
+}
+const back = () => history.state && history.state.name !== 'home' ? history.back() : go('home', {}, true);
+addEventListener('popstate', event => { closeSheet(); show(event.state || { name: 'home' }, true); });
+
+function show(next, returned = false) {
+  const leaves = now.name;
+  now = next;
+  clearInterval(heroTimer);
+  hideResult();
+  const dark = next.name === 'camera';
+  document.documentElement.classList.toggle('dark', dark);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0B0B0C' : '#ffffff';
+  $('camera').hidden = !dark;
+  $('page').hidden = dark;
+  if (leaves === 'camera' && !dark) closeCamera();
+  $('bar').hidden = !['home', 'find'].includes(next.name);
+  if (dark) { $('page').innerHTML = ''; openCamera(next.pose); return; }
+  ({ home, find, pose, own, fresh }[next.name] || home)();
+  if (!$('bar').hidden) bar();
+  scrollTo(0, returned ? tops.get(next.name) || 0 : 0);
+}
+
+document.addEventListener('click', event => {
+  const it = event.target.closest('[data-do]');
+  if (it) actions[it.dataset.do]?.(it.dataset.to, it);
+});
+
+const actions = {
+  back,
+  home: () => go('home', {}, now.name === 'find'),
+  find: to => go('find', { occasion: to || now.occasion || OCCASIONS[0].id }, now.name === 'find'),
+  pose: id => go('pose', { pose: id }),
+  own: id => go('own', { pose: id }),
+  // The voice and the camera need this tap.
+  guide: id => { voice.unlock(); go('camera', { pose: id }); },
+  camera: () => { voice.unlock(); go('camera'); },
+  people: to => choose('people', +to),
+  style: to => choose('style', to),
+  add: askPicture,
+  library: () => { closeSheet(); $('library').click(); },
+  snap: () => { closeSheet(); $('snap').click(); },
+  closeSheet,
+  hint: () => { store.set('hint', false); document.querySelector('.hint')?.remove(); },
+  rename: askName,
+  remove: askRemove,
+};
+
+function choose(name, value) {
+  const next = { ...now, [name]: now[name] === value ? null : value };
+  if (next.style && !posesFor(null, next.people, next.style).length) next.style = null;
+  history.replaceState(next, '');
+  now = next;
+  const scrolls = [...document.querySelectorAll('.chips')].map(it => it.scrollLeft);
+  find();
+  document.querySelectorAll('.chips').forEach((it, index) => { it.scrollLeft = scrolls[index] || 0; });
+}
+
+function bar() {
+  const tab = (name, title, sign) => `<button data-do="${name}" aria-current="${now.name === name}">${icon(sign)}${title}</button>`;
+  $('bar').innerHTML = `<div class="glass">${tab('home', 'Home', 'house')}${tab('find', 'Poses', 'person-standing')}</div><button data-do="camera" aria-label="Open the camera">${icon('camera', 28)}</button>`;
+}
+
+const HEROES = ['s_hero', 's_shades', 's_friends', 's_lapels', 's_hug'];
+let heroTimer = 0;
+
+const ownRow = list => `<div class="row"><button class="add" data-do="add"><i>${icon('plus', 26)}</i>Add a pose</button>${list.map(it =>
+  `<button class="card small" data-do="own" data-to="${it.id}"><img src="${it.image}" alt="">${done(it.id)}<span>${esc(it.title)}</span></button>`).join('')}</div>`;
+const done = id => store.isDone(id) ? `<i class="done" role="img" aria-label="You have this pose">${icon('check', 17)}</i>` : '';
+
+function home() {
+  const have = GUIDES.filter(it => store.isDone(it.id)).length, next = GUIDES.find(it => !store.isDone(it.id));
+  $('page').innerHTML = `
+    <h1 class="head">Real Photo Studio</h1>
+    <div class="hero">${HEROES.map((it, index) => `<img ${index ? `data-src` : 'class="on" src'}="img/${it}.jpg" alt="">`).join('')}
+      <div class="glass"><h1>You, on your best day.</h1><button class="button gold" data-do="find">${icon('scan-face', 20)}Find my pose</button></div></div>
+    ${next ? `<button class="progress" data-do="pose" data-to="${next.id}">
+      <svg viewBox="0 0 58 58" fill="none" stroke-width="6" stroke-linecap="round"><circle cx="29" cy="29" r="26" stroke="#fff" stroke-opacity=".18"/>${have ? `<circle cx="29" cy="29" r="26" stroke="#FFB938" pathLength="100" stroke-dasharray="${have / GUIDES.length * 100} 100" transform="rotate(-90 29 29)"/>` : ''}<text x="29" y="36">${have}</text></svg>
+      <span><b>${have ? `${have} of ${GUIDES.length} poses` : 'Get your first pose'}</b><small>Next: ${next.title}</small></span><img src="${next.thumb}" alt=""></button>` : ''}
+    <h2 class="section">What is the occasion?</h2>
+    <div class="row">${OCCASIONS.map(it => { const poses = posesFor(it.id), got = poses.filter(p => store.isDone(p.id)).length;
+      return `<button class="card occasion" data-do="find" data-to="${it.id}"><img src="img/t/${it.cover}.jpg" alt=""><span>${it.title}<small>${got ? `${got} of ${poses.length} done` : `${poses.length} poses`}</small></span></button>`; }).join('')}</div>
+    <h2 class="section">Your poses</h2>${ownRow(store.mine())}
+    ${iPhone && !installed && !inApp && store.setting('hint') ? `<div class="hint"><b>Keep it on your Home Screen</b>In Safari, tap ${icon('share', 18)} and then "Add to Home Screen". It then opens like an app. Poses that you add here do not move there, so do this first.<button class="close" data-do="hint" aria-label="Close">${icon('x', 20)}</button></div>` : ''}
+    <p class="note">Your photos and poses stay on this phone. Example pictures are made with AI. Your photo is always real.</p>`;
+  const pictures = [...document.querySelectorAll('.hero > img')];
+  let index = 0;
+  if (!calm) heroTimer = setInterval(async () => {
+    const from = pictures[index], to = pictures[index = (index + 1) % pictures.length];
+    if (to.dataset.src) { to.src = to.dataset.src; delete to.dataset.src; }
+    try { await to.decode(); } catch { return; }
+    from.classList.remove('on');
+    to.classList.add('on');
+  }, 4500);
+}
+
+const card = it => `<button class="card" data-do="pose" data-to="${it.id}"><img src="${it.thumb}" alt="" loading="lazy">${done(it.id)}<em>${it.label}</em><span>${it.title}</span></button>`;
+const chip = (name, value, title, on, sign) => `<button class="chip" data-do="${name}" data-to="${value}" aria-pressed="${on}">${sign ? icon(sign, 18) : ''}${title}</button>`;
+
+function find() {
+  const { occasion, people: count, style } = now, poses = posesFor(occasion, count, style);
+  // A choice must never give an empty page. Poses from the other occasions come below.
+  const others = count || style ? posesFor(null, count, style).filter(it => !poses.includes(it)) : [];
+  const own = store.mine().filter(it => !count || Math.min(it.people, 3) === count);
+  $('page').innerHTML = `
+    <h1 class="head" style="padding:0 16px;font-size:28px">Find your pose</h1>
+    <div class="chips">${OCCASIONS.map(it => chip('find', it.id, it.title, it.id === occasion)).join('')}</div>
+    <p class="label">How many people?</p>
+    <div class="chips">${[1, 2, 3].map(it => chip('people', it, it === 3 ? '3+' : it, it === count, it === 1 ? 'user' : 'users')).join('')}</div>
+    <div class="chips">${STYLES.filter(it => posesFor(null, count, it.id).length).map(it => chip('style', it.id, it.title, it.id === style)).join('')}</div>
+    ${own.length ? `<h2 class="section" style="padding:16px 16px 10px">Your poses</h2>${ownRow(own)}<h2 class="section" style="padding:20px 16px 0">Poses to try</h2>` : ''}
+    <div class="grid">${poses.map(card).join('')}</div>
+    ${others.length ? `<h2 class="section" style="padding:${poses.length ? 24 : 8}px 16px 0">From other occasions</h2><div class="grid">${others.map(card).join('')}</div>` : ''}
+    ${own.length ? '' : `<div style="padding:16px 16px 0"><button class="button plain" data-do="add">${icon('plus', 20)}Add a pose you like</button></div>`}`;
+  document.querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+function pose() {
+  const it = guideOf(now.pose);
+  if (!it) return home();
+  $('page').innerHTML = `<div class="cover"><img src="${it.image}" alt="${it.title}"><button class="icon" data-do="back" aria-label="Back">${icon('arrow-left')}</button></div>
+    <div class="about"><h1>${it.title}</h1><p class="fact">${icon('smartphone', 18)}${it.phone}</p>${it.prop ? `<p class="fact">${icon('shopping-bag', 18)}${it.prop}</p>` : ''}<div style="height:10px"></div>
+    ${STEPS.map(step => `<div class="step"><i>${icon(STEP_ICON[step], 20)}</i><p><b>${STEP_NAME[step]}</b>${it[step]}</p></div>`).join('')}
+    <p class="note" style="padding:12px 0 0">Example picture made with AI. Your photo is always real.</p></div>
+    <div class="foot"><button class="button" data-do="guide" data-to="${it.id}">${icon('camera', 20)}Guide me</button></div>`;
+}
+
+// The poses of the user.
+
+function own() {
+  const it = store.find(now.pose);
+  if (!it) return home();
+  $('page').innerHTML = `<div class="fixed"><div class="titled"><button class="icon" data-do="back" aria-label="Back">${icon('arrow-left')}</button><h1>${esc(it.title)}</h1>
+    <button class="icon" data-do="rename" aria-label="Change the name">${icon('pencil')}</button><button class="icon" data-do="remove" aria-label="Delete">${icon('trash-2')}</button></div>
+    <div class="shape"><div><img src="${it.image}" alt="${esc(it.title)}"></div></div><button class="button gold" data-do="guide" data-to="${it.id}">${icon('camera', 20)}Guide me</button></div>`;
+}
+
+function sheet(html, locked = false) {
+  $('sheet').innerHTML = html;
+  $('sheet').oncancel = event => { if (locked) event.preventDefault(); };
+  $('sheet').onclick = event => { if (!locked && event.target === $('sheet')) closeSheet(); };
+  if (!$('sheet').open) $('sheet').showModal();
+}
+function closeSheet() { if ($('sheet').open) $('sheet').close(); }
+
+function askPicture() {
+  sheet(`<h2>Add a pose you like</h2><p>Use any picture with a clear face. The app makes the outline and keeps the pose for next time. The picture stays on this phone.</p>
+    <button class="button gold" data-do="library">${icon('images', 20)}From your library</button><button class="button plain" data-do="snap">${icon('camera', 20)}With the camera</button><button class="button spare" data-do="closeSheet">Not now</button>`);
+}
+
+let draft = null;
+for (const id of ['library', 'snap']) $(id).addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  sheet('<div class="busy"><div class="spin"></div><h2>Reading the pose</h2><p id="reading">The first time takes a little longer.</p></div>', true);
+  try {
+    const { readPose } = await import('./outline.js');
+    draft = await readPose(file, text => { if ($('reading')) $('reading').textContent = text; });
+    if (!draft) return sorry('No clear person here', 'Use a picture where the face and the body are easy to see.');
+    closeSheet();
+    go('fresh');
+  } catch (error) {
+    console.warn('Pose:', error?.message || error);
+    sorry('That did not work', 'This picture did not open. Please try a different one.');
+  }
+});
+const sorry = (title, text) => sheet(`<h2>${title}</h2><p>${text}</p><button class="button gold" data-do="library">Choose another picture</button><button class="button plain" data-do="closeSheet">Close</button>`);
+
+function fresh() {
+  if (!draft) return go('home', {}, true);
+  const address = URL.createObjectURL(draft.shape), usual = `My pose ${store.mine().length + 1}`;
+  $('page').innerHTML = `<div class="fixed"><div class="titled"><button class="icon" data-do="back" aria-label="Close">${icon('x')}</button><h1>We got the pose</h1></div>
+    <div class="shape"><div><img src="${address}" alt="The outline of the pose"><em>${peopleText(draft.people)}</em></div></div>
+    <input type="text" id="name" maxlength="40" placeholder="Name: ${usual}" aria-label="Name" autocomplete="off" enterkeyhint="done">
+    <div class="pair"><button class="button plain" id="save">${icon('bookmark-plus', 20)}Save</button><button class="button gold" id="saveTry" style="flex:1.4">${icon('camera', 20)}Save and try</button></div></div>`;
+  $('name').onkeydown = event => { if (event.key === 'Enter') event.target.blur(); };
+  const save = async start => {
+    if (start) voice.unlock();
+    $('save').disabled = $('saveTry').disabled = true;
+    try {
+      const it = await store.add({ ...draft, title: $('name').value.trim() || usual });
+      URL.revokeObjectURL(address);
+      draft = null;
+      // "Back" goes to the pose, not to the form.
+      go('own', { pose: it.id }, true);
+      if (start) go('camera', { pose: it.id });
+    } catch (error) {
+      console.warn('Save:', error?.message || error);
+      $('save').disabled = $('saveTry').disabled = false;
+      sheet('<h2>The pose is not saved</h2><p>This phone did not give space for it. A private window cannot keep poses.</p><button class="button plain" data-do="closeSheet">Close</button>');
+    }
+  };
+  $('save').onclick = () => save(false);
+  $('saveTry').onclick = () => save(true);
+}
+
+function askName() {
+  const it = store.find(now.pose);
+  sheet(`<h2>Name</h2><input type="text" id="newName" maxlength="40" aria-label="Name" value="${esc(it.title)}" autocomplete="off" style="margin:8px 0 4px"><button class="button gold" id="keepName">Save</button><button class="button plain" data-do="closeSheet">Not now</button>`);
+  $('keepName').onclick = async () => {
+    const title = $('newName').value.trim();
+    if (!title) return;
+    closeSheet();
+    await store.rename(it.id, title).catch(error => console.warn(error));
+    own();
+  };
+}
+
+function askRemove() {
+  sheet('<h2>Delete this pose?</h2><p>The photos that you took with it stay.</p><button class="button" id="yes" style="background:#C62828">Delete</button><button class="button plain" data-do="closeSheet">Keep</button>');
+  $('yes').onclick = async () => { closeSheet(); await store.remove(now.pose).catch(error => console.warn(error)); back(); };
+}
+
+// The camera.
+
+let guide = null, coach = null, talk = null, shape = '4:3', session = 0, finishedSteps = 0;
+const camera = new Camera($('video'), cameraState);
+
+/** Only a selfie pose starts with the front camera. When the user changed the camera for a pose, the app remembers it. */
+const cameraFor = it => (it && store.setting('cameras')?.[it.id]) ?? it?.front === true;
+
+function openCamera(id) {
+  guide = poseOf(id) || null;
+  shape = guide?.spec.full ? '9:16' : '4:3';
+  coach = guide && new Coach(guide.spec, !guide.own);
+  talk = guide && new Talk(guide.own ? null : guide, guide.spec);
+  if (coach) coach.auto = store.setting('auto');
+  finishedSteps = 0;
+  if (guide) voice.change();
+  $('outline').hidden = $('example').hidden = $('panel').hidden = !guide;
+  $('example').classList.remove('large');
+  if (guide) { $('outline').src = guide.outlineUrl; $('example').firstChild.src = guide.thumb || guide.image; }
+  else { $('outline').removeAttribute('src'); $('marks').innerHTML = ''; }
+  $('ring').classList.remove('on');
+  $('words').textContent = '';
+  $('panelIcon').dataset.name = '';
+  controls();
+  layout();
+  camera.start(cameraFor(guide));
+}
+
+function closeCamera() {
+  session++;
+  camera.stop();
+  voice.stop();
+  guide = coach = talk = null;
+}
+
+function controls() {
+  const speaks = store.setting('voice');
+  $('tools').innerHTML = `<button class="icon" data-cam="close" aria-label="Close">${icon('x')}</button><button class="icon" data-cam="shape" aria-label="Photo shape: ${shape}"><b>${shape}</b></button>${guide
+    ? `<button class="icon" data-cam="voice" aria-label="${speaks ? 'Turn the voice off' : 'Turn the voice on'}">${icon(speaks ? 'volume-2' : 'volume-x')}</button>` : '<span class="icon"></span>'}`;
+  $('modes').innerHTML = `<button role="tab" data-cam="guided" aria-selected="${!!guide}">Guided</button><button role="tab" data-cam="photo" aria-selected="${!guide}">Photo</button>`;
+  $('auto').style.visibility = guide ? '' : 'hidden';
+  $('auto').setAttribute('aria-checked', store.setting('auto'));
+  $('auto').setAttribute('aria-label', 'Take the photo automatically');
+  $('auto').innerHTML = `${icon('aperture')}Auto`;
+  $('flip').innerHTML = icon('switch-camera', 24);
+  $('steps').innerHTML = guide && !guide.own ? STEPS.map(it => `<button data-cam="step" data-step="${it}">${STEP_NAME[it]}</button>`).join('') : '';
+}
+
+/** The picture on the screen has the shape of the photo. The user sees exactly what the camera takes. */
+function layout() {
+  const box = $('camera'), css = getComputedStyle(box), wide = box.clientWidth, high = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+  const usual = Math.min(wide * 4 / 3, high - (high < 650 ? 236 : 250)), tall = shape === '9:16' && !guide;
+  const h = tall ? Math.min(wide * 16 / 9, high) : shape === '1:1' ? usual * 0.75 : usual, w = h * SHAPES[shape];
+  const full = w * 4 < h * 3 ? h : w * 4 / 3;
+  box.classList.toggle('tall', tall);
+  for (const [name, value] of Object.entries({ usual, w, h, fw: full * 0.75, fh: full, down: tall ? 0 : (usual - h) / 2 })) box.style.setProperty(`--${name}`, `${value}px`);
+}
+addEventListener('resize', () => { if (now.name === 'camera') layout(); });
+
+const TROUBLE = {
+  denied: ['The camera is off for this page', installed ? 'Open the iPhone Settings, then Apps, Safari, Camera. Choose Allow. Then come back.' : 'Tap the page menu next to the address, then Website Settings, and set Camera to Allow. Then try again.', 'Try again'],
+  none: ['No camera here', 'This device has no camera that the app can use.', 'Try again'],
+  busy: ['The camera did not start', 'A different app may use it. Close that app, then try again.', 'Try again'],
+  unsupported: ['This browser has no camera access', 'Open this page in Safari.', null],
+};
+
+function cameraState(state) {
+  $('shutter').disabled = state !== 'live';
+  $('flip').disabled = state === 'starting';
+  $('trouble').hidden = !TROUBLE[state];
+  $('video').classList.toggle('mirror', !!camera.mirror);
+  $('outline').classList.toggle('mirror', !!camera.mirror);
+  $('example').classList.toggle('mirror', !!camera.mirror);
+  if (TROUBLE[state]) {
+    session++;
+    voice.stop();
+    const app = inApp && ['denied', 'unsupported'].includes(state);
+    const [title, text, again] = app ? ['Open this page in Safari', 'The browser inside this app cannot use the camera. Copy the link, and paste it in Safari.', null] : TROUBLE[state];
+    $('trouble').innerHTML = `${icon('camera-off', 34)}<h2>${title}</h2><p>${text}</p>${again ? `<button class="button gold" data-cam="retry">${again}</button>` : `<button class="button gold" data-cam="copy">${icon('copy', 18)}Copy the link</button>`}`;
+  }
+  if (state === 'live') { layout(); if (guide && $('result').hidden) watch(); }
+}
+
+$('camera').addEventListener('click', async event => {
+  const it = event.target.closest('[data-cam]');
+  if (!it) return;
+  switch (it.dataset.cam) {
+    case 'close': back(); break;
+    case 'shape': { const all = Object.keys(SHAPES); shape = all[(all.indexOf(shape) + 1) % all.length]; controls(); steps(); layout(); break; }
+    case 'voice': voice.unlock(); store.set('voice', !store.setting('voice')); if (!store.setting('voice')) voice.stop(); controls(); steps(); break;
+    case 'guided': if (!guide) go('find', { occasion: OCCASIONS[0].id }, true); break;
+    case 'photo': if (guide) { closeCamera(); go('camera', {}, true); } break;
+    case 'step': coach.go(it.dataset.step); break;
+    case 'retry': camera.start(camera.front); break;
+    case 'copy': try { await navigator.clipboard.writeText(location.href); it.textContent = 'Copied'; } catch { it.textContent = location.host + location.pathname; } break;
+  }
+});
+$('next').onclick = () => coach?.next();
+$('example').onclick = () => $('example').classList.toggle('large');
+$('auto').onclick = () => { store.set('auto', !store.setting('auto')); coach.auto = store.setting('auto'); coach.holdAt = null; $('auto').setAttribute('aria-checked', coach.auto); };
+$('flip').onclick = () => {
+  const front = !camera.front;
+  if (guide) store.set('cameras', { ...store.setting('cameras'), [guide.id]: front });
+  camera.start(front);
+};
+$('shutter').onclick = () => shoot();
+
+/** Looks at the picture about eight times each second, and guides. */
+async function watch() {
+  const mine = ++session;
+  eyes.start();
+  let face = null, errors = 0;
+  while (mine === session && camera.running) {
+    const began = performance.now();
+    let reading = null;
+    if (eyes.state === 'ready') {
+      try {
+        // A person who stands far away, or a group, needs more detail.
+        const image = camera.look(guide.spec.height[0] < 0.08 || guide.spec.people > 2 ? 960 : 640);
+        if (image) {
+          const light = lightOf(image, face);
+          reading = { ...await eyes.live(image, guide.spec.people), light };
+          errors = 0;
+        }
+      } catch (error) {
+        if (++errors > 5) await new Promise(done => setTimeout(done, 1000));
+      }
+      if (mine !== session) return;
+      face = reading?.faces[0] || null;
+      if (!reading) { await new Promise(done => setTimeout(done, 120)); continue; }
+    } else if (eyes.state === 'off') eyes.start();
+    guideNow(reading);
+    await new Promise(done => setTimeout(done, Math.max(20, (reading ? 120 : 250) - (performance.now() - began))));
+  }
+}
+
+function guideNow(reading) {
+  const state = coach.update(reading, performance.now()), { auto } = coach;
+  const words = talk.line(state, auto, late()) || 'Move into the outline';
+  if ($('words').textContent !== words) { $('words').textContent = words; $('words').classList.remove('new'); void $('words').offsetWidth; $('words').classList.add('new'); }
+  const sign = state.cue === 'hold' ? 'check' : STEP_ICON[state.step];
+  if ($('panelIcon').dataset.name !== sign) { $('panelIcon').dataset.name = sign; $('panelIcon').innerHTML = icon(sign, 24); }
+  $('next').hidden = guide.own ? !(state.cue && canSkip(state.cue)) : state.step === 'face' && !(state.cue && canSkip(state.cue));
+  const good = state.cue === 'hold';
+  $('outline').classList.toggle('good', good);
+  $('outline').classList.toggle('quiet', !!state.cue && !good && state.cue !== 'findFace' && state.cue !== 'findPeople');
+  $('ring').classList.toggle('on', state.progress > 0);
+  for (const it of $('ring').children) it.style.strokeDashoffset = 1 - state.progress;
+  $('marks').innerHTML = reading ? marks(state.cue, asSeen(reading, camera.mirror), guide.spec, camera.mirror).map(draw).join('') : '';
+  $('chip').hidden = eyes.state === 'ready';
+  $('chip').textContent = eyes.state === 'failed' ? 'No live guide on this phone. Follow the outline and press the button' : 'Getting the live guide ready…';
+  steps(state.step, good);
+  if (state.speak && store.setting('voice')) voice.say(reading ? talk.spoken(state, reading, auto, late()) : words);
+  if (state.take) shoot();
+}
+
+let shownStep = 'place', shownGood = false;
+function steps(step = shownStep, good = shownGood) {
+  shownStep = step; shownGood = good;
+  const place = good ? STEPS.length : STEPS.indexOf(step);
+  [...$('steps').children].forEach((it, index) => {
+    const ok = index < place;
+    if (ok && !it.classList.contains('ok')) { it.innerHTML = `${icon('check', 15)}${STEP_NAME[STEPS[index]]}`; if (place > finishedSteps) it.classList.add('pop'); }
+    if (!ok && it.classList.contains('ok')) it.textContent = STEP_NAME[STEPS[index]];
+    it.classList.toggle('ok', ok);
+    it.classList.toggle('now', index === place);
+  });
+  finishedSteps = place;
+}
+
+const f = value => (value * 1000).toFixed(1);
+/** A dark edge keeps each line visible on a white wall. */
+const stroke = (path, width = 7) => `<path d="${path}" stroke="#000" stroke-opacity=".4" stroke-width="${width + 5}"/><path d="${path}" stroke="#FFB938" stroke-width="${width}"/>`;
+function arrow(x1, y1, x2, y2) {
+  const way = Math.atan2(y2 - y1, x2 - x1), side = turn => `${f(x2 - 0.026 * Math.cos(way + turn))} ${f(y2 - 0.026 * Math.sin(way + turn))}`;
+  return stroke(`M${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}M${side(0.65)}L${f(x2)} ${f(y2)}L${side(-0.65)}`);
+}
+function draw(it) {
+  switch (it.kind) {
+    case 'arrow': return arrow(it.x1, it.y1, it.x2, it.y2);
+    case 'line': return stroke(`M${it.points.map(p => `${f(p.x)} ${f(p.y)}`).join('L')}`, 9);
+    case 'ring': return stroke(`M${f(it.x - it.w / 2)} ${f(it.y)}a${f(it.w / 2)} ${f(it.h / 2)} 0 1 0 ${f(it.w)} 0a${f(it.w / 2)} ${f(it.h / 2)} 0 1 0 ${f(-it.w)} 0`);
+    case 'smile': return stroke(`M${f(it.x - it.w / 2)} ${f(it.y)}q${f(it.w / 2)} ${f(it.w * 0.55)} ${f(it.w)} 0`);
+    case 'phone': {
+      const side = it.up ? -1 : 1, x = 0.68, y = 0.45;
+      return `<rect x="${f(x - 0.028)}" y="${f(y - 0.05)}" width="56" height="100" rx="10" stroke="#fff" stroke-width="6"/>${arrow(x, y + side * 0.075, x, y + side * 0.15)}`;
+    }
+    case 'resize': return [-1, 1].flatMap(sx => [-1, 1].map(sy => {
+      const x = Math.min(0.68, Math.max(0.07, it.x + sx * it.w / 2)), y = Math.min(0.74, Math.max(0.07, it.y + sy * it.h / 2)), x2 = x + sx * 0.05, y2 = y + sy * 0.05;
+      return it.larger ? arrow(x, y, x2, y2) : arrow(x2, y2, x, y);
+    })).join('');
+  }
+  return '';
+}
+
+// The photo.
+
+const PRAISE = ["That's the one", 'Look at you', 'Frame this', 'Effortless', 'Oh, this is good', 'New profile photo?'];
+let photo = null, busy = false, praise = 0;
+
+async function shoot() {
+  if (busy || !camera.running) return;
+  busy = true;
+  session++;
+  $('flash').classList.remove('on');
+  void $('flash').offsetWidth;
+  $('flash').classList.add('on');
+  voice.stop();
+  try {
+    const taken = await camera.photo(SHAPES[shape]);
+    if (now.name !== 'camera') return;
+    const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    showResult(new File([taken.blob], `real-photo-${stamp}.jpg`, { type: 'image/jpeg' }));
+  } catch (error) {
+    console.warn('Photo:', error?.message || error);
+    $('chip').hidden = false;
+    $('chip').textContent = 'That photo did not work. Please try again';
+    coach?.again();
+    if (guide && camera.running) setTimeout(watch, 1200);
+  } finally {
+    busy = false;
+  }
+}
+
+function showResult(file) {
+  photo = { file, address: URL.createObjectURL(file) };
+  const shares = !!navigator.canShare?.({ files: [file] });
+  $('result').innerHTML = `<img class="back" src="${photo.address}" alt=""><h1>${PRAISE[praise++ % PRAISE.length]}</h1><p class="name">${guide ? esc(guide.title) : 'Photo'}</p>
+    <div id="photo"><div><img src="${photo.address}" alt="Your photo"><i></i></div></div><canvas id="sparks"></canvas>
+    <p class="tell">${shares ? (iPhone ? 'Tap Save, then choose "Save Image".' : '') : iPhone ? 'Hold the photo, then choose "Save to Photos".' : ''}</p>
+    <div class="pair"><button class="button plain" id="retake">${icon('rotate-ccw', 20)}Retake</button><button class="button gold" id="keep">${icon(shares || iPhone ? 'share' : 'check', 20)}Save</button></div>`;
+  $('result').hidden = false;
+  $('photo').style.setProperty('--room', `${$('photo').clientHeight}px`);
+  if (!calm) sparks($('sparks'));
+  $('retake').onclick = again;
+  $('keep').onclick = async () => {
+    if (shares) {
+      try { await navigator.share({ files: [file] }); } catch (error) {
+        // The user closed the menu. The photo is still here.
+        if (error.name !== 'AbortError') document.querySelector('.tell').textContent = 'The menu did not open. Hold the photo, then choose "Save to Photos".';
+        return;
+      }
+    } else if (iPhone) {
+      document.querySelector('.tell').textContent = 'Hold the photo for a moment, then choose "Save to Photos".';
+      return;
+    } else Object.assign(document.createElement('a'), { href: photo.address, download: file.name }).click();
+    if (guide) store.markDone(guide.id);
+    if (!$('keep')) return;
+    $('retake').innerHTML = `${icon('camera', 20)}Take more`;
+    $('keep').innerHTML = `${icon('check', 20)}Done`;
+    $('keep').onclick = back;
+  };
+}
+
+function hideResult() {
+  $('result').hidden = true;
+  $('result').innerHTML = '';
+  if (photo) URL.revokeObjectURL(photo.address);
+  photo = null;
+}
+
+function again() {
+  hideResult();
+  coach?.again();
+  finishedSteps = 0;
+  if (!camera.running) camera.start(camera.front);
+  else if (guide) watch();
+}
+
+/** One burst of sparks from the edge of the photo. */
+function sparks(canvas) {
+  const scale = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, pen = canvas.getContext('2d');
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const colors = ['#FFB938', '#FFB938', '#FFE9BF', '#FF7A59'];
+  const all = Array.from({ length: 44 }, () => ({ angle: Math.random() * 2 * Math.PI, speed: 0.35 + Math.random() * 0.65, size: 0.6 + Math.random(), color: colors[Math.floor(Math.random() * 4)], spin: Math.random() * 9 - 4.5, start: Math.random() * 0.12 }));
+  const began = performance.now();
+  const frame = () => {
+    const time = (performance.now() - began) / 1300;
+    if (!canvas.isConnected) return;
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    pen.clearRect(0, 0, w, h);
+    if (time >= 1) return;
+    for (const it of all) {
+      const age = Math.max(0, (time - it.start) / (1 - it.start));
+      if (!age) continue;
+      // Fast at first, then slow. The weight pulls them down.
+      const far = 1 - (1 - age) ** 3, wide = 5 * it.size;
+      pen.save();
+      pen.translate(w / 2 + Math.cos(it.angle) * w * (0.4 + 0.2 * far * it.speed), h / 2 + Math.sin(it.angle) * h * (0.32 + 0.18 * far * it.speed) + age * age * 90);
+      pen.rotate(it.spin * age);
+      pen.globalAlpha = 1 - age * age;
+      pen.fillStyle = it.color;
+      pen.fillRect(-wide / 2, -wide, wide, wide * 2);
+      pen.restore();
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// The start.
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) { session++; voice.stop(); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(error => console.warn('Offline copy:', error?.message));
+history.replaceState({ name: 'home' }, '');
+show({ name: 'home' });
+store.load().then(() => { if (store.mine().length && ['home', 'find'].includes(now.name)) ({ home, find })[now.name](); });
