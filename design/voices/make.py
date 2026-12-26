@@ -100,25 +100,39 @@ def main(names):
         if names and name not in names:
             continue
         talk = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M")
+        # To record all lines again, for example with a new speed, delete the files of the voice first.
+        old = {}
+        for kind, folder in {"m4a": WEB / "voices", "ogg": ASSETS}.items():
+            if (folder / f"{name}.json").exists():
+                old[kind] = json.loads((folder / f"{name}.json").read_text("utf8")), (folder / f"{name}.{kind}").read_bytes()
         packs = {"m4a": bytearray(), "ogg": bytearray()}
         places = {"m4a": {}, "ogg": {}}
         check = temp / name
         check.mkdir(exist_ok=True)
         seconds = 0
+        fresh = []
         for index, text in enumerate(wanted):
+            if len(old) == 2 and all(text in known for known, _ in old.values()):
+                # This line has a good recording from an earlier run.
+                for kind, (known, data) in old.items():
+                    first, size = known[text]
+                    places[kind][text] = [len(packs[kind]), size]
+                    packs[kind] += data[first:first + size]
+                continue
+            fresh.append(text)
             parts = [part.audio.numpy() for part in talk(spoken(text), voice=voice, speed=speed)]
             sound = even(trim(np.concatenate(parts)))
             seconds += len(sound) / RATE
-            sf.write(check / f"{index:04d}.wav", sound, RATE)
+            sf.write(check / f"{len(fresh) - 1:04d}.wav", sound, RATE)
             for kind, options in {"m4a": ["-c:a", "aac", "-b:a", "40k", "-movflags", "+faststart"], "ogg": ["-c:a", "libopus", "-b:a", "24k", "-application", "voip"]}.items():
                 data = encode(sound, temp / f"clip.{kind}", *options)
                 places[kind][text] = [len(packs[kind]), len(data)]
                 packs[kind] += data
-        (check / "lines.json").write_text(json.dumps(wanted, ensure_ascii=False), "utf8")
+        (check / "lines.json").write_text(json.dumps(fresh, ensure_ascii=False), "utf8")
         for kind, folder in {"m4a": WEB / "voices", "ogg": ASSETS}.items():
             (folder / f"{name}.{kind}").write_bytes(packs[kind])
             (folder / f"{name}.json").write_text(json.dumps(places[kind], ensure_ascii=False, separators=(",", ":")), "utf8")
-        print(name, f"{seconds / 60:.1f} min", {kind: f"{len(it) / 1e6:.2f} MB" for kind, it in packs.items()}, flush=True)
+        print(name, len(fresh), "new", f"{seconds / 60:.1f} min", {kind: f"{len(it) / 1e6:.2f} MB" for kind, it in packs.items()}, flush=True)
 
 
 if __name__ == "__main__":

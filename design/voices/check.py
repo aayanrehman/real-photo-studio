@@ -1,6 +1,8 @@
-"""Listens to each recording and compares it with its text. A bad recording fails the job."""
+"""Listens to each recording and compares it with its text. The log shows each one that sounds different, for a person to check."""
 import difflib, json, pathlib, re, sys
 
+import numpy as np
+import soundfile as sf
 from faster_whisper import WhisperModel
 
 model = WhisperModel("small.en", device="cpu", compute_type="int8")
@@ -10,7 +12,10 @@ for folder in sorted(pathlib.Path("/tmp/voices").iterdir()):
     if not (folder / "lines.json").exists() or (sys.argv[1:] and folder.name not in sys.argv[1:]):
         continue
     for index, text in enumerate(json.loads((folder / "lines.json").read_text("utf8"))):
-        parts, _ = model.transcribe(str(folder / f"{index:04d}.wav"), language="en", beam_size=1)
+        sound, rate = sf.read(folder / f"{index:04d}.wav", dtype="float32")
+        # The model listens at 16 kHz.
+        sound = np.interp(np.arange(0, len(sound), rate / 16000), np.arange(len(sound)), sound).astype("float32")
+        parts, _ = model.transcribe(sound, language="en", beam_size=1)
         heard = " ".join(it.text for it in parts)
         score = difflib.SequenceMatcher(None, plain(text), plain(heard)).ratio()
         if score < 0.75:

@@ -42,7 +42,7 @@
   <img src="docs/readme/demo.svg" width="100%" alt="The guide corrects a pose step by step: the place, the pose, one arm. Then the outline becomes green.">
 </p>
 
-## 23 poses, and yours
+## 41 poses, and yours
 
 Each pose has a photo, a 3D outline, and its own steps for the place, the body, the hands and the face.
 
@@ -54,16 +54,17 @@ Each pose has a photo, a 3D outline, and its own steps for the place, the body, 
 
 | Feature | What you get |
 | --- | --- |
-| **Poses** | 23 poses for one person, two people and groups. Filter by occasion, people and style. |
+| **Poses** | 41 poses for one person, two people and groups. Filter by occasion, people and style. |
 | **Your poses** | Add a pose from your library, the camera, or another app. Use it again at any time. |
 | **3D outline** | Move into the outline. A mark shows the part to correct. Green means that all is correct. |
-| **Voice** | It speaks slowly, in English or Hindi. It says one thing at a time. |
+| **Voice** | English has three natural voices, a different one for each pose. Hindi uses the voice of your phone. It says one thing at a time. |
 | **Place scan** | Turn around once. The app reads the light, the background and the things around you. |
 | **8 types of photo** | One person, two people, group, child, pet, food, product, view. Each has its own rules. |
 | **Automatic settings** | It sets the light for the face and the shape for the pose. You can turn this off. |
 | **Full camera** | Night, video up to 4K, Pro with RAW, Moon, filters, QR codes, paper scanner. |
 | **Editor** | New background, looks, text, stickers, light and crop. It does not change your face. |
 | **Captured Real** | The app signs each photo. [Anyone can check](https://aayanrehman.github.io/real-photo-studio/verify/) that nobody changed it. |
+| **Real photo seal** | A gold seal for each photo that you took. Send it with the photo, or turn it off. |
 
 ## Your photos stay on your phone
 

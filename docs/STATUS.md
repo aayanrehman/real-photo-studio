@@ -20,12 +20,12 @@ Date: 2026-12-26
 - The live picture shows a 3D outline of the pose. Move into it. The outline becomes green when all is correct.
 - One yellow mark shows the part to correct.
 - "Next" goes to the next step.
-- 23 poses, and each has a photo: 16 for one person, 3 for two people, 4 for three or more. Three of them are selfies. Four show traditional Indian clothes.
+- 41 poses, and each has a photo: 25 for one person, 8 for two people, 8 for three or more. Three of them are selfies. Four show traditional Indian clothes.
 - Filter the poses: 1, 2 or 3+ people. Standing, walking, sitting, close together, selfie.
 - Each couple and group pose has its own spacing. The guide tells people to come together only when the pose needs it.
 - Only a selfie pose opens the front camera. All other poses open the back camera. If you change it, the app remembers it for that pose.
 - A selfie stays as you see it on the screen. It does not flip, also in other apps.
-- The guide has many sentences for each correction. It gives praise when you correct something. The voice changes with each pose, if the phone has more than one good voice. The voice speaks slowly, pauses between sentences, and finishes a sentence before the next one. Each finished step pops, and the phone gives a small tap. Green light runs around the picture before the photo. A new photo arrives with sparks.
+- The guide has many sentences for each correction. It gives praise when you correct something. English lines are recordings of three natural voices. The voice changes with each pose. The voice of the phone reads Hindi and new words. The voice speaks slowly, pauses between sentences, and finishes a sentence before the next one. Each finished step pops, and the phone gives a small tap. Green light runs around the picture before the photo. A new photo arrives with sparks.
 - Group: a ring on the person who must change. Food and pet: a gauge shows the angle of the phone. View: a line shows the horizon.
 - You can turn the outline and the marks off in the settings.
 - 15 new example photos show mixed people in New York street style. They are also the covers in Home, Ideas and Shoots.
@@ -41,6 +41,13 @@ Date: 2026-12-26
 - Speak in English or Hindi. Speak to you, or to a friend who holds the phone.
 - Your poses: add a pose from any picture with a clear face. The phone measures the depth and makes a real 3D outline. The first time, it downloads a 27 MB tool. The app keeps the outline, the arms, the face and the distance. You can rename and delete a pose. The poses stay on this phone. If you delete the app, they go too.
 - Show 19 ideas: poses, outfits, light, places, expression.
+
+**Real photo seal**
+- A gold seal falls on each new photo: "Real photo #12". Photos 1, 10, 25 and each 25 after that get more sparks.
+- The seal is only for photos that this app took. On Android, the photo must also have the Captured Real signature.
+- A shared copy can have the seal. One tap turns it on or off. The photo in the app does not change.
+- The iPhone version cannot sign a photo. There, the seal is only a picture.
+- Android has buttons for Instagram, WhatsApp, TikTok, Snapchat, Facebook, Threads, X, Messenger, Telegram, Pinterest, BeReal, ShareChat, Reddit, Discord and LinkedIn. It shows the ones on your phone. The iPhone shows its own share menu.
 
 **Suggestions: you decide**
 - **Off**: a usual camera.

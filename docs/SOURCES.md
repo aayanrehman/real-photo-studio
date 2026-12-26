@@ -16,6 +16,8 @@
 | [Lucide](https://lucide.dev), Android package by Composables | Icons (shadcn/ui uses the same set) | ISC |
 | [Roborazzi](https://github.com/takahirom/roborazzi), Robolectric | Draw screens in tests | Apache-2.0, MIT |
 | Anek Devanagari | Font (English and Hindi) | OFL (files in `design/licenses`) |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Made the recordings of the guide (voices af_heart, am_michael, bf_emma). The model is not in the app | Apache-2.0 |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Checks the recordings on GitHub. It is not in the app | MIT |
 
 ## In the iPhone version (`docs/iphone`)
 

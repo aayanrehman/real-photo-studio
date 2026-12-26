@@ -142,4 +142,23 @@ class EditsTest {
         assertEquals(ProSettings(), moonSettings(CameraLimits()))
         assertEquals(1, ProControl.SHUTTER.steps(CameraLimits()).size)
     }
+
+    @Test fun theSealIsOnlyOnTheCopy() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.filesDir, "1766700000000-portrait.jpg")
+        Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(40, 90, 160)) }.let { plain -> file.outputStream().use { plain.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+        val before = file.readBytes()
+        val copy = sealedCopy(context, PhotoItem(file), android.graphics.Typeface.DEFAULT_BOLD)
+        assertArrayEquals(before, file.readBytes())
+        assertEquals("portrait", copy.shotId)
+        val sealed = android.graphics.BitmapFactory.decodeFile(copy.file.path)
+        assertEquals(900 to 1200, sealed.width to sealed.height)
+        // The top is the photo. The corner has the gold of the seal.
+        assertTrue(Color.blue(sealed.getPixel(450, 100)) > 140)
+        val r = 900 * SEAL_SIZE / 2
+        val gold = sealed.getPixel((900 - 900 * SEAL_EDGE - r * 1.98f).toInt() + 3, (1200 - 900 * SEAL_EDGE - r).toInt())
+        assertTrue("$gold", Color.red(gold) > 200 && Color.blue(gold) < 190)
+    }
+
+    @Test fun roundNumbersGetALargerParty() = assertEquals(listOf(1, 10, 25, 50), (0..60).filter(::isRound))
 }
