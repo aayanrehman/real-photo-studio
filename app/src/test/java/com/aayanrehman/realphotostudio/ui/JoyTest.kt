@@ -76,12 +76,13 @@ class JoyTest {
         val shot = pack.shots.last()
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CameraTheme { ReviewScreen(listOf(art("s_walk"), art("s_brick"), art("s_shades")), 0, shot, pack, en, {}, {}, done = pack.shots.dropLast(1).mapTo(HashSet()) { it.id }) }
+            CameraTheme { ReviewScreen(listOf(art("s_walk"), art("s_brick"), art("s_shades")), 0, shot, pack, en, {}, {}, done = pack.shots.dropLast(1).mapTo(HashSet()) { it.id }, real = 25) }
         }
         waitFor(shot.title.of(en))
         record("reveal", 32)
         compose.onNodeWithText("That is the full set!").assertIsDisplayed()
         compose.onNodeWithContentDescription("4 of 4 photos").assertExists()
+        compose.onNodeWithText("Real photo #25").assertIsDisplayed()
     }
 
     @Test fun oneMorePhotoIsNotTheFullSet() {

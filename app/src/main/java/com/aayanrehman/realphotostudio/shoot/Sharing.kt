@@ -15,10 +15,21 @@ import androidx.core.graphics.drawable.toBitmap
 enum class SocialApp(val title: String, val packageName: String) {
     INSTAGRAM("Instagram", "com.instagram.android"),
     WHATSAPP("WhatsApp", "com.whatsapp"),
-    FACEBOOK("Facebook", "com.facebook.katana"),
+    TIKTOK("TikTok", "com.zhiliaoapp.musically"),
+    TIKTOK_ASIA("TikTok", "com.ss.android.ugc.trill"),
     SNAPCHAT("Snapchat", "com.snapchat.android"),
-    TELEGRAM("Telegram", "org.telegram.messenger"),
+    FACEBOOK("Facebook", "com.facebook.katana"),
+    THREADS("Threads", "com.instagram.barcelona"),
     X("X", "com.twitter.android"),
+    MESSENGER("Messenger", "com.facebook.orca"),
+    TELEGRAM("Telegram", "org.telegram.messenger"),
+    PINTEREST("Pinterest", "com.pinterest"),
+    BEREAL("BeReal", "com.bereal.ft"),
+    SHARECHAT("ShareChat", "in.mohalla.sharechat"),
+    REDDIT("Reddit", "com.reddit.frontpage"),
+    DISCORD("Discord", "com.discord"),
+    LINKEDIN("LinkedIn", "com.linkedin.android"),
+    WHATSAPP_BUSINESS("WA Business", "com.whatsapp.w4b"),
 }
 
 /** An app that is on this phone, with its own icon. */

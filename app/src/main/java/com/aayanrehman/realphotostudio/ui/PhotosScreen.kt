@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -156,6 +158,9 @@ fun ViewerScreen(
     onCheckProof: () -> Unit = {},
     /** Keeps the pose of this photo for the next time. */
     onPose: (PhotoItem) -> Unit = {},
+    /** The photos that go to other apps have the visible seal. */
+    seal: Boolean = false,
+    onSeal: (Boolean) -> Unit = {},
 ) {
     val pager = rememberPagerState(photos.indexOf(start).coerceAtLeast(0)) { photos.size }
     var confirm by remember { mutableStateOf<PhotoItem?>(null) }
@@ -195,6 +200,7 @@ fun ViewerScreen(
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (real) SealSwitch(seal, photo.takenAt, language) { onSeal(!seal) }
             targets.forEach { ShareButton(it) { onShare(photo, it.app) } }
             LabeledAction(Lucide.drawable.lucide_ic_share_2, language.pick("More", "और"), Modifier.width(76.dp)) { onShare(photo, null) }
         }
@@ -223,6 +229,19 @@ fun ViewerScreen(
                 TextButton({ confirm = null }) { Text(language.pick("Keep", "रखें"), style = MaterialTheme.typography.labelLarge) }
             },
         )
+    }
+}
+
+/** Turns the visible seal of the shared copy on or off. */
+@Composable
+private fun SealSwitch(on: Boolean, time: Long, language: Language, onClick: () -> Unit) {
+    Column(
+        Modifier.width(76.dp).heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).toggleable(on, role = Role.Switch) { onClick() },
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
+    ) {
+        SealMark(time, Modifier.size(42.dp).pops(on).alpha(if (on) 1f else 0.35f))
+        Text(if (on) language.pick("Seal on", "सील चालू") else language.pick("Seal off", "सील बंद"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -46,17 +47,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.Pack
+import com.aayanrehman.realphotostudio.shoot.SEAL_EDGE
+import com.aayanrehman.realphotostudio.shoot.SEAL_SIZE
 import com.aayanrehman.realphotostudio.shoot.Shot
 import com.aayanrehman.realphotostudio.shoot.Txt
+import com.aayanrehman.realphotostudio.shoot.isRound
 import com.composables.icons.lucide.R as Lucide
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.io.File
 import kotlinx.coroutines.launch
 
-/** The photo is sharp in the middle. The same photo, behind glass, fills the screen. [best] is the photo that the app prefers. */
+/** The photo is sharp in the middle. The same photo, behind glass, fills the screen. [best] is the photo that the app prefers. [real] is the number of this real photo. 0 shows no seal. */
 @Composable
-fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, language: Language, onRetake: () -> Unit, onKeep: (File) -> Unit, done: Set<String> = emptySet()) {
+fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, language: Language, onRetake: () -> Unit, onKeep: (File) -> Unit, done: Set<String> = emptySet(), real: Int = 0) {
     val glass = rememberHazeState()
     var selected by remember(photos) { mutableIntStateOf(best.coerceIn(photos.indices)) }
     val photo = photos[selected]
@@ -65,6 +69,9 @@ fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, languag
     var ready by remember(photos) { mutableStateOf(false) }
     val arrive = remember(photos) { Animatable(if (motionOn()) 0f else 1f) }
     val flash = remember(photos) { Animatable(if (motionOn()) 0.85f else 0f) }
+    var hit by remember(photos) { mutableStateOf(false) }
+    val shake = remember(photos) { Animatable(0f) }
+    LaunchedEffect(hit) { if (hit && motionOn()) { shake.snapTo(1f); shake.animateTo(0f, spring(0.3f, Spring.StiffnessMedium)) } }
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(ready) {
         if (!ready) return@LaunchedEffect
@@ -92,13 +99,27 @@ fun ReviewScreen(photos: List<File>, best: Int, shot: Shot, pack: Pack?, languag
                 val moving = Modifier.aspectRatio(3f / 4f).graphicsLayer {
                     scaleX = 0.8f + 0.2f * arrive.value
                     scaleY = scaleX
-                    rotationZ = -5f * (1f - arrive.value)
+                    rotationZ = -5f * (1f - arrive.value) + 0.6f * shake.value
+                    translationY = 5.dp.toPx() * shake.value
                 }
                 Box(moving.clip(PanelShape)) {
                     Photo(photo, shot.title.of(language), 2, ContentScale.Crop, Modifier.fillMaxSize()) { ready = true }
                     if (ready && flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
                 }
-                Sparks(ready, Modifier.fillMaxSize(), big = completes)
+                if (real > 0) {
+                    BoxWithConstraints(moving) {
+                        Seal(ready, photo.lastModified(), Modifier.align(Alignment.BottomEnd).padding(maxWidth * SEAL_EDGE).size(maxWidth * SEAL_SIZE)) { hit = true }
+                    }
+                }
+                Sparks(if (real > 0) hit else ready, Modifier.fillMaxSize(), big = completes || isRound(real))
+            }
+            if (real > 0) {
+                Text(
+                    language.pick("Real photo #$real", "असली फ़ोटो #$real"),
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp).pops(hit),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             if (photos.size > 1) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {

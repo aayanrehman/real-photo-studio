@@ -23,6 +23,8 @@ data class AppSettings(
     val friend: Boolean = false,
     /** Signs each new photo, so that anyone can check it. */
     val proof: Boolean = true,
+    /** Puts the visible seal on the photos that go to other apps. */
+    val seal: Boolean = true,
     val moonAlert: Boolean = false,
     val goldenAlert: Boolean = false,
     /** The frame and the marks on the live picture, in the Guided mode. */
@@ -59,6 +61,7 @@ fun SharedPreferences.readSettings(): AppSettings {
         openCamera = getBoolean("openCamera", usual.openCamera),
         friend = getBoolean("friend", usual.friend),
         proof = getBoolean("proof", usual.proof),
+        seal = getBoolean("seal", usual.seal),
         moonAlert = getBoolean("moonAlert", usual.moonAlert),
         goldenAlert = getBoolean("goldenAlert", usual.goldenAlert),
         stencil = getBoolean("stencil", usual.stencil),
@@ -84,6 +87,7 @@ fun SharedPreferences.writeSettings(settings: AppSettings) = edit()
     .putBoolean("openCamera", settings.openCamera)
     .putBoolean("friend", settings.friend)
     .putBoolean("proof", settings.proof)
+    .putBoolean("seal", settings.seal)
     .putBoolean("moonAlert", settings.moonAlert)
     .putBoolean("goldenAlert", settings.goldenAlert)
     .putBoolean("stencil", settings.stencil)

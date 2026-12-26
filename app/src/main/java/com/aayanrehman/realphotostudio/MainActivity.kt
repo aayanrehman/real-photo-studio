@@ -76,6 +76,7 @@ import com.aayanrehman.realphotostudio.shoot.TipMemory
 import com.aayanrehman.realphotostudio.shoot.applyEdits
 import com.aayanrehman.realphotostudio.shoot.installedApps
 import com.aayanrehman.realphotostudio.shoot.readSettings
+import com.aayanrehman.realphotostudio.shoot.sealedCopy
 import com.aayanrehman.realphotostudio.shoot.share
 import com.aayanrehman.realphotostudio.shoot.shareAsFile
 import com.aayanrehman.realphotostudio.shoot.writeSettings
@@ -489,7 +490,17 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
                 ViewerScreen(
                     store.photos, viewed, store.canExport, targets, language,
                     onBack = { viewing = null },
-                    onShare = { photo, app -> share(context, photo, app) },
+                    onShare = { photo, app ->
+                        scope.launch {
+                            val copy = if (!settings.seal || photo.isVideo) null else withContext(Dispatchers.IO) {
+                                // Only a photo with the signature of this camera gets the seal.
+                                try { if (signer.owns(photo.file)) sealedCopy(context, photo, titleFont(context)) else null } catch (_: IOException) { null }
+                            }
+                            share(context, copy ?: photo, app)
+                        }
+                    },
+                    seal = settings.seal,
+                    onSeal = { change(settings.copy(seal = it)) },
                     onEdit = {
                         viewing = it.file.name
                         editTool = EditTool.LOOK
@@ -527,7 +538,8 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
                     // Android can empty the folder for drafts when the app is closed.
                     val choices = taken?.takeIf { new -> new.files.all { it.exists() } }
                     if (choices != null) {
-                        ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, done = store.photos.mapTo(HashSet()) { it.shotId }, onKeep = { file ->
+                        ReviewScreen(choices.files, choices.best, shot, current.pack, language, onRetake = { taken = null }, done = store.photos.mapTo(HashSet()) { it.shotId }, real = if (settings.proof) prefs.getInt(REAL_COUNT, 0) + 1 else 0, onKeep = { file ->
+                            if (settings.proof) prefs.edit().putInt(REAL_COUNT, prefs.getInt(REAL_COUNT, 0) + 1).apply()
                             val photo = added(store.keep(file, shot.id), if (choices.joined && file == choices.files.first()) Source.JOINED else Source.CAPTURE)
                             taken = null
                             current.pack?.let { prefs.edit().putBoolean(startedKey(it), true).apply() }
@@ -715,6 +727,9 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
 private fun startedKey(pack: Pack) = "started-${pack.name}"
 
 /** Loads a photo that the app can edit. [longSide] limits the size, to keep the memory use safe. */
+/** The number of real photos that the user kept. */
+private const val REAL_COUNT = "realPhotos"
+
 private suspend fun loadBitmap(file: File, longSide: Int): Bitmap? = withContext(Dispatchers.IO) {
     try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->

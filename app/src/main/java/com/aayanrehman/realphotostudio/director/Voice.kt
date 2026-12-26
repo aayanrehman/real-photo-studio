@@ -23,12 +23,17 @@ fun goodVoices(all: List<VoiceFacts>, wanted: Locale): List<VoiceFacts> {
 fun nextVoice(voices: List<VoiceFacts>, last: String?): VoiceFacts? =
     if (voices.isEmpty()) null else voices[(voices.indexOfFirst { it.name == last } + 1) % voices.size]
 
-/** Speaks the cues with the voices of the phone. Each pose gets a different voice. */
-class Voice(context: Context, private val language: Language) : AutoCloseable {
+/**
+ * Speaks the cues. Each pose gets a different voice.
+ * English lines are recordings of a natural voice. The voice of the phone speaks Hindi, and each line that has no recording.
+ */
+class Voice(private val context: Context, private val language: Language) : AutoCloseable {
     private val memory = context.applicationContext.getSharedPreferences("voice", Context.MODE_PRIVATE)
     private var ready = false
     private var pending: String? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val player = RecordingPlayer(context.applicationContext, handler)
+    private var recorded: Recorded? = null
     private var speaking = false
     private var turn = 0
     private val next = Runnable {
@@ -40,6 +45,7 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
         get() = if (language == Language.HINDI) Locale.forLanguageTag("hi-IN") else Locale.getDefault().takeIf { it.language == "en" } ?: Locale.US
 
     init {
+        nextRecording()
         // The engine calls the listener later on the main thread, after the constructor.
         engine = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -53,7 +59,7 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
                     override fun onError(id: String?) = finished(id)
                     override fun onError(id: String?, errorCode: Int) = finished(id)
                 })
-                change()
+                try { nextSpeaker() } catch (_: RuntimeException) { /* The usual voice stays. */ }
                 pending?.let { say(it) }
             }
         }
@@ -61,8 +67,15 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
 
     /** The next pose starts with a different voice. A phone with one voice gets a small change of the tone. */
     fun change() {
+        nextRecording()
         if (!ready) return
         try { nextSpeaker() } catch (_: RuntimeException) { /* The usual voice stays. */ }
+    }
+
+    private fun nextRecording() {
+        if (language != Language.ENGLISH) return
+        recorded = nextRecorded(context, memory.getString("recorded", null))
+        recorded?.let { memory.edit().putString("recorded", it.name).apply() }
     }
 
     private fun nextSpeaker() {
@@ -82,13 +95,30 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
      * When more words come while it speaks, only the newest words count. [now] is for words that are wrong a moment later.
      */
     fun say(text: String, now: Boolean = false) {
-        if (!ready || (!now && speaking)) {
+        val voice = recorded
+        val parts = voice?.let { pieces(text, it.places.keys) }
+        if ((!ready && parts == null) || (!now && speaking)) {
             pending = text
             return
         }
         pending = null
         speaking = true
         turn++
+        handler.removeCallbacks(next)
+        if (voice != null && parts != null) {
+            val mine = turn
+            if (ready) engine.stop()
+            player.play(voice, parts) { good -> if (mine == turn && speaking) { handler.removeCallbacks(next); if (good || !ready) handler.postDelayed(next, REST_MS) else read(text) } }
+            // A sound that never ends must not stop the guide.
+            handler.postDelayed(next, 6_000L + text.length * 140L)
+        } else {
+            player.stop()
+            read(text)
+        }
+    }
+
+    /** The voice of the phone. */
+    private fun read(text: String) {
         val parts = phrases(text)
         parts.forEachIndexed { index, part ->
             if (index > 0) engine.playSilentUtterance(BREATH_MS, TextToSpeech.QUEUE_ADD, "pause")
@@ -112,10 +142,13 @@ class Voice(context: Context, private val language: Language) : AutoCloseable {
         pending = null
         speaking = false
         handler.removeCallbacks(next)
+        turn++
+        player.stop()
         engine.stop()
     }
 
     override fun close() {
+        player.stop()
         handler.removeCallbacksAndMessages(null)
         engine.shutdown()
     }

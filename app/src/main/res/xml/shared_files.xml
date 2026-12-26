@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The user can share only the photos folder. -->
+<!-- The user can share only the photos, and their copies with the seal. -->
 <paths>
     <files-path name="photos" path="photos/" />
+    <cache-path name="stamped" path="stamped/" />
 </paths>

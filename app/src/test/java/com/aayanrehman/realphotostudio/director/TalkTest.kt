@@ -78,6 +78,14 @@ class TalkTest {
         assertEquals(1, (0..9).map { talk.line(say(Cue.HOLD, it), food).en() }.toSet().size)
     }
 
+    @Test fun theRecordingsFitTheWords() {
+        val known = setOf("Good.", "Good. Now your body.", "Turn a little", "Stand here")
+        assertEquals(listOf("Good. Now your body.", "Turn a little"), pieces("Good. Now your body. Turn a little", known))
+        assertEquals(listOf("Good.", "Stand here"), pieces("Good.  Stand here", known))
+        // One word without a recording: the voice of the phone reads all of it.
+        assertEquals(null, pieces("Good. Stand there", known))
+    }
+
     @Test fun theVoiceBreathesBetweenSentences() {
         assertEquals(listOf("Good.", "Now turn a little.", "Hold it"), phrases("Good. Now turn a little. Hold it"))
         assertEquals(listOf("बढ़िया।", "अब मुड़िए"), phrases("बढ़िया। अब मुड़िए"))

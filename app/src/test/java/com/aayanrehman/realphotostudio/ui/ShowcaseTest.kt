@@ -73,6 +73,7 @@ import com.aayanrehman.realphotostudio.shoot.Txt
 import com.aayanrehman.realphotostudio.shoot.copyShot
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -525,11 +526,14 @@ class ShowcaseTest {
     @Test fun photosEmpty() = tabs("photos-empty", Tab.PHOTOS) { PhotosScreen(emptyList(), en, {}, {}) }
 
     @Test fun viewer() {
+        var sealed = true
         val all = library()
-        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}, isReal = { it == all[1].file }) } }
+        compose.setContent { CameraTheme { ViewerScreen(all, all[1], true, SocialApp.entries.map { ShareTarget(it, null) }, en, {}, { _, _ -> }, {}, {}, {}, isReal = { it == all[1].file }, seal = true, onSeal = { sealed = it }) } }
         waitForPhoto("Traditional")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Captured Real")).fetchSemanticsNodes().isNotEmpty() }
         shoot("viewer")
+        compose.onNodeWithText("Seal on").performClick()
+        assertTrue(!sealed)
         compose.onNodeWithText("Captured Real").performClick()
         compose.onNodeWithText("Send as a file").assertExists()
     }
