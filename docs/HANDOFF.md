@@ -97,3 +97,9 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 - It is in `docs/iphone`. It has no build step. GitHub Pages shows it at `/iphone/`. `js/brain.js` has the guide rules from Android, and `js/guides.js` has the poses. Change both when Android changes.
 - When you replace a file in `vendor/`, give it a new path. Files there stay in the cache.
 - Not tested on a real iPhone. Test first: camera start, change of the camera, Save, voice, add a pose. The largest risk is memory when the user adds a pose.
+
+## iPhone version
+
+- The web app is in `docs/iphone`. It has no build step. `js/brain.js` has the guide rules from Android, and `js/guides.js` has the poses. Change both when Android changes.
+- When you replace a file in `vendor/`, give it a new path. Files there stay in the cache of the phone.
+- Not tested on a real iPhone. Test first: camera start, camera change, Save, voice, add a pose. The largest risk is the memory when the user adds a pose.

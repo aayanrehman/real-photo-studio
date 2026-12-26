@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/aayanrehman/real-photo-studio/releases/latest"><img src="https://img.shields.io/badge/Get_the_Android_app-181208?style=for-the-badge&logo=android&logoColor=FFB938" alt="Get the Android app"></a>
+  <a href="https://aayanrehman.github.io/real-photo-studio/iphone/"><img src="https://img.shields.io/badge/Try_it_on_iPhone-181208?style=for-the-badge&logo=apple&logoColor=FFB938" alt="Try it on iPhone"></a>
   <a href="https://aayanrehman.github.io/real-photo-studio/iphone/"><img src="https://img.shields.io/badge/Open_on_iPhone-181208?style=for-the-badge&logo=apple&logoColor=FFB938" alt="Open on iPhone"></a>
   <a href="https://aayanrehman.github.io/real-photo-studio/"><img src="https://img.shields.io/badge/See_it_in_your_browser-FFB938?style=for-the-badge" alt="See it in your browser"></a>
 </p>
@@ -70,6 +71,16 @@ Each pose has a photo, a 3D outline, and its own steps for the place, the body, 
 The phone reads the picture and does all the work. The app does not send your photos to a server. You decide when to share one.
 
 ## Install
+
+### iPhone (first test version)
+
+1. Open [this page](https://aayanrehman.github.io/real-photo-studio/iphone/) in Safari.
+2. Tap Share, then **Add to Home Screen**.
+3. Open it from the Home Screen.
+
+It has the poses, the guided camera, the voice and your own poses. The other features are only in the Android app now.
+
+### Android
 
 1. Open the [newest release](https://github.com/aayanrehman/real-photo-studio/releases/latest) on your Android phone.
 2. Download `real-photo-studio.apk`. For an old 32-bit phone, use `real-photo-studio-old-phones.apk`.
