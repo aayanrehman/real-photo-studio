@@ -1,6 +1,6 @@
 # Status
 
-Date: 2026-12-26
+Date: 2026-12-27. Newest Android build: 30.
 
 ## The app can
 

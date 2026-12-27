@@ -1,13 +1,13 @@
 # Start here in a new session
 
 
-## Now (2026-12-26)
+## Now (2026-12-27)
 
-1. Android: branch `qa/social` has the next build (it contains `qa/shape`). It adds 18 poses, recorded voices, the real photo seal and more apps to share with. Release it only when the owner says "send". Own poses get a real 3D outline, and only selfie poses open the front camera. All checks passed, also on the virtual phone (GitHub run 51938122406, 2nd try; the first try stopped when it packed the app, cause unknown). The 3D shape took 19 seconds there. The speed on a real phone is not known. The user must see the outline and say "send". Then merge `qa/shape` to `main`. That is a public release. Then check the links, and email them to the tester in the same thread.
+1. Android: build 30 is public (18 more poses, recorded voices, real photo seal, more apps to share with, exact 3D outline of own poses). All tests passed on the virtual phone. The tester got the links by email on 2026-12-27. Wait for the answer. The 3D shape takes about 20 seconds on the virtual phone. The speed on a real phone is not known. Release the next build only when the owner says "send". The main folder can have changes of a different agent (agy) in `Voice.kt`, `TalkTest.kt` and the manifest, from before build 30. They are not in the release. Ask the owner before you use or remove them.
 2. iPhone: the web app, with the same new features, is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
 3. The name is open. The owner likes the feel of "Asli": a wide social app where things are real, against the wrong use of AI. The tester got a new list by email on 2026-12-26: Asli, Asliyat, Sachmuch, Hubahu, Sabut, Realsies, Unfaked, Ungenerated, Humanmade, Wasthere, Swearsies. Trademarks and domains are not checked. After the choice, change the app label, the share text, the README, the website and the pictures.
 4. The smeared photo from the tester: we never saw it. Ask for it again.
-5. After the release: make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
+5. Make `docs/readme/poses.jpg` again. It shows the old outline. The repository has no LICENSE file. Ask the user which one.
 
 ## iPhone: photos, profile, settings
 
