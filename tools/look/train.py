@@ -121,7 +121,7 @@ def data(limit):
                 fx, fy, fh = (b.origin_x + b.width / 2 - x0) / cw, (b.origin_y + b.height / 2 - y0) / ch, b.height / ch * 1.1
                 if not (0 < fx < 1 and 0 < fy < 1) or fh < .04: continue
                 near += 1; close = np.maximum(close, np.exp(-(((gx - fx) * .75 / fh / .85) ** 2 + ((gy - fy) / fh / 1.15) ** 2) * 1.1))
-            xs.append(small.reshape(H, 4, W, 4, 3).mean((1, 3)).round().astype(np.uint8)); cs.append(close); who.append(it['photographer_username']); count.append(near)
+            xs.append(small.reshape(H, 4, W, 4, 3).mean((1, 3)).round().astype(np.uint8)); cs.append(close.astype(np.float32)); who.append(it['photographer_username']); count.append(near)
             if len(xs) % 2000 == 0: print(len(xs), flush=True)
     names = {n: i for i, n in enumerate(sorted(set(who)))}
     d = np.stack(xs), np.stack(cs), np.array([names[n] for n in who]), np.array(count)
@@ -158,7 +158,7 @@ def main(limit, minutes):
         # A small price for each change, so that the model changes nothing without a reason.
         loss = error(grade(have, close, p), goal, close).mean() + .002 * p.abs().sum(1).mean()
         optimizer.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.); optimizer.step(); step += 1
-        if step % 1500 == 0:
+        if step % (1500 if minutes > 2 else 50) == 0:
             now = score(model).mean().item() * 255
             print(f'{step} {time.time() - start:.0f}s train {loss.item() * 255:.2f} test {now:.2f}', flush=True)
             if now < top: top = now; best.load_state_dict(model.state_dict())
