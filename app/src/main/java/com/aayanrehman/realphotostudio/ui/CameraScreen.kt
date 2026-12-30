@@ -140,6 +140,7 @@ import android.location.LocationManager
 import android.media.MediaActionSound
 import android.util.Range
 import android.util.Rational
+import android.util.Log
 import android.view.Surface
 import android.view.View
 import androidx.activity.compose.LocalActivity
@@ -167,6 +168,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -188,6 +191,7 @@ private const val GROUP_BURST = 6
 private const val HOLD_BURST = 30
 private const val MOON_BURST = 20
 private const val NIGHT_BURST = 6
+private val PEOPLE = setOf(Subject.PERSON, Subject.COUPLE, Subject.GROUP)
 /** The automatic light does these in small steps, so it needs no card. */
 private val LIGHT_TIPS = setOf(TipKind.DARKER, TipKind.BRIGHTER)
 
@@ -342,6 +346,8 @@ private fun LiveCamera(
     var analysisNow by remember { mutableStateOf<ImageAnalysis?>(null) }
     val click = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
     DisposableEffect(click) { onDispose { click.release() } }
+    val beep = remember { Beep() }
+    DisposableEffect(beep) { onDispose { beep.close() } }
     val motion = remember { Motion(context) }
     DisposableEffect(motion) { onDispose { motion.close() } }
     var director by remember { mutableStateOf<Guidance?>(null) }
@@ -350,24 +356,46 @@ private fun LiveCamera(
     var tip by remember(mode) { mutableStateOf<Tip?>(null) }
     /** The last automatic change, with the settings before it. */
     var changed by remember(mode) { mutableStateOf<Pair<Tip, CameraSettings>?>(null) }
-    /** What the app changed alone a moment ago. */
-    var note by remember { mutableStateOf<Txt?>(null) }
-    LaunchedEffect(note) {
-        if (note != null) {
-            delay(2_400)
-            note = null
-        }
+    /** What the app changed before this photo. The screen shows each change with its movement. */
+    var tuned by remember(mode) { mutableStateOf(emptyList<Tuned>()) }
+    var tunedAt by remember { mutableLongStateOf(0L) }
+    var tunedId by remember { mutableIntStateOf(0) }
+    fun tune(kind: TuneKind, from: Float, to: Float, why: Txt) {
+        val now = SystemClock.elapsedRealtime()
+        // The light moves in small steps. Together they are one change.
+        val same = kind == TuneKind.LIGHT && tuned.lastOrNull()?.kind == kind && now - tunedAt < 2_000
+        tunedAt = now
+        tuned = tuned.with(kind, from, to, why, tunedId++, same)
+        Log.i("Tune", "$kind $from to $to")
     }
+    /** The live light graph, for the first moments of the camera. */
+    var bars by remember { mutableStateOf<List<Float>?>(null) }
+    var allGood by remember { mutableStateOf(false) }
+    /** The app changed the zoom, so the picture moves slowly to it. A zoom by the user is immediate. */
+    var glide by remember { mutableStateOf<Float?>(null) }
+    var zoomByHand by remember(shot.id, mode) { mutableStateOf(false) }
     /** The user moved the brightness. The app then leaves it alone until the camera starts again. */
     var lightByHand by remember { mutableStateOf(false) }
     /** The app selected the shape for the pose. A shape from the user stays. */
     var autoShape by remember { mutableStateOf(false) }
-    LaunchedEffect(shot.id, mode, app.tips) {
+    /** The pose that already has its shape. A new start of the camera must not remove a shape from the user. */
+    var shapedFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(shot.id, mode, app.tips, camera != null) {
+        if (mode == CameraMode.GUIDED) {
+            if (camera == null || shapedFor == shot.id) return@LaunchedEffect
+            // The live picture comes first, so that the user sees the change.
+            delay(1_100)
+            shapedFor = shot.id
+        } else {
+            shapedFor = null
+        }
         val wanted = if (mode == CameraMode.GUIDED && app.tips == TipMode.AUTO) shapeFor(shot.spec) else if (mode == CameraMode.PHOTO && autoShape) PhotoShape.USUAL else return@LaunchedEffect
         autoShape = mode == CameraMode.GUIDED
         if (wanted != settings.shape) {
+            if (mode == CameraMode.GUIDED) {
+                tune(TuneKind.SHAPE, settings.shape.ordinal.toFloat(), wanted.ordinal.toFloat(), if (wanted == PhotoShape.TALL) Txt("Room for the whole body", "पूरे शरीर के लिए जगह") else Txt("The best shape for this pose", "इस पोज़ के लिए सही आकार"))
+            }
             settings = settings.copy(shape = wanted)
-            if (mode == CameraMode.GUIDED) note = Txt("Auto: ${wanted.title} for this pose", "ऑटो: इस पोज़ के लिए ${wanted.title}")
         }
     }
     LaunchedEffect(app.tips) {
@@ -603,10 +631,51 @@ private fun LiveCamera(
         }
     }
 
+    /** Shows on the screen what a tip changed. */
+    fun showChanges(before: CameraSettings, why: Txt) {
+        val now = settings
+        if (now.exposure != before.exposure) tune(TuneKind.LIGHT, before.exposure * limits.exposureStep, now.exposure * limits.exposureStep, why)
+        if (now.shape != before.shape) tune(TuneKind.SHAPE, before.shape.ordinal.toFloat(), now.shape.ordinal.toFloat(), why)
+        if (now.flash != before.flash) tune(TuneKind.FLASH, 0f, 1f, why)
+        if (now.look != before.look) tune(TuneKind.COLOR, 0f, 1f, Txt("The colors were flat", "रंग फीके थे"))
+        if (now.zoom != before.zoom) {
+            glide = before.zoom
+            tune(TuneKind.ZOOM, before.zoom, now.zoom, why)
+        }
+    }
+
+    fun undo(kind: TuneKind) {
+        tuned = tuned.filter { it.kind != kind }
+        changed = null
+        when (kind) {
+            TuneKind.LIGHT -> {
+                lightByHand = true
+                settings = settings.copy(exposure = 0)
+            }
+            TuneKind.ZOOM -> {
+                zoomByHand = true
+                glide = settings.zoom
+                settings = settings.copy(zoom = 1f.coerceIn(limits.zoom))
+                listOf(TipKind.ZOOM, TipKind.CLOSER).forEach { picker.finish(it) }
+            }
+            TuneKind.SHAPE -> {
+                autoShape = false
+                settings = settings.copy(shape = PhotoShape.USUAL)
+                picker.finish(TipKind.TALL)
+            }
+            TuneKind.FLASH -> {
+                settings = settings.copy(flash = Flash.OFF)
+                picker.finish(TipKind.FLASH)
+            }
+            TuneKind.COLOR -> settings = settings.copy(look = Look.REAL)
+        }
+    }
+
     fun useTip(new: Tip, autoApplied: Boolean = false) {
         val before = settings
         val apply = new.apply
         if (apply != null) settings = apply(settings)
+        if (mode == CameraMode.PHOTO) showChanges(before, new.reason)
         picker.finish(new.kind, accepted = true, nowMs = SystemClock.elapsedRealtime(), ev = sceneEv(meter.now?.ev, before.exposure, limits))
         tip = null
         if (apply != null && autoApplied) changed = new to before else memory.answer(new.kind.name, accepted = true)
@@ -615,7 +684,9 @@ private fun LiveCamera(
     fun applyTipOption(option: TipOption) {
         val current = tip ?: return
         val beforeExposure = settings.exposure
+        val before = settings
         option.apply?.let { settings = it(settings) }
+        if (mode == CameraMode.PHOTO) showChanges(before, current.reason)
         val kind = option.kind ?: current.kind
         val ev = sceneEv(meter.now?.ev, beforeExposure, limits)
         picker.finish(kind, accepted = true, nowMs = SystemClock.elapsedRealtime(), ev = ev)
@@ -693,9 +764,12 @@ private fun LiveCamera(
             return
         }
         if (settings.timer == 0) return fire()
+        voice.stop()
         timer = scope.launch {
             for (second in settings.timer downTo 1) {
                 countdown = second
+                if (currentApp.sound) beep.play(last = second <= 3)
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 delay(1_000)
             }
             countdown = 0
@@ -772,20 +846,58 @@ private fun LiveCamera(
             ))
         val autoLight = AutoLight()
         fun adjustLight(reading: FrameReading) {
-            if (!active || taking || lightByHand || settings.locked || settings.flash == Flash.ON || currentScan != null || currentApp.tips != TipMode.AUTO) return
+            if (!active || taking || countdown > 0 || lightByHand || settings.locked || settings.flash == Flash.ON || currentScan != null || currentApp.tips != TipMode.AUTO) return
             val next = autoLight.update(reading.light, sceneEv(reading.light.ev, settings.exposure, limits), settings.exposure, limits, SystemClock.elapsedRealtime())
             if (next == settings.exposure) return
-            note = if (next > settings.exposure) Txt("Auto: brighter", "ऑटो: रोशनी ज़्यादा") else Txt("Auto: darker", "ऑटो: रोशनी कम")
+            val why = when {
+                next > settings.exposure && next > 0 -> Txt("The light is behind you", "रोशनी आपके पीछे है")
+                next < settings.exposure && next < 0 -> Txt("Your face was too bright", "चेहरे पर रोशनी ज़्यादा थी")
+                else -> Txt("The light changed", "रोशनी बदल गई")
+            }
+            tune(TuneKind.LIGHT, settings.exposure * limits.exposureStep, next * limits.exposureStep, why)
             settings = settings.copy(exposure = next)
         }
+        var firstLook = 0L
+        fun showLook(reading: FrameReading) {
+            if (!active || firstLook < 0) return
+            val now = SystemClock.elapsedRealtime()
+            if (firstLook == 0L) firstLook = now
+            when {
+                currentApp.tips != TipMode.AUTO || taking || currentScan != null || tunedAt > firstLook || now - firstLook > 3_800 -> {
+                    bars = null
+                    allGood = false
+                    firstLook = -1
+                }
+                now - firstLook < 2_000 -> bars = reading.light.bars.ifEmpty { null }
+                else -> {
+                    bars = null
+                    allGood = tip == null
+                }
+            }
+        }
+        var smallSince = 0L
+        fun guideZoom(reading: FrameReading) {
+            val now = SystemClock.elapsedRealtime()
+            val wanted = if (taking || useFront || zoomByHand || settings.locked || currentApp.tips != TipMode.AUTO || state.holdProgress > 0f || shot.spec.subject !in PEOPLE || now - tunedAt < 2_700) null
+            else poseZoom(reading, shot.spec, settings.zoom, limits)
+            if (wanted == null) smallSince = 0L else if (smallSince == 0L) smallSince = now
+            if (wanted == null || now - smallSince < 900) return
+            smallSince = 0L
+            glide = settings.zoom
+            tune(TuneKind.ZOOM, settings.zoom, wanted, if (wanted > settings.zoom) Txt("You look small in the frame", "आप फ़्रेम में छोटे दिख रहे हैं") else Txt("You are close now", "अब आप पास हैं"))
+            settings = settings.copy(zoom = wanted)
+        }
         fun offerTip(raw: FrameReading) {
+            if (mode == CameraMode.PHOTO) showLook(raw)
             if (mode == CameraMode.PHOTO) adjustLight(raw)
-            if (!active || taking || changed != null || currentScan != null) return
+            // During the timer the picture stays the same.
+            if (!active || taking || countdown > 0 || changed != null || currentScan != null) return
             val reading = complete(raw)
             last = reading
             val ev = sceneEv(meter.now?.ev, settings.exposure, limits)
             val found = picker.update(findTip(mode, reading, settings, limits, meter.now, motion.still, if (currentApp.tips == TipMode.AUTO) picker.done + LIGHT_TIPS else picker.done, sideways), SystemClock.elapsedRealtime(), ev)
-            if (found?.apply != null && currentApp.tips == TipMode.AUTO) useTip(found, autoApplied = true) else tip = found
+            // The color is an edit, so the user always decides.
+            if (found?.apply != null && currentApp.tips == TipMode.AUTO && found.kind != TipKind.COLOR) useTip(found, autoApplied = true) else tip = found
         }
         val analysis = ImageAnalysis.Builder().setResolutionSelector(FourByThree).setTargetRotation(level.rotation).build()
         analysisNow = analysis
@@ -836,8 +948,10 @@ private fun LiveCamera(
                     } else {
                         val full = complete(reading)
                         last = full
+                        showLook(full)
                         adjustLight(full)
                         state = guide.update(full, now)
+                        guideZoom(full)
                         if (state.speak) {
                             val words = talk.spoken(state, full, shot.spec, pose, currentApp.friend, currentApp.autoPhoto && shot.spec.subject.takesItself)
                             if (settings.voice) voice.say(words.of(language))
@@ -882,6 +996,9 @@ private fun LiveCamera(
             provider.unbindAll()
             val bound = provider.bindToLifecycle(owner, selector, *useCases)
             limits = readLimits(bound)
+            glide = null
+            // The camera starts with its usual light and zoom.
+            tuned = tuned.filter { it.kind != TuneKind.LIGHT && it.kind != TuneKind.ZOOM }
             settings = settings.copy(
                 zoom = if (mode == CameraMode.MOON) limits.zoom.endInclusive.coerceAtMost(10f) else 1f.coerceIn(limits.zoom),
                 locked = false,
@@ -912,6 +1029,8 @@ private fun LiveCamera(
             problem = language.pick("The camera did not start.", "कैमरा शुरू नहीं हुआ।")
         } finally {
             active = false
+            bars = null
+            allGood = false
             code = null
             tip = null
             camera = null
@@ -993,7 +1112,13 @@ private fun LiveCamera(
     }
 
     // Each effect sends one value to the camera when that value changes.
-    LaunchedEffect(camera, settings.zoom) { camera?.cameraControl?.setZoomRatio(settings.zoom.coerceIn(limits.zoom)) }
+    LaunchedEffect(camera, settings.zoom) {
+        val control = camera?.cameraControl ?: return@LaunchedEffect
+        val to = settings.zoom.coerceIn(limits.zoom)
+        val from = glide
+        glide = null
+        if (from == null) control.setZoomRatio(to) else animate(from.coerceIn(limits.zoom), to, animationSpec = tween(900)) { value, _ -> control.setZoomRatio(value) }
+    }
     LaunchedEffect(camera, settings.exposure) {
         if (settings.exposure in limits.exposure) camera?.cameraControl?.setExposureCompensationIndex(settings.exposure)
     }
@@ -1053,8 +1178,12 @@ private fun LiveCamera(
         recording = recording?.let { RecordingState(seconds, paused) },
         code = code,
         busy = busy,
-        note = note?.of(language),
-        tip = changed?.first ?: tip.takeIf { code == null },
+        bars = bars.takeIf { camera != null },
+        allGood = allGood,
+        tuned = tuned,
+        onUndo = ::undo,
+        // In the photo mode the sign shows an automatic change. The other modes use the card.
+        tip = if (changed != null) changed?.first.takeIf { mode != CameraMode.PHOTO } else tip.takeIf { code == null },
         tipDone = changed != null,
         friend = app.friend,
         place = place.takeIf { placing },
@@ -1145,6 +1274,20 @@ private fun LiveCamera(
             // Ask for the microphone again when the user turns the sound on.
             if (it.mic && !settings.mic && !micGranted) micAsked = false
             if (it.exposure != settings.exposure) lightByHand = true
+            if (it.zoom != settings.zoom) {
+                zoomByHand = true
+                picker.finish(TipKind.ZOOM)
+            }
+            // The sign shows only what the app changed.
+            tuned = tuned.filter { one ->
+                when (one.kind) {
+                    TuneKind.LIGHT -> it.exposure == settings.exposure
+                    TuneKind.ZOOM -> it.zoom == settings.zoom
+                    TuneKind.SHAPE -> it.shape == settings.shape
+                    TuneKind.FLASH -> it.flash == settings.flash
+                    TuneKind.COLOR -> it.look == settings.look
+                }
+            }
             if (it.shape != settings.shape) {
                 autoShape = false
                 picker.finish(TipKind.TALL)

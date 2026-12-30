@@ -14,11 +14,14 @@ import com.aayanrehman.realphotostudio.director.lightToRemove
 import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.nextCue
 import com.aayanrehman.realphotostudio.director.people
+import com.aayanrehman.realphotostudio.shoot.Look
 import com.aayanrehman.realphotostudio.shoot.Shots
 import com.aayanrehman.realphotostudio.shoot.Txt
+import com.aayanrehman.realphotostudio.director.ShotSpec
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-enum class TipKind { TOGETHER, EYES, ANGLE, CLOSER, STRAIGHT, LIGHT_BEHIND, LESS_LIGHT, MESS, DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE }
+enum class TipKind { TOGETHER, EYES, ANGLE, CLOSER, STRAIGHT, LIGHT_BEHIND, LESS_LIGHT, MESS, DARKER, BRIGHTER, FLASH, ZOOM, TALL, SCENE, COLOR }
 
 /** An extra action on a tip card when there is more than one useful choice. */
 data class TipOption(val label: Txt, val apply: ((CameraSettings) -> CameraSettings)?, val kind: TipKind? = null)
@@ -101,8 +104,40 @@ fun findTip(
             Txt("The face is small. Zoom keeps its shape.", "चेहरा छोटा है। ज़ूम में वह असली जैसा रहता है।"),
         ) { it.copy(zoom = 2f) }
 
+        // This one comes last, and always asks. It is an edit, so the photo loses its seal.
+        TipKind.COLOR !in done && settings.look == Look.REAL && !reading.around.nightMode && light.frame > 60f && (light.color ?: 1f) in 0.045f..0.12f -> Tip(
+            TipKind.COLOR, Txt("Richer color?", "रंग निखारें?"),
+            Txt("The colors look flat. An edited photo has no real photo seal.", "रंग फीके हैं। बदली हुई फ़ोटो पर असली वाली मुहर नहीं लगती।"),
+        ) { it.copy(look = Look.RICH) }
+
         else -> null
     }
+}
+
+/**
+ * The zoom that gives the person the size of the pose, or null when no change is good.
+ * A person who is much too far away must come closer: a large zoom makes the photo weak.
+ */
+fun poseZoom(reading: FrameReading, spec: ShotSpec, zoom: Float, limits: CameraLimits): Float? {
+    val people = reading.people()
+    val face = people.firstOrNull() ?: return null
+    val low = spec.faceHeight.start
+    val high = spec.faceHeight.endInclusive
+    fun inside(new: Float): Boolean {
+        val part = new / zoom
+        val feet = listOfNotNull(reading.body?.leftAnkle, reading.body?.rightAnkle).maxOfOrNull { it.y }
+        if (feet != null && spec.fullBody && 0.5f + (feet - 0.5f) * part > 0.96f) return false
+        return people.all {
+            val x = 0.5f + (it.centerX - 0.5f) * part
+            val y = 0.5f + (it.centerY - 0.5f) * part
+            x - it.width * part / 2 > 0.03f && x + it.width * part / 2 < 0.97f && y - it.height * part * 0.75f > 0.02f && y in spec.faceCenterY
+        }
+    }
+    fun round(value: Float) = (value * 10).roundToInt() / 10f
+    if (zoom > 1f && (face.height > high || !inside(zoom))) return round(zoom * minOf(0.8f, (low + high) / 2 / face.height)).coerceAtLeast(1f)
+    if (face.height >= low) return null
+    val wanted = round(zoom * low * 1.2f / face.height).coerceIn(1f, minOf(2f, limits.zoom.endInclusive))
+    return wanted.takeIf { it / zoom >= 1.15f && face.height * it / zoom >= low && inside(it) }
 }
 
 /** Tips for groups, children, animals, food, products and views. They use the same rules as the Guided mode. */

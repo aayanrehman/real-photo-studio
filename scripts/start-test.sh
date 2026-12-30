@@ -66,7 +66,9 @@ check "1-first-screen" 8
 for permission in CAMERA RECORD_AUDIO; do adb shell pm grant $APP android.permission.$permission; done
 
 adb shell am start -W -a android.media.action.STILL_IMAGE_CAMERA -n "$APP/.MainActivity" > /dev/null
-check "2-photo" 25
+sleep 6
+look "2-assistant"
+check "2-photo" 19
 BACK=$(camera_now)
 adb shell input keyevent KEYCODE_VOLUME_UP
 check "3-photo-taken" 10
@@ -129,6 +131,18 @@ tap "From above"
 tap "Guide me"
 check "8-front-camera" 12
 lens front
+
+# The assistant shows its work before the photo. A full-length pose gets the tall shape.
+restart
+tap "Find my pose"
+adb logcat -b main -c || true
+tap "Coffee run"
+tap "Guide me"
+sleep 3
+for shot in a b c d; do look "14-assistant-$shot"; sleep 1; done
+check "14-assistant-end" 5
+adb logcat -d -s Tune | tail -n 8
+adb logcat -d -s Tune | grep -q "SHAPE 0.0 to 1.0" || { echo "Wrong shape: the assistant did nothing"; exit 1; }
 
 adb shell am start -W -a android.media.action.VIDEO_CAMERA -n "$APP/.MainActivity" > /dev/null
 check "9-video" 10

@@ -2,7 +2,11 @@ package com.aayanrehman.realphotostudio.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -200,8 +204,14 @@ fun CameraContent(
     code: String? = null,
     /** What the app does now, for example during a burst. */
     busy: String? = null,
-    /** What the app changed alone a moment ago. */
-    note: String? = null,
+    /** The live light graph, while the app reads the place. */
+    bars: List<Float>? = null,
+    /** The app read the place, and no change was necessary. */
+    allGood: Boolean = false,
+    /** What the app changed before this photo. */
+    tuned: List<Tuned> = emptyList(),
+    startWithTuned: Boolean = false,
+    onUndo: (TuneKind) -> Unit = {},
     tip: Tip? = null,
     /** True when the app already used the tip. The user can then undo it. */
     tipDone: Boolean = false,
@@ -286,6 +296,7 @@ fun CameraContent(
         Box(Modifier.align(Alignment.TopCenter).offset(y = previewTop).size(previewWidth, previewHeight).clip(PanelShape)) {
             viewfinder(Modifier.fillMaxSize().hazeSource(glass))
             TouchLayer(settings, limits, onSettings, onFocus, onLock, onFlip = { if (canSwitch) onSwitch() })
+            if (bars != null) Sweep()
             if (settings.grid && mode != CameraMode.GUIDED) Grid()
             if (app.level && tilt != null && mode != CameraMode.GUIDED) LevelLine(tilt)
             if (tall) {
@@ -331,16 +342,14 @@ fun CameraContent(
                 // The example picture is in the corner on the right.
                 val lockPlace = if (guide != null || reference != null) Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 68.dp) else Modifier.align(Alignment.TopEnd).padding(12.dp)
                 if (settings.locked && scan == null && busy == null) LockChip(language, glass, lockPlace)
-                if (note != null && scan == null && busy == null) NoteChip(note, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = if (dark || settings.locked) 68.dp else 12.dp))
+                if (scan == null && busy == null && idea == null && countdown == 0 && recording == null && !more && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
+                    val below = if (dark || (settings.locked && (guide != null || reference != null))) 68.dp else 12.dp
+                    TuneSign(bars, allGood, tuned, language, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = below, end = if (guide != null || reference != null) 102.dp else 12.dp), startWithTuned, onUndo)
+                }
                 if (idea != null && scan == null) {
                     QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
                 }
-                if (countdown > 0) {
-                    Text(
-                        "$countdown", Modifier.align(Alignment.Center).semantics { liveRegion = LiveRegionMode.Assertive },
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 120.sp, lineHeight = 130.sp), color = Color.White,
-                    )
-                }
+                if (countdown > 0) Countdown(countdown, settings.timer, Modifier.align(Alignment.Center))
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
                     Arrangement.spacedBy(10.dp),
@@ -386,6 +395,7 @@ fun CameraContent(
             }
             ShutterRow(
                 mode, shot.spec.subject.takesItself, state.holdProgress, recording, language, lastPhoto, canSwitch, autoPhoto, onAutoPhoto,
+                settings.timer, countdown > 0, { onSettings(settings.copy(timer = it)) },
                 if (tall) Modifier.height(112.dp) else Modifier.weight(1f), onShutter, onHold, onPause, onSwitch, onLastPhoto, onSnapshot,
             )
             Box(Modifier.height(52.dp)) {
@@ -475,13 +485,8 @@ private fun TopTools(
             ) { onSettings(settings.copy(flash = next)) }
         }
         if (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED) ShapeButton(settings.shape, language) { onSettings(settings.copy(shape = settings.shape.next())) }
-        // In Guided mode the timer is in the panel, because the guide takes the photo.
-        if (mode != CameraMode.GUIDED) ToolButton(
-            Lucide.drawable.lucide_ic_timer,
-            if (settings.timer == 0) language.pick("Timer is off", "टाइमर बंद है") else language.pick("Timer: ${settings.timer} seconds", "टाइमर: ${settings.timer} सेकंड"),
-            active = settings.timer > 0,
-            badge = if (settings.timer > 0) language.pick("${settings.timer}s", "${settings.timer} से") else null,
-        ) { onSettings(settings.copy(timer = when (settings.timer) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 })) }
+        // In Guided mode the timer is next to the shutter, because the top row is full.
+        if (mode != CameraMode.GUIDED) TimerButton(settings.timer, language) { onSettings(settings.copy(timer = it)) }
         // Guided mode has a frame for the person in place of the grid.
         if (mode == CameraMode.PRO || mode == CameraMode.MOON) {
             ToolButton(
@@ -874,18 +879,6 @@ private fun LightMark(spot: Offset) {
 
 private val MoonPlace = Stencil(marks = listOf(Mark.Ring(FRAME_WIDTH / 2, 0.42f, 0.2f, 0.2f, Tone.GUIDE)))
 
-/** Tells what the app changed alone. */
-@Composable
-private fun NoteChip(text: String, glass: HazeState, modifier: Modifier) {
-    Row(
-        modifier.height(40.dp).glass(glass, CircleShape, dark = true).padding(horizontal = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(Lucide.drawable.lucide_ic_sparkles), null, Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
-    }
-}
-
 /** Shows the shape of the photo. Each tap selects the next one. */
 @Composable
 private fun ShapeButton(shape: PhotoShape, language: Language, onClick: () -> Unit) {
@@ -1099,6 +1092,42 @@ private fun ProPanel(
     }
 }
 
+/** Each tap selects the next time: off, 3, 5 or 10 seconds. */
+@Composable
+private fun TimerButton(timer: Int, language: Language, onTimer: (Int) -> Unit) = ToolButton(
+    Lucide.drawable.lucide_ic_timer,
+    if (timer == 0) language.pick("Timer is off", "टाइमर बंद है") else language.pick("Timer: $timer seconds", "टाइमर: $timer सेकंड"),
+    active = timer > 0,
+    badge = if (timer > 0) language.pick("${timer}s", "$timer से") else null,
+) { onTimer(when (timer) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 }) }
+
+/** The number becomes smaller into its place, and the ring empties. */
+@Composable
+private fun Countdown(left: Int, total: Int, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    val ring = remember { Animatable(left / maxOf(total, left, 1).toFloat()) }
+    LaunchedEffect(Unit) { ring.animateTo(0f, tween(left * 1_000, easing = LinearEasing)) }
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(left) {
+        pop.snapTo(1.6f)
+        pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+    }
+    Box(modifier.size(176.dp), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val line = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
+            val edge = line.width / 2
+            val inner = Size(size.width - line.width, size.height - line.width)
+            drawCircle(Color.Black.copy(alpha = 0.28f))
+            drawArc(Color.White.copy(alpha = 0.3f), 0f, 360f, false, Offset(edge, edge), inner, style = line)
+            drawArc(color, -90f, 360f * ring.value, false, Offset(edge, edge), inner, style = line)
+        }
+        Text(
+            "$left", Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.semantics { liveRegion = LiveRegionMode.Assertive },
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 92.sp, lineHeight = 100.sp), color = Color.White,
+        )
+    }
+}
+
 @Composable
 private fun ShutterRow(
     mode: CameraMode,
@@ -1110,6 +1139,9 @@ private fun ShutterRow(
     canSwitch: Boolean,
     autoPhoto: Boolean,
     onAutoPhoto: (Boolean) -> Unit,
+    timer: Int,
+    counting: Boolean,
+    onTimer: (Int) -> Unit,
     modifier: Modifier,
     onShutter: () -> Unit,
     onHold: (Boolean) -> Unit,
@@ -1134,6 +1166,7 @@ private fun ShutterRow(
             }
         }
         val label = when {
+            counting -> language.pick("Stop the timer", "टाइमर रोकें")
             recording != null -> language.pick("Stop the video", "वीडियो खत्म करें")
             mode == CameraMode.VIDEO -> language.pick("Start the video", "वीडियो शुरू करें")
             else -> language.pick("Take the photo now", "अभी फ़ोटो लें")
@@ -1141,8 +1174,8 @@ private fun ShutterRow(
         // The empty box on the other side keeps the shutter in the middle.
         if (mode == CameraMode.GUIDED) if (takesItself) AutoSwitch(autoPhoto, language, onAutoPhoto) else Box(Modifier.size(48.dp))
         if (recording != null) Box(Modifier.size(48.dp))
-        Shutter(progress, mode == CameraMode.VIDEO, recording != null, label, onShutter, onHold)
-        if (mode == CameraMode.GUIDED) Box(Modifier.size(48.dp))
+        Shutter(progress, mode == CameraMode.VIDEO, recording != null || counting, label, onShutter, onHold)
+        if (mode == CameraMode.GUIDED) TimerButton(timer, language, onTimer)
         if (recording != null) {
             ToolButton(
                 Lucide.drawable.lucide_ic_camera, language.pick("Take a photo too", "फ़ोटो भी लें"), Modifier.size(48.dp),

@@ -44,6 +44,7 @@ enum class Look(val title: Txt, val brightness: Float, val contrast: Float, val 
     REAL(Txt("Real", "असली"), 0f, 0f, 0f, 0f),
     BRIGHT(Txt("Bright", "चमक"), 0.25f, 0.1f, 0f, 0.1f),
     VIVID(Txt("Vivid", "गहरे रंग"), 0.05f, 0.25f, 0f, 0.5f),
+    RICH(Txt("Rich", "निखार"), 0f, 0.08f, 0f, 0.2f),
     WARM(Txt("Warm", "गर्म"), 0.08f, 0.05f, 0.6f, 0.1f),
     COOL(Txt("Cool", "ठंडा"), 0.05f, 0.1f, -0.6f, 0f),
     FILM(Txt("Film", "फ़िल्म"), 0.18f, -0.35f, 0.3f, -0.25f),

@@ -24,6 +24,14 @@ class LumaGrid(val width: Int, val height: Int, private val values: IntArray) {
         return if (count == 0) 0f else sum.toFloat() / count
     }
 
+    /** How many points have each level of light, from dark to bright. The longest bar is 1. */
+    fun bars(count: Int = 9): List<Float> {
+        val hits = IntArray(count)
+        for (value in values) hits[value * count / 256]++
+        val most = hits.max().coerceAtLeast(1)
+        return hits.map { it.toFloat() / most }
+    }
+
     /** The part of a region that is pure white. The camera kept no detail there. */
     fun blown(region: Region, without: Region? = null) = share(region, without) { x, y -> this[x, y] >= 250 }
 

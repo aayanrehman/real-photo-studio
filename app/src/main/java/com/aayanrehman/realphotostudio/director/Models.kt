@@ -33,6 +33,10 @@ data class LightReading(
     val side: Float = 0f,
     /** The largest bright light in the background. */
     val spot: BrightSpot? = null,
+    /** The light graph of the picture, from dark to bright, 0 to 1. The screen shows it. */
+    val bars: List<Float> = emptyList(),
+    /** How strong the colors are, 0 to 1. Null when the app did not measure it. */
+    val color: Float? = null,
 ) {
     /** The light in this direction. The camera makes dark places brighter, so [frame] alone does not tell it. */
     val level: Float? get() = ev?.let { it + log2(maxOf(frame, 4f) / 118f) }

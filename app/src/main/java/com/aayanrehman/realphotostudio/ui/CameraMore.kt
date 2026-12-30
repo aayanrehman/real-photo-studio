@@ -56,8 +56,6 @@ fun MorePanel(
                 Options(language.pick("Phone", "फ़ोन"), listOf(language.pick("You take it alone", "आप अकेले हैं"), language.pick("A friend holds it", "दोस्त के हाथ में")), if (app.friend) 1 else 0) {
                     if ((it == 1) != app.friend) onFriend()
                 }
-                val times = listOf(0, 3, 5, 10)
-                Options(language.pick("Timer", "टाइमर"), times.map { if (it == 0) off else language.pick("$it s", "$it से") }, times.indexOf(settings.timer).coerceAtLeast(0)) { onSettings(settings.copy(timer = times[it])) }
             } else if (mode == CameraMode.PHOTO) {
                 Options(language.pick("Filter", "फ़िल्टर"), Look.entries.map { it.title.of(language) }, settings.look.ordinal) {
                     onSettings(settings.copy(look = Look.entries[it]))

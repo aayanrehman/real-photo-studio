@@ -165,6 +165,7 @@ class ShowcaseTest {
         onAutoPhoto: (Boolean) -> Unit = {}, onScan: (ScanAction) -> Unit = {}, onSettings: (CameraSettings) -> Unit = {}, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
         reading: FrameReading? = null, guide: String? = null, step: GuideStep? = null, instruct: Boolean = false, onStep: (GuideStep) -> Unit = {}, onNext: () -> Unit = {},
         occasion: Occasion? = null, canPose: Boolean = false, onPose: (Suggestion) -> Unit = {},
+        bars: List<Float>? = null, tuned: List<Tuned> = emptyList(), openTuned: Boolean = false, onUndo: (TuneKind) -> Unit = {}, countdown: Int = 0,
     ) {
         compose.setContent {
             CameraTheme {
@@ -175,6 +176,7 @@ class ShowcaseTest {
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
                     app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
                     onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
+                    bars = bars, tuned = tuned, startWithTuned = openTuned, onUndo = onUndo, countdown = countdown,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop, colorFilter = if (dark) ColorFilter.tint(Color(0xFF5A5650), BlendMode.Modulate) else null) }
             }
         }
@@ -344,12 +346,7 @@ class ShowcaseTest {
     }
     @Test fun tallGuide() = camera("guide-tall", CameraMode.GUIDED, "s_cross", settings = CameraSettings(shape = PhotoShape.TALL), guide = "pose-cross", step = GuideStep.BODY, instruct = true)
     @Test fun squareGuide() = camera("guide-square", CameraMode.GUIDED, "s_portrait", settings = CameraSettings(shape = PhotoShape.SQUARE), cue = Cue.LEVEL_HEAD)
-    @Test fun moreGuidedSettings() {
-        var settings = CameraSettings()
-        camera("more-guided", CameraMode.GUIDED, "s_portrait", more = true, onSettings = { settings = it })
-        compose.onNodeWithText("3 s").performClick()
-        assertEquals(3, settings.timer)
-    }
+    @Test fun moreGuidedSettings() = camera("more-guided", CameraMode.GUIDED, "s_portrait", more = true)
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     @Test fun smallMore() = camera("small-more", CameraMode.PHOTO, "s_portrait", more = true, language = Language.HINDI)
     @Test fun squareAndLevel() = camera("square", CameraMode.PHOTO, "s_portrait", settings = CameraSettings(shape = PhotoShape.SQUARE, locked = true), app = AppSettings(level = true), tilt = Tilt(3f, 5f))
@@ -392,6 +389,36 @@ class ShowcaseTest {
     }
 
     private val zoomTip = Tip(TipKind.ZOOM, Txt("Zoom to 2×", ""), Txt("The face is small. Zoom keeps its shape.", "")) { it.copy(zoom = 2f) }
+
+    @Test fun timerCounts() {
+        camera("timer-guided", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, settings = CameraSettings(timer = 5), countdown = 3)
+        compose.onNode(hasContentDescription("Stop the timer")).assertExists()
+    }
+    @Test fun timerInGuided() {
+        val times = mutableListOf<Int>()
+        camera("timer-off", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, onSettings = { times += it.timer })
+        compose.onNode(hasContentDescription("Timer is off")).performClick()
+        assertEquals(listOf(3), times)
+    }
+
+    private val graph = listOf(0.3f, 0.8f, 1f, 0.7f, 0.5f, 0.45f, 0.3f, 0.2f, 0.1f)
+    private val lightUp = Tuned(TuneKind.LIGHT, 0f, 0.7f, Txt("The light is behind you", "रोशनी आपके पीछे है"), 0)
+    private val nearer = Tuned(TuneKind.ZOOM, 1f, 1.6f, Txt("You look small in the frame", "आप फ़्रेम में छोटे दिख रहे हैं"), 1)
+    private val taller = Tuned(TuneKind.SHAPE, 0f, 1f, Txt("Room for the whole body", "पूरे शरीर के लिए जगह"), 2)
+
+    @Test fun tuneReading() = camera("tune-reading", CameraMode.PHOTO, "s_cross", bars = graph)
+    @Test fun tuneLight() = camera("tune-light", CameraMode.PHOTO, "s_cross", tuned = listOf(lightUp))
+    @Test fun tuneZoom() = camera("tune-zoom", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, tuned = listOf(nearer))
+    @Test fun tuneShapeHindi() = camera("tune-shape-hindi", CameraMode.PHOTO, "s_cross", language = Language.HINDI, tuned = listOf(taller), settings = CameraSettings(shape = PhotoShape.TALL))
+    @Test fun tuneList() {
+        val undone = mutableListOf<TuneKind>()
+        camera("tune-list", CameraMode.PHOTO, "s_cross", tuned = listOf(lightUp, nearer, taller), openTuned = true, settings = CameraSettings(shape = PhotoShape.TALL), onUndo = { undone += it })
+        compose.onNode(hasContentDescription("Undo Zoom")).performClick()
+        assertEquals(listOf(TuneKind.ZOOM), undone)
+        compose.onNode(hasContentDescription("Close the list")).performClick()
+        compose.onNode(hasContentDescription("What the camera changed: Light +0.7, Zoom 1.6×, Shape 9:16")).assertExists()
+        shoot("tune-folded")
+    }
 
     @Test fun tipAsk() {
         val answers = mutableListOf<Boolean>()

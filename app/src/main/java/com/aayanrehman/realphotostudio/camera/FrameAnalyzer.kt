@@ -104,7 +104,7 @@ class FrameAnalyzer(
         val box = boxes.firstOrNull()
         return FrameReading(
             faces = found.map { it.toReading(width, height) },
-            light = lightOf(grid, box, ev(), boxes),
+            light = lightOf(grid, box, ev(), boxes).copy(bars = grid.bars(), color = proxy.colorStrength()),
             body = body,
             scene = sceneOf(grid, box) { a, b -> proxy.colorDifference(a.toBuffer(rotation), b.toBuffer(rotation)) },
             around = Around(things = things.first + things.second),
@@ -165,6 +165,30 @@ internal fun sceneOf(grid: LumaGrid, face: Region?, difference: (Region, Region)
         pattern = if (visible) grid.edges(clothes) else null,
         contrast = if (visible && wall.right - wall.left > 0.05f) difference(clothes, wall) else null,
     )
+}
+
+/** The mean strength of the colors: 0 is gray. Very dark and very bright points have no useful color. */
+private fun ImageProxy.colorStrength(): Float? {
+    if (planes.size < 3) return null
+    var sum = 0f
+    var count = 0
+    for (row in 8 until height step height / 32) for (col in 8 until width step width / 32) {
+        fun at(index: Int, part: Int) = planes[index].let { it.buffer.get(row / part * it.rowStride + col / part * it.pixelStride).toInt() and 0xFF }
+        val value = colorStrength(at(0, 1), at(1, 2), at(2, 2)) ?: continue
+        sum += value
+        count++
+    }
+    return if (count < 100) null else sum / count
+}
+
+/** The strength of one color, from the parts that the camera gives. */
+internal fun colorStrength(y: Int, u: Int, v: Int): Float? {
+    if (y !in 31..234) return null
+    val red = (y + 1.402f * (v - 128)).coerceIn(0f, 255f)
+    val green = (y - 0.344f * (u - 128) - 0.714f * (v - 128)).coerceIn(0f, 255f)
+    val blue = (y + 1.772f * (u - 128)).coerceIn(0f, 255f)
+    val high = maxOf(red, green, blue)
+    return (high - minOf(red, green, blue)) / high
 }
 
 /** The distance between the mean colors of two regions. Below 9, they look almost the same. */
