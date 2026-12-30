@@ -1,0 +1,33 @@
+name: Look model
+# Trains the model for the light and the color. The photos stay on the runner. Only the model and the numbers leave it.
+on:
+  push:
+    branches: ['train/look']
+    paths: ['tools/look/**', '.github/workflows/look.yml']
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy requests pillow mediapipe
+          sudo apt-get install -yq libegl1 libgles2 > /dev/null
+          curl -sfL https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite -o tools/look/face.tflite
+      - name: A small try first
+        working-directory: tools/look
+        run: python train.py 300 0.5 && rm -rf data.npz
+      - working-directory: tools/look
+        run: python train.py 25000 45
+      - uses: actions/upload-artifact@v4
+        with:
+          name: look
+          path: |
+            tools/look/look.json
+            tools/look/checks.json
+            tools/look/report.json
