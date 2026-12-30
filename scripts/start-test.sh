@@ -41,6 +41,17 @@ tap() {
     sleep 2
 }
 
+# Scrolls down until this text is on the screen, then taps it. For the long list of poses.
+tap_below() {
+    for _ in 1 2 3 4 5 6; do
+        adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        adb shell cat /sdcard/ui.xml | grep -qE "(text|content-desc)=\"$1\"" && break
+        adb shell input swipe 540 1700 540 1200 400
+        sleep 2
+    done
+    tap "$1"
+}
+
 # The number of the camera that is open now.
 camera_now() { adb shell dumpsys media.camera | tr -d '\r' | grep -A3 "Active Camera Clients" | grep -oE "Camera ID: [0-9]+" | head -1 | grep -oE "[0-9]+"; }
 
@@ -136,7 +147,7 @@ lens front
 restart
 tap "Find my pose"
 adb logcat -b main -c || true
-tap "Coffee run"
+tap_below "Coffee run"
 tap "Guide me"
 sleep 3
 for shot in a b c d; do look "14-assistant-$shot"; sleep 1; done
