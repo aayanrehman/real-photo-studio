@@ -460,20 +460,20 @@ function assist(image, faces, body, holding) {
   if (!tuner) return;
   const now = performance.now(), reading = readLight(image, faces);
   follow(faces);
-  direct(reading, now);
-  if (!pill.free) return;
+  if (!left) direct(reading, now);
+  if (pill.state === 'desk') return;
   // The detector can need a moment. The light of a photo is the light on the face, so the app waits for it.
   if (!readFrom) readFrom = now;
   if (now - readFrom < (eyes.state === 'ready' || eyes.state === 'failed' ? 700 : 6000)) return;
-  const change = tuner.update({ reading, faces, body }, now, holding);
-  if (change) { pill.show(change); showLook(change.kind === 'light'); }
+  const change = tuner.update({ reading, faces, body }, now, holding || !!left || !pill.free);
+  if (!change) return;
+  if (change.quiet || left) pill.quiet(tuner.look.light); else pill.show(change);
+  showLook(change.kind === 'light' && !change.quiet && !left);
 }
 
 /** The faces are parts of the 3:4 picture. The light needs their place in the full picture of the camera. */
-function follow(faces) {
-  const [x, y, w, h] = camera.part(3 / 4), { videoWidth: wide, videoHeight: high } = $('video');
-  studio.follow(faces.map(it => ({ x: (x + it.x * w) / wide, y: (y + it.y * h) / high, height: it.height * h / high })));
-}
+const inFull = (faces, [x, y, w, h], wide, high) => faces.slice(0, 4).map(it => ({ x: (x + it.x * w) / wide, y: (y + it.y * h) / high, height: it.height * h / high }));
+function follow(faces) { studio.follow(inFull(faces, camera.part(3 / 4), $('video').videoWidth, $('video').videoHeight)); }
 
 /** Says what the person can do. A better place is always better than a correction. */
 let told = null, toldAt = 0, seenKind = null, seenAt = 0;
@@ -495,8 +495,6 @@ async function watch() {
   eyes.start();
   let face = null, errors = 0;
   while (mine === session && camera.running) {
-    // During the timer nothing changes and nobody talks.
-    if (left) { await new Promise(done => setTimeout(done, 150)); continue; }
     const began = performance.now();
     let reading = null, image = null, light = null;
     if (eyes.state === 'ready') {
@@ -521,8 +519,8 @@ async function watch() {
       if (eyes.state === 'off') eyes.start();
       image = tuner && camera.look(480);
     }
-    if (left) continue;
-    if (guide) guideNow(reading);
+    // During the timer nobody talks, and the frame stays. Only the light follows the place.
+    if (guide && !left) guideNow(reading);
     if (mine !== session) return;
     if (image) assist(image, reading?.faces || [], reading?.body, coach?.holdAt != null);
     await new Promise(done => setTimeout(done, Math.max(20, (guide && reading ? 120 : 250) - (performance.now() - began))));
@@ -593,6 +591,20 @@ function draw(it) {
 const PRAISE = ["That's the one", 'Look at you', 'Frame this', 'Effortless', 'Oh, this is good', 'New profile photo?'];
 let photo = null, busy = false, praise = 0;
 
+/** Measures the frozen photo itself, and gives it its own light. It never uses an older measurement when the light changed. */
+async function develop(raw, small, area) {
+  const mine = tuner, known = studio.faces;
+  let faces = null;
+  if (eyes.state === 'ready') {
+    const image = small(!guide || guide.spec.height[0] < 0.08 || guide.spec.people > 2 ? 960 : 640);
+    try { faces = (await Promise.race([eyes.live(image, guide?.spec.people ?? 1), new Promise(done => setTimeout(done, 1500))]))?.faces; } catch { /* The last places of the faces are good enough. */ }
+  }
+  const [x, y, w, h] = area;
+  faces ??= known.map(it => ({ x: (it.x * raw.width - x) / w, y: (it.y * raw.height - y) / h, height: it.height * raw.height / h, width: it.height * raw.height / h }));
+  const look = mine.final(readLight(small(480), faces));
+  return studio.still(raw, look, inFull(faces, area, raw.width, raw.height));
+}
+
 async function shoot() {
   if (busy || !camera.running) return;
   busy = true;
@@ -602,7 +614,7 @@ async function shoot() {
   $('flash').classList.add('on');
   voice.stop();
   try {
-    const taken = await camera.photo(SHAPES[shape], tuner && studio);
+    const taken = await camera.photo(SHAPES[shape], tuner && develop);
     if (now.name !== 'camera') return;
     const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace(/[:T]/g, '-');
     showResult(new File([taken.blob], `real-photo-${stamp}.jpg`, { type: 'image/jpeg' }));

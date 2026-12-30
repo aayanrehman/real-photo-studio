@@ -102,7 +102,8 @@ export function kindOf(it) {
     if (it.face.burned > 0.06) return 'hard';
     if (it.face.ratio > RULES.ratio) return 'side';
   } else if (it.level < -2.6 && it.top < 0.3) return 'dark';
-  return it.range < RULES.flat ? 'flat' : 'good';
+  // A plain wall is flat by nature. Only a photo of a person needs the contrast.
+  return it.face && it.range < RULES.flat ? 'flat' : 'good';
 }
 
 /** The words for each problem. [ask] is what the person can do. It is better than any correction. */
@@ -142,6 +143,14 @@ export function planLight(it) {
     if (it.cast < 0.87) look.warmth = Math.round(clamp(Math.log2(1.02 / it.cast) * 0.9, 0, 0.6) * 10) / 10;
   }
   return { kind, look, before: it, after: measure(it, look) };
+}
+
+/** Tells if these settings are still right for this picture. If not, the light changed. */
+export function fits(it, look) {
+  const plain = !changed(look).length;
+  if (kindOf(it) === 'good') return plain;
+  const after = measure(it, look);
+  return !plain && kindOf(after) === 'good' && after.burned - it.burned <= RULES.burn * 2;
 }
 
 export const changed = look => PARTS.filter(([key]) => Math.abs(look[key]) > 0.04);
@@ -271,10 +280,9 @@ export class Studio {
   stop() { this.off = true; this.since = 0; this.canvas.hidden = true; this.now = { ...PLAIN }; this.goal = { ...PLAIN }; this.faces = []; this.running = false; }
   start() { this.off = false; }
 
-  /** The full picture with the light, or the plain video. The caller must copy it at once. */
-  still() {
-    const { video } = this;
-    if (!changed(this.goal).length || !this.ready()) return video;
-    try { this.draw(video, video.videoWidth, video.videoHeight, this.goal, this.faces); return this.gl.isContextLost() ? video : this.canvas; } catch (error) { console.warn('Light:', error?.message); return video; }
+  /** The full photo with the light, or the plain photo. The caller must copy it at once. */
+  still(photo, look, faces) {
+    if (!changed(look).length || !this.ready()) return photo;
+    try { this.draw(photo, photo.width, photo.height, look, faces); return this.gl.isContextLost() ? photo : this.canvas; } catch (error) { console.warn('Light:', error?.message); return photo; }
   }
 }

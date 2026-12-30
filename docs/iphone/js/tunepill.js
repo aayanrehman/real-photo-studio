@@ -1,6 +1,6 @@
 // The sign on the camera that shows the work of the photographer. All numbers come from the live picture.
 import { icon } from './icons.js';
-import { PARTS, PLAIN, WORDS, changed } from './light.js';
+import { PARTS, PLAIN, RULES, WORDS, changed } from './light.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHOW_MS = 2600, LIGHT_MS = 4500, MOVE_MS = 1100;
@@ -69,6 +69,9 @@ export class Pill {
     this.root.innerHTML = html;
   }
 
+  /** The amount changed, but not the problem. The picture shows it, and the sign stays small. */
+  quiet(light) { this.light = light; if (this.state === 'folded' || this.state === 'off') this.fold(); }
+
   show(change) {
     if (change.kind === 'light') { this.relight(change); return; }
     const { kind, from, to, why } = change;
@@ -97,7 +100,7 @@ export class Pill {
   /** Says what was wrong, what the app changed, and the measured result. In good light it says that nothing changes. */
   relight({ to, why, before, after }) {
     this.light = to;
-    const parts = changed(to), title = WORDS[why](before)[0], proof = proofOf(why, before, after);
+    const parts = changed(to), title = WORDS[why](before)[0], proof = to.ev >= RULES.most ? 'This is the limit. A real light is better' : proofOf(why, before, after);
     this.put('light', `<b>${title}</b>${parts.length ? `<p>${parts.map(([key, name]) => `${name} <output>${amount(key, to[key])}</output>`).join('<br>')}</p>${proof ? `<small>${proof}</small>` : ''}` : '<small>No change</small>'}`);
     this.timer = setTimeout(() => this.fold(), parts.length ? LIGHT_MS : 1800);
   }
