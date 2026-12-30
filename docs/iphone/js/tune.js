@@ -1,7 +1,7 @@
 // The camera assistant. It selects the light, the zoom and the shape before the photo, one at a time.
 // It never shows an invented number: each value on the screen is a value that the photo uses.
 import { people } from './brain.js';
-import { PLAIN, changed, far, planLight } from './light.js';
+import { PLAIN, far, kindOf, planLight } from './light.js';
 
 export const USUAL = { light: PLAIN, zoom: 1, shape: '4:3' };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -43,11 +43,14 @@ export class Tuner {
   update({ reading, faces = [], body }, now, holding = false) {
     const { look, spec } = this, found = [];
     const add = (kind, to, why, more) => { if (!this.off.has(kind)) found.push({ kind, from: look[kind], to, why, ...more }); };
-    const plan = planLight(reading), before = this.setAt;
+    const before = this.setAt, plan = this.off.has('light') || (before && Math.abs(reading.frame - before.frame) < 12 && kindOf(reading) === this.kind) ? { look: look.light, kind: this.kind } : planLight(reading);
+    // A person who moves gives a new plan each time. The app waits for a calm one.
+    if (this.plan && far(plan.look, this.plan)) delete this.since.light;
+    this.plan = plan.look;
     // The light stays until the place changes. Without this, the picture goes up and down.
-    const moved = !before || Math.abs(reading.frame - before.frame) > 22 || (plan.kind !== this.kind && far(plan.look, look.light)) || (before.face == null) !== (reading.face == null);
-    // The first reading always gives a light, also when the change is small.
-    if (before ? moved && far(plan.look, look.light) : changed(plan.look).length) add('light', plan.look, plan.kind, { reading });
+    const moved = !before || Math.abs(reading.frame - before.frame) > 22 || plan.kind !== this.kind || !before.face !== !reading.face;
+    // The first reading always gives an answer. In good light the answer is "no change".
+    if (before ? moved && far(plan.look, look.light) : plan.after) add('light', plan.look, plan.kind, { before: reading, after: plan.after });
     if (!holding) {
       const tall = spec ? spec.full : body?.leftAnkle && body?.rightAnkle && people({ faces }).length === 1;
       if (tall && look.shape !== '9:16') add('shape', '9:16', 'Room for the whole body');
@@ -60,7 +63,7 @@ export class Tuner {
     const next = found.find(it => now - this.since[it.kind] >= STILL_MS);
     if (!next) return null;
     this.rest = now + REST_MS;
-    if (next.kind === 'light') { this.setAt = reading; this.kind = next.why; }
+    if (next.kind === 'light') { this.setAt = { frame: reading.frame, face: reading.face }; this.kind = next.why; }
     this.use(next);
     delete this.since[next.kind];
     return next;

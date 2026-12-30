@@ -1,11 +1,17 @@
-// The sign on the camera that shows the work of the photographer. All numbers and the light graph come from the live picture.
+// The sign on the camera that shows the work of the photographer. All numbers come from the live picture.
 import { icon } from './icons.js';
 import { PARTS, PLAIN, WORDS, changed } from './light.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SHOW_MS = 2600, LIGHT_MS = 4200, MOVE_MS = 1100;
+const SHOW_MS = 2600, LIGHT_MS = 4500, MOVE_MS = 1100;
 const sign = value => Math.abs(value) < 0.05 ? '0' : `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
-const amount = (key, value) => key === 'ev' ? sign(value) : !Math.round(value * 100) ? '0' : `${value > 0 ? '+' : '−'}${Math.abs(Math.round(value * 100))}`;
+const amount = (key, value) => key === 'ev' || key === 'face' ? sign(value) : !Math.round(value * 100) ? '0' : `${value > 0 ? '+' : '−'}${Math.abs(Math.round(value * 100))}`;
+/** The measured result, in words. */
+const proofOf = (why, a, b) => {
+  if ((why === 'dark' || why === 'behind') && a.face) return `Your face is ${(b.face.level - a.face.level).toFixed(1)} stops brighter`;
+  if (why === 'side') return `Bright side to dark side: ${(2 ** a.face.ratio).toFixed(1)} to 1, now ${(2 ** b.face.ratio).toFixed(1)} to 1`;
+  return '';
+};
 const NAME = { zoom: 'Zoom', shape: 'Shape' };
 const say = (kind, value) => kind === 'zoom' ? `${value.toFixed(1)}×` : value;
 const box = shape => { const [w, h] = shape === '9:16' ? [15.75, 28] : shape === '1:1' ? [22, 22] : [21, 28]; return `width:${w}px;height:${h}px`; };
@@ -13,9 +19,6 @@ const GLYPH = {
   zoom: () => '<svg viewBox="0 0 36 36"><path d="M4 11V4h7M25 4h7v7M32 25v7h-7M11 32H4v-7" class="track"/><path d="M4 11V4h7M25 4h7v7M32 25v7h-7M11 32H4v-7" class="near"/></svg>',
   shape: from => `<i class="frame" style="${box(from)}"></i>`,
 };
-/** Where a value is on its line, 0 to 1. */
-const place = (low, high, value) => (value - low) / (high - low);
-const fill = (low, high, value) => { const zero = place(low, high, 0), here = place(low, high, value); return [Math.min(zero, here), Math.abs(here - zero), here]; };
 
 /** [act] gets 'undo' with a kind, 'light' with new settings from the user, or 'before' with true or false. */
 export class Pill {
@@ -47,7 +50,7 @@ export class Pill {
     desk.oncontextmenu = event => event.preventDefault();
   }
 
-  get free() { return this.state === 'off' || this.state === 'folded' || this.state === 'reading'; }
+  get free() { return this.state === 'off' || this.state === 'folded'; }
 
   hide() { clearTimeout(this.timer); cancelAnimationFrame(this.run); this.state = 'off'; this.root.hidden = this.desk.hidden = true; this.root.innerHTML = this.desk.innerHTML = ''; }
   clear() { this.log = []; this.light = PLAIN; this.hide(); }
@@ -64,12 +67,6 @@ export class Pill {
     // The light card is big. It stays below the face.
     this.root.parentElement.classList.toggle('low', state === 'light');
     this.root.innerHTML = html;
-  }
-
-  /** The live light graph. */
-  read({ bars }) {
-    if (this.state !== 'reading') this.put('reading', `<span class="glyph graph">${bars.map(() => '<i></i>').join('')}</span><span class="text"><b>Reading the light</b></span>`);
-    [...this.root.querySelectorAll('.graph i')].forEach((it, index) => { it.style.transform = `scaleY(${Math.max(0.08, bars[index]).toFixed(2)})`; });
   }
 
   show(change) {
@@ -97,22 +94,12 @@ export class Pill {
     this.run = requestAnimationFrame(step);
   }
 
-  /** The controls of the light move at the same time as the live picture. */
-  relight({ from, to, why, reading }) {
+  /** Says what was wrong, what the app changed, and the measured result. In good light it says that nothing changes. */
+  relight({ to, why, before, after }) {
     this.light = to;
-    const rows = PARTS.filter(([key]) => Math.abs(to[key]) > 0.04 || Math.abs(from[key]) > 0.04);
-    this.put('light', `<header>${icon('sun', 18)}<b>${WORDS[why](reading)[0]}</b></header>${rows.map(([key, name]) => `<label data-key="${key}"><span>${name}</span><i><u></u></i><output></output></label>`).join('')}`);
-    const lines = [...this.root.querySelectorAll('label')];
-    this.glide(part => lines.forEach(it => { const { key } = it.dataset; this.line(it, key, from[key] + (to[key] - from[key]) * part); }));
-    this.timer = setTimeout(() => this.fold(), LIGHT_MS);
-  }
-
-  line(row, key, value) {
-    const [, , low, high] = PARTS.find(it => it[0] === key), [start, long, here] = fill(low, high, value);
-    row.style.setProperty('--start', start);
-    row.style.setProperty('--long', long);
-    row.style.setProperty('--here', here);
-    row.querySelector('output').textContent = amount(key, value);
+    const parts = changed(to), title = WORDS[why](before)[0], proof = proofOf(why, before, after);
+    this.put('light', `<b>${title}</b>${parts.length ? `<p>${parts.map(([key, name]) => `${name} <output>${amount(key, to[key])}</output>`).join('<br>')}</p>${proof ? `<small>${proof}</small>` : ''}` : '<small>No change</small>'}`);
+    this.timer = setTimeout(() => this.fold(), parts.length ? LIGHT_MS : 1800);
   }
 
   fold() {
