@@ -23,7 +23,7 @@ jobs:
         working-directory: tools/look
         run: python train.py 300 0.5 && rm -rf data.npz
       - working-directory: tools/look
-        run: python train.py 25000 45
+        run: python train.py 25000 60
       - uses: actions/upload-artifact@v4
         with:
           name: look

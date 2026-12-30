@@ -43,12 +43,14 @@ def spoil(x, close):
     dark = on(.65) * r(-2, 0) + 0; bright = (dark == 0).float() * on(.35) * r(0, .7)
     back = on(.2) * r(-1.4, -.3) * close.amax((2, 3), keepdim=True).round()
     y = x ** 2.2 * 2 ** (dark + bright + back * close)
-    y = y * torch.cat([2 ** (on(.35) * r(-.3, .4)), torch.ones(n, 1, 1, 1), 2 ** (on(.35) * r(-.4, .3))], 1)
+    tint = on(.45) * r(-1, 1); y = y * torch.cat([2 ** (tint * .4 + on(.3) * r(-.1, .1)), torch.ones(n, 1, 1, 1), 2 ** (tint * -.4 + on(.3) * r(-.1, .1))], 1)
     y = y.clamp(0, 1) ** (1 / 2.2)
     mean = luma(y).mean((2, 3), keepdim=True); y = mean + (y - mean) * (1 + on(.5) * r(-.45, .15))
-    l = luma(y); y = l + (y - l) * (1 + on(.6) * r(-.6, .35))
+    much = 1 + on(.65) * r(-.65, .5); l = luma(y); y = l + (y - l) * much
     y = (y + torch.randn_like(y) * .008).clamp(0, 1)
-    return (torch.where(keep > 0, x, y) * 255).round() / 255, keep.view(-1)
+    # The change of the color that brings the photo back: warmth and color.
+    back = torch.cat([(-tint * .75).view(-1, 1), ((1 / much - 1) / .6).view(-1, 1)], 1).clamp(-1, 1) * (1 - keep.view(-1, 1))
+    return (torch.where(keep > 0, x, y) * 255).round() / 255, keep.view(-1), back
 
 
 def stats(x, close):
@@ -72,8 +74,9 @@ class Look(nn.Module):
         y = torch.cat([x, close], 1) * 2 - 1
         for c in (self.c1, self.c2, self.c3): y = F.leaky_relu(c(y), .1)
         y = self.f2(F.leaky_relu(self.f1(torch.cat([y.mean((2, 3)), stats(x, close)], 1)), .1))
-        t = torch.tanh(y)
-        return torch.where(t > 0, t * HIGH, -t * LOW)
+        # Some settings go only one way. They start near zero, and they can always learn.
+        one, t = torch.sigmoid(y - 2.5), torch.tanh(y)
+        return torch.where(LOW == 0, one * HIGH, torch.where(HIGH == 0, one * LOW, torch.where(t > 0, t * HIGH, -t * LOW)))
 
 
 def fetch(url):
@@ -131,7 +134,7 @@ def data(limit):
 def error(a, b, close):
     """The mean difference in brightness and color, 0 to 255. The face counts four times."""
     weight = 1 + 3 * close; la, lb = luma(a), luma(b)
-    return ((a - b).abs().mean(1, keepdim=True) * weight).mean((1, 2, 3)) + .5 * (((a - la) - (b - lb)).abs().mean(1, keepdim=True) * weight).mean((1, 2, 3))
+    return ((a - b).abs().mean(1, keepdim=True) * weight).mean((1, 2, 3)) + 1.5 * (((a - la) - (b - lb)).abs().mean(1, keepdim=True) * weight).mean((1, 2, 3))
 
 
 def main(limit, minutes):
@@ -148,15 +151,15 @@ def main(limit, minutes):
     torch.manual_seed(1); bad = [(lambda g, k: (g, k, *spoil(g, k)))(x[t].float() / 255, c[t]) for t in test.split(256)]
     def score(net):
         net.eval()
-        with torch.no_grad(): return torch.cat([error(grade(s, k, net(s, k)), g, k) for g, k, s, _ in bad])
+        with torch.no_grad(): return torch.cat([error(grade(s, k, net(s, k)), g, k) for g, k, s, _, _ in bad])
     while time.time() - start < minutes * 60:
         part = min(1, (time.time() - start) / minutes / 60)
         for g in optimizer.param_groups: g['lr'] = 2e-3 * (.02 + .98 * .5 * (1 + math.cos(math.pi * part)))
-        i = train[torch.multinomial(odds, 96, replacement=True)]; goal, close = x[i].float() / 255, c[i]
+        i = train[torch.multinomial(odds, 64, replacement=True)]; goal, close = x[i].float() / 255, c[i]
         if random.random() < .5: goal, close = goal.flip(3), close.flip(3)
-        have, _ = spoil(goal, close); model.train(); p = model(have, close)
+        have, _, back = spoil(goal, close); model.train(); p = model(have, close)
         # A small price for each change, so that the model changes nothing without a reason.
-        loss = error(grade(have, close, p), goal, close).mean() + .002 * p.abs().sum(1).mean()
+        loss = error(grade(have, close, p), goal, close).mean() + .0004 * p.abs().sum(1).mean() + .015 * F.smooth_l1_loss(p[:, [4, 6]], back, beta=.3)
         optimizer.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.); optimizer.step(); step += 1
         if step % (1500 if minutes > 2 else 50) == 0:
             now = score(model).mean().item() * 255
@@ -166,7 +169,7 @@ def main(limit, minutes):
 
 
 def report(net, bad, score):
-    goal, close, have, keep = [torch.cat(v) for v in zip(*bad)]
+    goal, close, have, keep, back = [torch.cat(v) for v in zip(*bad)]
     with torch.no_grad(): p = torch.cat([net(a, b) for a, b in zip(have.split(256), close.split(256))]); after = score(net) * 255
     before = error(have, goal, close) * 255
     # A usual "auto" button: it stretches the picture from dark to bright.
@@ -175,6 +178,10 @@ def report(net, bad, score):
     spoiled, kept = keep == 0, keep > 0; r = {}
     r['spoiled'] = {'before': before[spoiled].mean().item(), 'model': after[spoiled].mean().item(), 'usual auto': auto[spoiled].mean().item(), 'better than before %': (after < before)[spoiled].float().mean().item() * 100}
     r['good photos'] = {'model changes by': after[kept].mean().item(), 'usual auto changes by': auto[kept].mean().item(), 'settings, middle': dict(zip(KEYS, p[kept].abs().median(0).values.tolist())), 'settings, 90 %': dict(zip(KEYS, p[kept].abs().quantile(.9, 0).tolist()))}
+    for i, k, name in ((0, 4, 'warmth'), (1, 6, 'color')):
+        a, b = p[spoiled][:, k], back[spoiled][:, i]; big = b.abs() > .3
+        r[f'{name}, right direction when it was clearly wrong, %'] = ((a * b)[big] > 0).float().mean().item() * 100
+        r[f'{name}, part of the error that it removes'] = (1 - (a - b)[big].abs().mean() / b[big].abs().mean()).item()
     r['settings, spread on spoiled photos'] = dict(zip(KEYS, p[spoiled].std(0).tolist()))
     # Dark and light skin must get the same care. The groups come from the finished photo.
     skin = (close > .7).float(); some = skin.sum((1, 2, 3)); level = lambda v: (luma(v) * skin).sum((1, 2, 3)) / some.clamp(min=1)
