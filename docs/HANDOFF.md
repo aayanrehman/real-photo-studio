@@ -17,9 +17,13 @@
 
 The owner asked for it on 2026-12-30: suggestions before the photo, with a movement that shows the work.
 
-- iPhone: `js/tune.js` measures and selects. `js/tunepill.js` is the sign. A browser on an iPhone has no control of the exposure, so the light is a change of the pixels: `filterOf` for the live picture, `develop` for the photo. Keep them the same. The zoom uses the camera when it obeys, and cuts the picture when it does not.
+- The owner changed the plan on 2026-12-30: the light is the main thing, "the job of a professional photographer". The pictures are only a reference library, with no outline on the live picture. The outline is a setting (`shape3d`, off).
+- iPhone: `js/light.js` has all of the light. `readLight` measures, `kindOf` names the light, `planLight` gives the settings, and `Studio` draws them with WebGL. The live picture and the photo use the same shader, so they are the same. A browser on an iPhone has no control of the real exposure. `js/tune.js` selects one change at a time. `js/tunepill.js` is the sign and the light desk.
+- Never decide from the brightness of the skin alone. Compare a face with itself and with its background.
+- Android does not have `light.js` yet. It has the older assistant: exposure, zoom, shape, flash.
+- Android: `ui/Tuned.kt` is the sign. `CameraScreen.tune` adds a change, and writes it in the log (tag `Tune`). `poseZoom` in `ui/Tips.kt` is the zoom for a pose, the same rule as `zoomFor` on the iPhone. It is on the branch `qa/live-tune`. Release it only when the owner says "send".
 - All numbers are real. Do not add a graph or a "work" animation without real data.
-- Light, zoom and shape change alone. Color asks first, because it is an edit.
+- iPhone: all changes are automatic, and the user can undo each one. Android: color asks first, because an edited photo gets no seal.
 - What the user undoes or sets by hand stays as it is until the camera closes.
 
 ## Voices, poses and the seal

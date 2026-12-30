@@ -130,7 +130,7 @@ export class Camera {
   }
 
   /** Takes the photo in full size. A selfie is the same as on the screen. */
-  async photo(ratio, finish) {
+  async photo(ratio, studio) {
     if (!this.running || !this.video.videoWidth) throw new Error('No picture');
     const [x, y, w, h] = this.part(ratio);
     const canvas = document.createElement('canvas');
@@ -139,8 +139,8 @@ export class Camera {
     const pen = canvas.getContext('2d');
     if (!pen) throw new Error('No memory');
     if (this.mirror) { pen.translate(canvas.width, 0); pen.scale(-1, 1); }
-    pen.drawImage(this.video, x, y, w, h, 0, 0, canvas.width, canvas.height);
-    finish?.(pen, canvas.width, canvas.height);
+    // The studio draws the same picture with the light of the photographer.
+    pen.drawImage(studio ? studio.still() : this.video, x, y, w, h, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.95));
     const size = [canvas.width, canvas.height];
     // An iPhone gives the memory back only when the canvas is empty.

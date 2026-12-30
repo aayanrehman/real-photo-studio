@@ -133,6 +133,6 @@ export const isDone = id => finished.has(id);
 export function markDone(id) { finished.add(id); write('done', [...finished]); }
 export function unmarkDone(id) { finished.delete(id); write('done', [...finished]); }
 
-const settings = { voice: true, auto: true, tune: true, timer: 0, hint: true, stamp: true, real: 0, outline: true, sound: true, speaker: 'mix', name: '', face: null, ...read('settings', {}) };
+const settings = { voice: true, auto: true, tune: true, timer: 0, hint: true, stamp: true, real: 0, shape3d: false, sound: true, speaker: 'mix', name: '', face: null, ...read('settings', {}) };
 export const setting = name => settings[name];
 export function set(name, value) { settings[name] = value; write('settings', settings); }

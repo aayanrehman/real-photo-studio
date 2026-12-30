@@ -89,8 +89,8 @@ export function pages({ $, esc, go, back, sheet, closeSheet, current, iPhone, in
         ${toggle('voice', 'Voice', 'The guide speaks to you.')}
         <div class="set" style="display:block"><b>Who speaks</b><small>"Mix" changes the voice with each pose.</small><div class="chips" style="padding:10px 0 2px">${VOICES.map(([id, title]) => `<button class="chip" data-do="speaker" data-to="${id}" aria-pressed="${store.setting('speaker') === id}">${title}</button>`).join('')}</div></div>
         ${toggle('auto', 'Automatic photo', 'It takes the photo when all is correct.')}
-        ${toggle('tune', 'Camera assistant', 'It sets the light, the zoom and the shape before each photo.')}
-        ${toggle('outline', 'Outline', 'Shows the pose on the live picture.')}</div>
+        ${toggle('tune', 'Photographer', 'It sets the light, the zoom and the shape before each photo.')}
+        ${toggle('shape3d', 'Pose outline', 'Draws the pose on the live picture.')}</div>
       <h2 class="group">Photos</h2><div class="sets">
         ${toggle('stamp', 'Real photo seal', 'Puts the gold seal on photos that you save or send.')}
         ${toggle('sound', 'Seal sound', 'Plays when the seal lands on a new photo.')}</div>
