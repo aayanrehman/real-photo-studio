@@ -1,9 +1,10 @@
 // The light of the photo. It works as a photographer does: measure the face in stops, change only what is out of range, and measure again.
 // The rules and their sources are in docs/HANDOFF.md, "The rules of the light".
+import * as trained from './look.js';
 
 /** No change. [ev] and [face] are in stops. The others are parts of 1, and can be negative. */
 export const PLAIN = { ev: 0, face: 0, shadows: 0, highlights: 0, warmth: 0, depth: 0, color: 0 };
-export const PARTS = [['ev', 'Exposure', -1.5, 1.5], ['face', 'Face light', 0, 1.5], ['shadows', 'Shadows', 0, 1], ['highlights', 'Highlights', -1, 0], ['warmth', 'Warmth', -1, 1], ['depth', 'Contrast', 0, 1], ['color', 'Color', -1, 1]];
+export const PARTS = [['ev', 'Exposure', -1.5, 1.5], ['face', 'Face light', 0, 1.5], ['shadows', 'Shadows', 0, 1], ['highlights', 'Highlights', -1, 0], ['warmth', 'Warmth', -1, 1], ['depth', 'Contrast', -0.5, 1], ['color', 'Color', -1, 1]];
 
 export const RULES = {
   /** Zone IV to zone VI holds the faces of all people. A face below it gets more light, up to [goal]. In stops from middle gray. */
@@ -47,7 +48,8 @@ export function grade(r, g, b, close, look) {
 }
 
 /** Takes points from a small picture. [faces] can be empty. X, Y and the sizes are parts of the picture. */
-export function readLight({ data, width, height }, faces = []) {
+export function readLight(image, faces = []) {
+  const { data, width, height } = image;
   const main = faces[0], points = [], step = 6, wide = width / height;
   const near = (x, y) => faces.some(it => Math.abs(x - it.x) < it.width * 0.8 && y > it.y - it.height * 0.85);
   let sum = 0, red = 0, blue = 0, strength = 0, colored = 0;
@@ -72,6 +74,7 @@ export function readLight({ data, width, height }, faces = []) {
     return list;
   }).filter(it => it.length > 20);
   const reading = { points, skins, frame: sum / points.length, cast: blue ? red / blue : 1, strength: colored ? strength / colored : 0 };
+  if (trained.ready()) reading.small = trained.shrink(image, faces);
   return Object.assign(reading, measure(reading, PLAIN));
 }
 
@@ -95,6 +98,9 @@ export function measure({ points, skins }, look) {
 /** How many stops of light a face misses. Zero for a face in range, and for dark skin in good light. */
 const need = it => it.level < RULES.low && it.shine < RULES.shine ? Math.min(RULES.goal - it.level, RULES.shine + 0.5 - it.shine) : 0;
 
+/** A dark face gets light until here. This is more than the lowest limit, so that the face looks good and not only correct. */
+const enough = it => it.level >= RULES.goal - 0.05 || it.shine >= RULES.shine + 0.5;
+
 /** What a photographer sees first. */
 export function kindOf(it) {
   if (it.face) {
@@ -116,8 +122,43 @@ export const WORDS = {
   good: () => ['The light is good', null],
 };
 
+/** A change that nobody can see is no change. */
+const TOUCH = { ev: 0.15, face: 0.15, shadows: 0.1, highlights: 0.15, warmth: 0.1, depth: 0.1, color: 0.1 };
+
+/** The settings of the trained model, all together. The measured rules then stop each change that goes too far. */
+function planTrained(it) {
+  const kind = kindOf(it), look = { ...PLAIN }, wish = trained.suggest(it.small);
+  for (const [key, , low, high] of PARTS) if (Math.abs(wish[key]) >= TOUCH[key]) look[key] = Math.round(clamp(wish[key], low, high) * 20) / 20;
+  look.ev = clamp(look.ev, -1, RULES.most); look.face = clamp(look.face, 0, RULES.mostFace); look.shadows = clamp(look.shadows, 0, RULES.mostFill);
+  // Neon and an evening keep their color.
+  if (it.strength > 0.34) look.warmth = clamp(look.warmth, -0.15, 0.15);
+  const less = (key, bad) => { while (look[key] > 0 && bad(measure(it, look))) look[key] = Math.max(0, Math.round((look[key] - 0.1) * 20) / 20); };
+  if (it.face && need(it.face) === 0) {
+    // This face has good light. So nobody makes it brighter: dark skin stays dark skin.
+    const brighter = now => now.face.level - it.face.level > 0.35;
+    less('face', brighter); less('ev', brighter); less('shadows', brighter);
+  }
+  less('ev', now => now.burned - it.burned > RULES.burn);
+  // A face that is still too dark gets the rest of the light.
+  if (it.face && need(it.face) > 0) for (const [key, most] of [['ev', RULES.most], ['face', RULES.mostFace]]) while (look[key] < most) {
+    const now = measure(it, look);
+    if (enough(now.face) || (key === 'ev' && now.burned - it.burned > RULES.burn)) break;
+    look[key] = Math.min(most, Math.round((look[key] + 0.1) * 20) / 20);
+  }
+  for (const key of Object.keys(look)) if (Math.abs(look[key]) < 0.05) look[key] = 0;
+  return { kind, look, title: titleOf(kind, look), before: it, after: measure(it, look) };
+}
+
+/** Names the largest change, when the light on the face is not the problem. */
+function titleOf(kind, look) {
+  if (kind !== 'good' || !changed(look).length) return null;
+  const [key] = changed(look).map(([name]) => name).sort((a, b) => Math.abs(look[b]) / TOUCH[b] - Math.abs(look[a]) / TOUCH[a]), up = look[key] > 0;
+  return { ev: up ? 'A little dark' : 'Too bright', face: 'Your face needs light', shadows: 'The shadows are too dark', highlights: 'The bright parts are too strong', warmth: up ? 'The colors are too cold' : 'The colors are too yellow', depth: up ? 'Not enough contrast' : 'Too much contrast', color: up ? 'The colors are weak' : 'The colors are too strong' }[key];
+}
+
 /** The settings for this light. Each one is the smallest value that brings the measured picture into the range. */
 export function planLight(it) {
+  if (it.small) return planTrained(it);
   const kind = kindOf(it), look = { ...PLAIN };
   /** The smallest value, in steps, that passes the test. */
   const find = (key, from, to, step, good) => { for (let value = from; value <= to + 0.001; value += step) { look[key] = Math.round(value * 20) / 20; if (good(measure(it, look))) return; } };

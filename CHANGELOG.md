@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- 2026-12-30, iPhone version. A small model that learned from photos of professional photographers now sets the exposure and the contrast together. It runs on the phone. Good photos stay as they are.
 - 2026-12-30, iPhone version. The photo measures the exact frame of the press. A lamp that goes off, a cloud or a new place at that moment gives no wrong light. The live picture follows a new place in about one second, also during the timer.
 - 2026-12-30, iPhone version. The light comes first. The app measures the face in stops, as a photographer does: too dark, light from behind, one dark side, pure white skin, or a flat picture. It changes only what is out of range, and measures the result. In good light it changes nothing, and says so. A line shows the real picture before and after. New light desk: change each part, or hold to see the picture before. The poses are now a library of reference photos. The outline is off, and you can turn it on in Settings.
 - 2026-12-30, iPhone version. Timer of 3, 5 or 10 seconds, with a moving countdown and a sound. A second tap stops it.

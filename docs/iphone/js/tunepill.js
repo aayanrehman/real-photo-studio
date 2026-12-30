@@ -98,10 +98,10 @@ export class Pill {
   }
 
   /** Says what was wrong, what the app changed, and the measured result. In good light it says that nothing changes. */
-  relight({ to, why, before, after }) {
+  relight({ to, why, title: name, before, after }) {
     this.light = to;
-    const parts = changed(to), title = WORDS[why](before)[0], proof = to.ev >= RULES.most ? 'This is the limit. A real light is better' : proofOf(why, before, after);
-    this.put('light', `<b>${title}</b>${parts.length ? `<p>${parts.map(([key, name]) => `${name} <output>${amount(key, to[key])}</output>`).join('<br>')}</p>${proof ? `<small>${proof}</small>` : ''}` : '<small>No change</small>'}`);
+    const parts = changed(to), title = name || WORDS[why](before)[0], proof = to.ev >= RULES.most ? 'This is the limit. A real light is better' : proofOf(why, before, after);
+    this.put('light', `<b>${title}</b>${parts.length ? `<p>${parts.map(([key, part]) => `${part} <output>${amount(key, to[key])}</output>`).join('<br>')}</p>${proof ? `<small>${proof}</small>` : ''}` : '<small>No change</small>'}`);
     this.timer = setTimeout(() => this.fold(), parts.length ? LIGHT_MS : 1800);
   }
 

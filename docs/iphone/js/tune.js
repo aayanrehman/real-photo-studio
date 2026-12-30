@@ -46,14 +46,15 @@ export class Tuner {
     const { look, spec } = this, found = [];
     const add = (kind, to, why, more) => { if (!this.off.has(kind)) found.push({ kind, from: look[kind], to, why, ...more }); };
     this.release(reading, now);
-    const before = this.setAt, plan = this.off.has('light') || (before && Math.abs(reading.frame - before.frame) < 12 && kindOf(reading) === this.kind) ? { look: look.light, kind: this.kind } : planLight(reading);
+    const before = this.setAt, tint = before && (Math.abs(Math.log2(reading.cast / before.cast)) > 0.2 || Math.abs(reading.strength - before.strength) > 0.06);
+    const plan = this.off.has('light') || (before && !tint && Math.abs(reading.frame - before.frame) < 12 && kindOf(reading) === this.kind) ? { look: look.light, kind: this.kind } : planLight(reading);
     // A person who moves gives a new plan each time. The app waits for a calm one.
     if (this.plan && far(plan.look, this.plan)) delete this.since.light;
     this.plan = plan.look;
     // The light stays until the place changes. Without this, the picture goes up and down.
-    const moved = !before || Math.abs(reading.frame - before.frame) > 22 || plan.kind !== this.kind || !before.face !== !reading.face;
+    const moved = !before || tint || Math.abs(reading.frame - before.frame) > 22 || plan.kind !== this.kind || !before.face !== !reading.face;
     // The first reading always gives an answer. In good light the answer is "no change".
-    if (before ? moved && far(plan.look, look.light) : plan.after) add('light', plan.look, plan.kind, { before: reading, after: plan.after, again: !!before, news: plan.kind !== this.kind });
+    if (before ? moved && far(plan.look, look.light) : plan.after) add('light', plan.look, plan.kind, { title: plan.title, before: reading, after: plan.after, again: !!before, news: plan.kind !== this.kind });
     if (!holding) {
       const tall = spec ? spec.full : body?.leftAnkle && body?.rightAnkle && people({ faces }).length === 1;
       if (tall && look.shape !== '9:16') add('shape', '9:16', 'Room for the whole body');
@@ -69,7 +70,7 @@ export class Tuner {
     // The same problem with a different amount needs no new card.
     next.quiet = next.again && (!next.news || now < this.rest);
     if (!next.quiet) this.rest = now + REST_MS;
-    if (next.kind === 'light') { this.setAt = { frame: reading.frame, face: reading.face }; this.kind = next.why; }
+    if (next.kind === 'light') { this.setAt = { frame: reading.frame, face: reading.face, cast: reading.cast, strength: reading.strength }; this.kind = next.why; }
     this.use(next);
     delete this.since[next.kind];
     return next;
@@ -78,7 +79,10 @@ export class Tuner {
   /** The light for the photo itself. The place can change between the last measurement and the press, so the photo has the last word. */
   final(reading) {
     const { light } = this.look;
-    return this.off.has('light') || fits(reading, light) ? light : planLight(reading).look;
+    if (this.off.has('light') || (!reading.small && fits(reading, light))) return light;
+    const { look } = planLight(reading);
+    // A small difference is only noise. The photo is then the same as the screen.
+    return reading.small && !far(look, light) ? light : look;
   }
 
   /** What the user set by hand is for this place. In a clearly different light, the app works again. "Reset" and "Undo" stay. */

@@ -3,6 +3,7 @@ import { Coach, STEPS, Talk, asSeen, canSkip, marks, people } from './brain.js';
 import { Camera, SHAPES, lightOf } from './camera.js';
 import { icon } from './icons.js';
 import { Tuner, USUAL } from './tune.js';
+import * as look from './look.js';
 import { PLAIN, Studio, WORDS, kindOf, readLight } from './light.js';
 import { Pill } from './tunepill.js';
 import * as eyes from './eyes.js';
@@ -435,6 +436,7 @@ const pill = new Pill($('tune'), $('desk'), (what, it) => {
 });
 
 function newTuner() {
+  if (store.setting('tune')) look.load();
   const old = tuner;
   tuner = store.setting('tune') ? new Tuner(guide?.spec, camera.mirror) : null;
   // The light, the shape and what the user refused stay for the other camera.
@@ -449,11 +451,11 @@ function newTuner() {
 
 /** The live picture has the same look as the photo. */
 function showLook(show) {
-  const look = tuner?.look || { ...USUAL, shape };
-  studio.set(look.light, show);
-  if (look.shape !== shape) { shape = look.shape; controls(); steps(); layout(); }
+  const goal = tuner?.look || { ...USUAL, shape };
+  studio.set(goal.light, show);
+  if (goal.shape !== shape) { shape = goal.shape; controls(); steps(); layout(); }
   const mine = tuner;
-  camera.setZoom(look.zoom).then(() => { if (mine === tuner) $('view').style.setProperty('--crop', camera.crop); });
+  camera.setZoom(goal.zoom).then(() => { if (mine === tuner) $('view').style.setProperty('--crop', camera.crop); });
 }
 
 function assist(image, faces, body, holding) {
@@ -601,8 +603,8 @@ async function develop(raw, small, area) {
   }
   const [x, y, w, h] = area;
   faces ??= known.map(it => ({ x: (it.x * raw.width - x) / w, y: (it.y * raw.height - y) / h, height: it.height * raw.height / h, width: it.height * raw.height / h }));
-  const look = mine.final(readLight(small(480), faces));
-  return studio.still(raw, look, inFull(faces, area, raw.width, raw.height));
+  const settings = mine.final(readLight(small(480), faces));
+  return studio.still(raw, settings, inFull(faces, area, raw.width, raw.height));
 }
 
 async function shoot() {
