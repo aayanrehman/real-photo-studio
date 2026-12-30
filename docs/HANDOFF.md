@@ -23,6 +23,14 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 
 - The place can change at any moment. The photo freezes the frame of the press, measures that frame, and gets its own light (`develop` in `js/app.js`, `Tuner.final`). The live picture follows a new place in about one second. During the timer the light follows too, but the frame stays. A light set by hand is for one place, and a clearly different light ends it. "Reset" and "Undo" stay.
 
+### The trained model
+
+`js/look.js` runs a small model (13,000 numbers, 35 KB, about 10 ms). It gives exposure, face light, shadows, highlights, warmth, contrast and color together. `planTrained` in `js/light.js` then stops each change that goes too far, with the rules below. Without the model, the rules work alone.
+- It learned from finished photos in the Unsplash Lite Dataset. The owner accepted the terms on 2026-12-30. Never publish the photos. The training is on the branch `train/look` (`tools/look/train.py`, workflow "Look model"). Do not merge that branch into `main` without care: a change outside `docs` makes a new Android app.
+- Version 1, on 3,064 photos of photographers that it never saw: the error of spoiled photos goes from 26.8 to 14.7 (0 to 255). A usual "auto" button gives 27.8. Good photos change by 3.9. It uses exposure and contrast, and almost no color. Version 2 repairs that.
+- The groups for dark and light skin are small (26 to 28 photos each), so check them again with each version.
+- Do not use the models of Image-Adaptive-3DLUT, PPR10K or Exposure. Their photos (MIT-Adobe FiveK, PPR10K) are only for research, and the Android app has a paywall.
+
 ### The rules of the light
 
 The numbers are in `RULES` in `js/light.js`.
