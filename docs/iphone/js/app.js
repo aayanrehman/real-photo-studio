@@ -281,6 +281,7 @@ function openCamera(id) {
 }
 
 function closeCamera() {
+  stopCount();
   session++;
   tuner = null;
   pill.clear();
@@ -299,6 +300,10 @@ function controls() {
   $('auto').setAttribute('aria-label', 'Take the photo automatically');
   $('auto').innerHTML = `${icon('aperture')}Auto`;
   $('flip').innerHTML = icon('switch-camera', 24);
+  const wait = store.setting('timer');
+  $('timer').innerHTML = `${icon('timer')}${wait ? `<b>${wait}s</b>` : ''}`;
+  $('timer').classList.toggle('on', !!wait);
+  $('timer').setAttribute('aria-label', wait ? `Timer: ${wait} seconds` : 'Timer is off');
   $('steps').innerHTML = guide && !guide.own ? STEPS.map(it => `<button data-cam="step" data-step="${it}">${STEP_NAME[it]}</button>`).join('') : '';
 }
 
@@ -322,6 +327,7 @@ const TROUBLE = {
 
 function cameraState(state) {
   $('shutter').disabled = state !== 'live';
+  if (state !== 'live') stopCount();
   $('flip').disabled = state === 'starting';
   $('trouble').hidden = !TROUBLE[state];
   $('video').classList.toggle('mirror', !!camera.mirror);
@@ -359,7 +365,55 @@ $('flip').onclick = () => {
   if (guide) store.set('cameras', { ...store.setting('cameras'), [guide.id]: front });
   camera.start(front);
 };
-$('shutter').onclick = () => { voice.unlock(); shoot(); };
+$('shutter').onclick = () => { voice.unlock(); press(); };
+$('timer').onclick = () => { stopCount(); store.set('timer', { 0: 3, 3: 5, 5: 10 }[store.setting('timer')] || 0); controls(); steps(); };
+
+// The timer. The app counts, so that the user has time to go to the place. A second press stops it.
+
+let left = 0, clock = null;
+
+function press() {
+  const seconds = store.setting('timer');
+  if (left) stopCount();
+  else if (!seconds) shoot();
+  else if (camera.running && !busy) count(seconds);
+}
+
+function count(seconds) {
+  left = seconds;
+  voice.stop();
+  if (coach) coach.holdAt = null;
+  $('camera').classList.add('counting');
+  $('shutter').setAttribute('aria-label', 'Stop the timer');
+  $('count').hidden = false;
+  const line = $('count').querySelector('circle:last-child'), number = $('count').querySelector('b'), end = performance.now() + seconds * 1000;
+  line.style.transition = 'none';
+  line.style.strokeDashoffset = 0;
+  void line.getBoundingClientRect();
+  line.style.transition = `stroke-dashoffset ${seconds}s linear`;
+  line.style.strokeDashoffset = 1;
+  const show = () => {
+    number.textContent = left;
+    number.classList.remove('new');
+    void number.offsetWidth;
+    number.classList.add('new');
+    if (store.setting('sound')) seal.tick(left <= 3);
+  };
+  show();
+  // The clock of the phone gives the time, because a busy phone can miss a step.
+  clock = setInterval(() => {
+    const next = Math.ceil((end - performance.now()) / 1000);
+    if (next <= 0) { stopCount(); shoot(); } else if (next < left) { left = next; show(); }
+  }, 50);
+}
+
+function stopCount() {
+  clearInterval(clock);
+  left = 0;
+  $('camera').classList.remove('counting');
+  $('shutter').setAttribute('aria-label', 'Take the photo now');
+  $('count').hidden = true;
+}
 
 // The camera assistant.
 
@@ -415,6 +469,8 @@ async function watch() {
   eyes.start();
   let face = null, errors = 0;
   while (mine === session && camera.running) {
+    // During the timer nothing changes and nobody talks.
+    if (left) { await new Promise(done => setTimeout(done, 150)); continue; }
     const began = performance.now();
     let reading = null, image = null, light = null;
     if (eyes.state === 'ready') {
@@ -440,6 +496,7 @@ async function watch() {
       image = tuner && camera.look(320);
       light = image && lightOf(image, null);
     }
+    if (left) continue;
     if (guide) guideNow(reading);
     if (mine !== session) return;
     if (image) assist(image, light, reading, coach?.holdAt != null);
@@ -664,7 +721,7 @@ function sparks(canvas, big = false) {
 
 // The start.
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { session++; voice.stop(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCount(); session++; voice.stop(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(error => console.warn('Offline copy:', error?.message));
 history.replaceState({ name: 'home' }, '');
 show({ name: 'home' });

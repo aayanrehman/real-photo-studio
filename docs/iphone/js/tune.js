@@ -79,10 +79,11 @@ export function zoomFor(faces, body, zoom, spec) {
   const round = value => Math.round(value * 10) / 10;
   if (zoom > 1 && (face.height > high || !inside(zoom))) return Math.max(1, round(zoom * Math.min(0.8, (low + high) / 2 / face.height)));
   if (face.height >= (spec ? low : 0.17)) return null;
-  // A photo that shows the shoes stays as it is.
-  if (body?.leftAnkle && body?.rightAnkle || (!spec && faces.length > 1)) return null;
+  // A photo that shows the shoes must keep them.
+  const feet = Math.max(body?.leftAnkle?.y ?? 0, body?.rightAnkle?.y ?? 0);
+  if (!spec && (feet || faces.length > 1)) return null;
   const want = round(clamp(zoom * (spec ? low * 1.2 : 0.22) / face.height, 1, 2));
-  return want / zoom >= 1.15 && face.height * want / zoom >= low && inside(want) ? want : null;
+  return want / zoom >= 1.15 && face.height * want / zoom >= low && inside(want) && (!spec?.full || 0.5 + (feet - 0.5) * want / zoom < 0.96) ? want : null;
 }
 
 const STILL_MS = 900, REST_MS = 2700;

@@ -110,6 +110,20 @@ export async function show(box, date) {
   });
 }
 
+/** One short beep for each second of the timer. The last ones are higher. */
+export function tick(last) {
+  const box = output();
+  if (!box || box.state !== 'running') return;
+  const tone = box.createOscillator(), level = box.createGain(), at = box.currentTime + 0.01;
+  tone.frequency.value = last ? 1318.5 : 880;
+  level.gain.setValueAtTime(0.0001, at);
+  level.gain.exponentialRampToValueAtTime(0.22, at + 0.006);
+  level.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+  tone.connect(level).connect(box.destination);
+  tone.start(at);
+  tone.stop(at + 0.15);
+}
+
 /** A soft thud when the seal lands, then two bright notes. The third note is for a round number. */
 export function ring(special) {
   const box = output();
