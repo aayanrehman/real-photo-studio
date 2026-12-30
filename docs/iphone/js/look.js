@@ -7,7 +7,7 @@ let net = null, loading = null;
 const half = v => { const e = v >> 10 & 31, m = v & 1023, s = v >> 15 ? -1 : 1; return s * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); };
 
 /** Without the model, the measured rules in light.js work alone. */
-export const load = () => loading ??= fetch(new URL('look.json', import.meta.url)).then(it => it.json()).then(read).catch(error => { console.warn('Look:', error?.message); loading = null; });
+export const load = () => loading ??= fetch(new URL('look-2.json', import.meta.url)).then(it => it.json()).then(read).catch(error => { console.warn('Look:', error?.message); loading = null; });
 export const ready = () => !!net;
 
 export function read(file) {
@@ -64,12 +64,17 @@ function stats(image, close) {
 /** The settings that a photographer would probably use, or null without the model. */
 export function suggest({ image, close }) {
   if (!net) return null;
-  const { parts: p, keys, low, high } = net, n = W * H, input = new Float32Array(n * 4);
+  const { parts: p, keys, low, high, oneWay } = net, n = W * H, input = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) input[c * n + i] = image[i * 3 + c] * 2 - 1; input[3 * n + i] = close[i] * 2 - 1; }
   let layer = [input, 4, W, H];
   for (const name of ['c1', 'c2', 'c3']) layer = conv(...layer, p[`${name}.weight`], p[`${name}.bias`]);
   const [deep, channels, w, h] = layer, mean = Array.from({ length: channels }, (_, c) => { let sum = 0; for (let i = 0; i < w * h; i++) sum += deep[c * w * h + i]; return sum / (w * h); });
   const inner = line([...mean, ...stats(image, close)], p['f1.weight'], p['f1.bias']).map(it => it > 0 ? it : it * 0.1);
   const last = line(inner, p['f2.weight'], p['f2.bias']);
-  return Object.fromEntries(keys.map((key, i) => { const t = Math.tanh(last[i]); return [key, t > 0 ? t * high[i] : -t * low[i]]; }));
+  return Object.fromEntries(keys.map((key, i) => {
+    // Some settings go only one way: face light, shadows, highlights.
+    if (oneWay && (low[i] === 0 || high[i] === 0)) return [key, (low[i] || high[i]) / (1 + Math.exp(2.5 - last[i]))];
+    const t = Math.tanh(last[i]);
+    return [key, t > 0 ? t * high[i] : -t * low[i]];
+  }));
 }

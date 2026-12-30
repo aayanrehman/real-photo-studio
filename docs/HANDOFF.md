@@ -27,7 +27,10 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 
 `js/look.js` runs a small model (13,000 numbers, 35 KB, about 10 ms). It gives exposure, face light, shadows, highlights, warmth, contrast and color together. `planTrained` in `js/light.js` then stops each change that goes too far, with the rules below. Without the model, the rules work alone.
 - It learned from finished photos in the Unsplash Lite Dataset. The owner accepted the terms on 2026-12-30. Never publish the photos. The training is on the branch `train/look` (`tools/look/train.py`, workflow "Look model"). Do not merge that branch into `main` without care: a change outside `docs` makes a new Android app.
-- Version 1, on 3,064 photos of photographers that it never saw: the error of spoiled photos goes from 26.8 to 14.7 (0 to 255). A usual "auto" button gives 27.8. Good photos change by 3.9. It uses exposure and contrast, and almost no color. Version 2 repairs that.
+- Version 1, on 3,064 photos of photographers that it never saw: the error of spoiled photos goes from 26.8 to 14.7 (0 to 255). A usual "auto" button gives 27.8. Good photos change by 3.9. It used exposure and contrast, and almost no color.
+- Version 2 is live (`js/look-2.json`). It also uses face light, shadows, warmth and color. On 31 example photos, version 1 and version 2 leave these errors: dark 28.2 and 23.7, flat 19.4 and 18.9, too blue 11.8 and 7.8, dark and faded 12.5 and 10.5. All 31 good photos stay as they are.
+- Version 2 does not repair a photo that is only too yellow, only faded, only too strong in color, or much too bright. It almost never uses highlights.
+- Give each new model a new file name. An old `look.js` must never read a new model. `oneWay` in the file says that face light, shadows and highlights use a sigmoid.
 - The groups for dark and light skin are small (26 to 28 photos each), so check them again with each version.
 - Do not use the models of Image-Adaptive-3DLUT, PPR10K or Exposure. Their photos (MIT-Adobe FiveK, PPR10K) are only for research, and the Android app has a paywall.
 
