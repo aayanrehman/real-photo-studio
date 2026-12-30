@@ -129,18 +129,33 @@ export class Camera {
     return pen.getImageData(0, 0, width, height);
   }
 
-  /** Takes the photo in full size. A selfie is the same as on the screen. */
-  async photo(ratio, studio) {
+  /** Takes the photo in full size. A selfie is the same as on the screen.
+   *  The frame is frozen first. So a change after the press is not in the photo, and [develop] can take its time. */
+  async photo(ratio, develop) {
     if (!this.running || !this.video.videoWidth) throw new Error('No picture');
-    const [x, y, w, h] = this.part(ratio);
+    const [x, y, w, h] = this.part(ratio), { mirror } = this, area = this.part(3 / 4), raw = document.createElement('canvas');
+    raw.width = this.video.videoWidth;
+    raw.height = this.video.videoHeight;
+    const first = raw.getContext('2d');
+    if (!first) throw new Error('No memory');
+    first.drawImage(this.video, 0, 0);
+    const small = height => {
+      const copy = document.createElement('canvas');
+      copy.width = Math.round(height * 0.75);
+      copy.height = height;
+      const pen = copy.getContext('2d', { willReadFrequently: true });
+      pen.drawImage(raw, ...area, 0, 0, copy.width, height);
+      return pen.getImageData(0, 0, copy.width, height);
+    };
+    const source = develop ? await develop(raw, small, area) : raw;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w);
     canvas.height = Math.round(h);
     const pen = canvas.getContext('2d');
     if (!pen) throw new Error('No memory');
-    if (this.mirror) { pen.translate(canvas.width, 0); pen.scale(-1, 1); }
-    // The studio draws the same picture with the light of the photographer.
-    pen.drawImage(studio ? studio.still() : this.video, x, y, w, h, 0, 0, canvas.width, canvas.height);
+    if (mirror) { pen.translate(canvas.width, 0); pen.scale(-1, 1); }
+    pen.drawImage(source, x, y, w, h, 0, 0, canvas.width, canvas.height);
+    raw.width = raw.height = 0;
     const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.95));
     const size = [canvas.width, canvas.height];
     // An iPhone gives the memory back only when the canvas is empty.

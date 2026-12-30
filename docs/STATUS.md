@@ -53,6 +53,7 @@ Date: 2026-12-30. Newest Android build: 30.
 - Each photo stays in the app at once. "Save to Photos" opens the menu of the iPhone. Then tap "Save Image". You can save many photos at one time.
 - The You tab has your name, your picture, your numbers and your photos.
 - **The photographer** (new on 2026-12-30). The app measures the light on your face. When the light is good, it changes nothing. When it is not, it says what is wrong, what you can do, and what it changed. You see the picture before and after.
+- The light can change when you press. The photo measures its own frame, so it gets the correct light.
 - **Light desk.** Tap "Light set" to change each part. Hold "before" to compare.
 - **Timer.** 3, 5 or 10 seconds, with a large countdown. Tap again to stop.
 - The poses are reference photos. The photo stays in the corner. The outline is off, but Settings can turn it on.

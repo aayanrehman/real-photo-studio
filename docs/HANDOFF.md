@@ -21,6 +21,8 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 - iPhone: `js/light.js` has all of the light. `readLight` measures in stops, `planLight` finds the smallest setting that brings the picture into the range, and `measure` checks the result. `grade` (JavaScript) and the shader in `Studio` do the same work. Keep them the same. The live picture and the photo use the same shader.
 - The owner did not like the first version (2026-12-30): a sun on the picture, moving controls, and a small change on each photo. Do not add these again. Good light gets no change. The only movement is the real new picture that replaces the real old one.
 
+- The place can change at any moment. The photo freezes the frame of the press, measures that frame, and gets its own light (`develop` in `js/app.js`, `Tuner.final`). The live picture follows a new place in about one second. During the timer the light follows too, but the frame stays. A light set by hand is for one place, and a clearly different light ends it. "Reset" and "Undo" stay.
+
 ### The rules of the light
 
 The numbers are in `RULES` in `js/light.js`.
