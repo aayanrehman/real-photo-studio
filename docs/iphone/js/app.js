@@ -2,6 +2,8 @@ import { GUIDES, OCCASIONS, STYLES, guideOf, peopleText, posesFor } from './guid
 import { Coach, STEPS, Talk, asSeen, canSkip, marks, people } from './brain.js';
 import { Camera, SHAPES, lightOf } from './camera.js';
 import { icon } from './icons.js';
+import { Tuner, USUAL, develop, filterOf, toneOf } from './tune.js';
+import { Pill } from './tunepill.js';
 import * as eyes from './eyes.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
@@ -256,7 +258,10 @@ const cameraFor = it => (it && store.setting('cameras')?.[it.id]) ?? it?.front =
 
 function openCamera(id) {
   guide = poseOf(id) || null;
-  shape = guide?.spec.full ? '9:16' : '4:3';
+  // The assistant changes the shape for a full-length pose, so that the user sees it.
+  shape = guide?.spec.full && !store.setting('tune') ? '9:16' : '4:3';
+  tuner = null;
+  pill.clear();
   coach = guide && new Coach(guide.spec, !guide.own);
   talk = guide && new Talk(guide.own ? null : guide, guide.spec);
   if (coach) coach.auto = store.setting('auto');
@@ -277,6 +282,8 @@ function openCamera(id) {
 
 function closeCamera() {
   session++;
+  tuner = null;
+  pill.clear();
   camera.stop();
   voice.stop();
   guide = coach = talk = null;
@@ -327,7 +334,7 @@ function cameraState(state) {
     const [title, text, again] = app ? ['Open this page in Safari', 'The browser inside this app cannot use the camera. Copy the link, and paste it in Safari.', null] : TROUBLE[state];
     $('trouble').innerHTML = `${icon('camera-off', 34)}<h2>${title}</h2><p>${text}</p>${again ? `<button class="button gold" data-cam="retry">${again}</button>` : `<button class="button gold" data-cam="copy">${icon('copy', 18)}Copy the link</button>`}`;
   }
-  if (state === 'live') { layout(); if (guide && $('result').hidden) watch(); }
+  if (state === 'live') { layout(); newTuner(); if ($('result').hidden) watch(); }
 }
 
 $('camera').addEventListener('click', async event => {
@@ -335,7 +342,7 @@ $('camera').addEventListener('click', async event => {
   if (!it) return;
   switch (it.dataset.cam) {
     case 'close': back(); break;
-    case 'shape': { const all = Object.keys(SHAPES); shape = all[(all.indexOf(shape) + 1) % all.length]; controls(); steps(); layout(); break; }
+    case 'shape': { const all = Object.keys(SHAPES); shape = all[(all.indexOf(shape) + 1) % all.length]; tuner?.byHand('shape', shape); pill.drop('shape'); controls(); steps(); layout(); break; }
     case 'voice': voice.unlock(); store.set('voice', !store.setting('voice')); if (!store.setting('voice')) voice.stop(); controls(); steps(); break;
     case 'guided': if (!guide) go('find', { occasion: OCCASIONS[0].id }, true); break;
     case 'photo': if (guide) { closeCamera(); go('camera', {}, true); } break;
@@ -354,21 +361,72 @@ $('flip').onclick = () => {
 };
 $('shutter').onclick = () => { voice.unlock(); shoot(); };
 
-/** Looks at the picture about eight times each second, and guides. */
+// The camera assistant.
+
+let tuner = null, readFrom = 0;
+const pill = new Pill($('tune'), (what, it) => {
+  if (!tuner) return;
+  if (what === 'use') tuner.use(it);
+  if (what === 'undo') tuner.refuse(it);
+  if (what === 'no') tuner.refuse(it.kind);
+  showLook();
+});
+
+function newTuner() {
+  const old = tuner;
+  tuner = store.setting('tune') ? new Tuner(guide?.spec, camera.mirror) : null;
+  // The light, the shape and what the user refused stay for the other camera.
+  if (tuner && old) { tuner.off = old.off; tuner.offered = old.offered; tuner.look = { ...old.look, zoom: 1, ev: 0 }; pill.log = pill.log.filter(it => tuner.look[it.kind] !== USUAL[it.kind]); }
+  else if (tuner) tuner.look = { ...USUAL, shape };
+  if (tuner && !guide && shape !== '4:3') tuner.off.add('shape');
+  pill.hide();
+  readFrom = 0;
+  showLook();
+}
+
+/** The live picture has the same look as the photo. */
+function showLook() {
+  const look = tuner?.look || { ...USUAL, shape };
+  $('video').style.filter = filterOf(look);
+  if (look.shape !== shape) { shape = look.shape; controls(); steps(); layout(); }
+  const mine = tuner;
+  camera.setZoom(look.zoom).then(() => { if (mine === tuner) $('view').style.setProperty('--crop', camera.crop); });
+}
+
+function assist(image, light, reading, holding) {
+  if (!tuner || !pill.free) return;
+  const now = performance.now(), tone = toneOf(image), first = !readFrom;
+  if (first) { readFrom = now; $('sweep').classList.remove('on'); void $('sweep').offsetWidth; $('sweep').classList.add('on'); }
+  const change = tuner.update({ light, tone, faces: reading?.faces, body: reading?.body }, now, holding);
+  if (change) {
+    readFrom = -1;
+    if (change.ask) pill.ask(change, tone.swatches);
+    else { pill.show(change, tone.swatches); showLook(); }
+  } else if (readFrom > 0) {
+    pill.read(tone);
+    if (now - readFrom > 2200) { readFrom = -1; pill.good(); }
+  }
+}
+
+/** Looks at the picture about eight times each second, and guides. In the photo mode it is slower. */
 async function watch() {
   const mine = ++session;
+  if (!guide && !tuner) return;
   eyes.start();
   let face = null, errors = 0;
   while (mine === session && camera.running) {
     const began = performance.now();
-    let reading = null;
+    let reading = null, image = null, light = null;
     if (eyes.state === 'ready') {
       try {
         // A person who stands far away, or a group, needs more detail.
-        const image = camera.look(guide.spec.height[0] < 0.08 || guide.spec.people > 2 ? 960 : 640);
+        image = camera.look(!guide || guide.spec.height[0] < 0.08 || guide.spec.people > 2 ? 960 : 640);
         if (image) {
-          const light = lightOf(image, face);
-          reading = { ...await eyes.live(image, guide.spec.people), light };
+          light = lightOf(image, face);
+          // The detector takes the picture away, so the assistant measures a small copy.
+          const copy = tuner && pill.free ? camera.look(320) : null;
+          reading = { ...await eyes.live(image, guide?.spec.people ?? 1), light };
+          image = copy;
           errors = 0;
         }
       } catch (error) {
@@ -377,9 +435,15 @@ async function watch() {
       if (mine !== session) return;
       face = reading?.faces[0] || null;
       if (!reading) { await new Promise(done => setTimeout(done, 120)); continue; }
-    } else if (eyes.state === 'off') eyes.start();
-    guideNow(reading);
-    await new Promise(done => setTimeout(done, Math.max(20, (reading ? 120 : 250) - (performance.now() - began))));
+    } else {
+      if (eyes.state === 'off') eyes.start();
+      image = tuner && camera.look(320);
+      light = image && lightOf(image, null);
+    }
+    if (guide) guideNow(reading);
+    if (mine !== session) return;
+    if (image) assist(image, light, reading, coach?.holdAt != null);
+    await new Promise(done => setTimeout(done, Math.max(20, (guide && reading ? 120 : 250) - (performance.now() - began))));
   }
 }
 
@@ -456,7 +520,7 @@ async function shoot() {
   $('flash').classList.add('on');
   voice.stop();
   try {
-    const taken = await camera.photo(SHAPES[shape]);
+    const taken = await camera.photo(SHAPES[shape], (pen, wide, high) => tuner && develop(pen, wide, high, tuner.look));
     if (now.name !== 'camera') return;
     const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace(/[:T]/g, '-');
     showResult(new File([taken.blob], `real-photo-${stamp}.jpg`, { type: 'image/jpeg' }));
@@ -465,7 +529,7 @@ async function shoot() {
     $('chip').hidden = false;
     $('chip').textContent = 'That photo did not work. Please try again';
     coach?.again();
-    if (guide && camera.running) setTimeout(watch, 1200);
+    if (camera.running) setTimeout(watch, 1200);
   } finally {
     busy = false;
   }
@@ -563,7 +627,7 @@ function again() {
   coach?.again();
   finishedSteps = 0;
   if (!camera.running) camera.start(camera.front);
-  else if (guide) watch();
+  else watch();
 }
 
 /** One burst of sparks from the edge of the photo. */

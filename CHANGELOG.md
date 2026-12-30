@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- 2026-12-30, iPhone version. Camera assistant: before the photo, a small sign shows the live light graph, then the light, the zoom and the shape change with a movement. Richer color is a question. Tap the sign to see or undo each change. You can turn it off in Settings.
 - Build 30 (2026-12-27). 18 new poses: 41 in total, with more for couples and groups. The guide speaks English with recordings of three natural voices. A gold seal falls on each new photo and shows how many real photos you have. Shared copies can have the seal. Buttons for more apps: TikTok, Threads, Messenger, Pinterest, BeReal and others.
 - Build 30 (2026-12-27). The 3D outline of an own pose is now exact: the phone measures the depth of the picture, the same as for the built-in poses. Older own poses get the new outline too. The camera depends on the pose: only selfie poses open the front camera, and the app remembers your change for each pose.
 - 2026-12-26, iPhone version. Each photo stays in the app at once, and "Save to Photos" opens the menu of the iPhone. New "You" tab: name, picture, numbers and photos. New settings: voice, who speaks, automatic photo, outline, seal, seal sound, delete everything.

@@ -89,6 +89,7 @@ export function pages({ $, esc, go, back, sheet, closeSheet, current, iPhone, in
         ${toggle('voice', 'Voice', 'The guide speaks to you.')}
         <div class="set" style="display:block"><b>Who speaks</b><small>"Mix" changes the voice with each pose.</small><div class="chips" style="padding:10px 0 2px">${VOICES.map(([id, title]) => `<button class="chip" data-do="speaker" data-to="${id}" aria-pressed="${store.setting('speaker') === id}">${title}</button>`).join('')}</div></div>
         ${toggle('auto', 'Automatic photo', 'It takes the photo when all is correct.')}
+        ${toggle('tune', 'Camera assistant', 'It sets the light, the zoom and the shape before each photo.')}
         ${toggle('outline', 'Outline', 'Shows the pose on the live picture.')}</div>
       <h2 class="group">Photos</h2><div class="sets">
         ${toggle('stamp', 'Real photo seal', 'Puts the gold seal on photos that you save or send.')}
@@ -97,7 +98,7 @@ export function pages({ $, esc, go, back, sheet, closeSheet, current, iPhone, in
         <div class="set"><span><b>Only on this phone</b><small>There is no account. Your photos do not go to a server.</small></span></div>
         <button class="set" data-do="eraseAll"><span><b style="color:#C62828">Delete everything</b><small>Photos, poses, name and settings in this app.</small></span></button></div>
       ${iPhone && !installed ? `<p class="note">To open this like an app: in Safari, tap ${icon('share', 15)} and then "Add to Home Screen".</p>` : ''}
-      <p class="note">Test version, 26 December 2026</p>`;
+      <p class="note">Test version, 30 December 2026</p>`;
   }
 
   const actions = {

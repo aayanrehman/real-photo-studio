@@ -13,6 +13,15 @@
 
 `js/you.js` has the You tab. Each photo goes into the app at once (IndexedDB stores `photos` and `files`); "Retake" deletes it. A web page cannot write to Photos: the user must tap "Save Image" in the menu of the iPhone. Only a real app can save alone. That needs an Apple Developer account (the owner must buy it). GitHub has Mac computers that can build it. There are no accounts; the profile is only on the phone.
 
+## Camera assistant
+
+The owner asked for it on 2026-12-30: suggestions before the photo, with a movement that shows the work.
+
+- iPhone: `js/tune.js` measures and selects. `js/tunepill.js` is the sign. A browser on an iPhone has no control of the exposure, so the light is a change of the pixels: `filterOf` for the live picture, `develop` for the photo. Keep them the same. The zoom uses the camera when it obeys, and cuts the picture when it does not.
+- All numbers are real. Do not add a graph or a "work" animation without real data.
+- Light, zoom and shape change alone. Color asks first, because it is an edit.
+- What the user undoes or sets by hand stays as it is until the camera closes.
+
 ## Voices, poses and the seal
 
 - **Voices.** `design/voices/make.py` reads the English lines from the code of both apps and records them with Kokoro-82M. It runs on GitHub: push the branch `voices` (workflow `voices.yml`). It records only new lines, and it adds the files to that branch. Merge that branch after it. The apps look for the longest known piece of each text (`pieces` in `Recordings.kt` and `voice.js`). If one word has no recording, the phone reads the text. So: after you change a line, record again.

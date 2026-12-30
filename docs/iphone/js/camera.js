@@ -9,6 +9,8 @@ export class Camera {
   front = false;
   running = false;
   turn = 0;
+  /** The part of the zoom that the app does with the pixels. The camera does the rest, when it can. */
+  crop = 1;
 
   /** [onState] gets 'starting', 'live', or an error: 'denied', 'none', 'busy', 'unsupported'. */
   constructor(video, onState) {
@@ -26,6 +28,7 @@ export class Camera {
     const mine = ++this.turn;
     this.wanted = true;
     this.front = front;
+    this.crop = 1;
     // An iPhone runs one camera at a time. So the old one stops first.
     this.release();
     this.onState('starting');
@@ -97,8 +100,23 @@ export class Camera {
     const wide = this.video.videoWidth, high = this.video.videoHeight;
     const cut = (w, h, r) => w / h > r ? [h * r, h] : [w, w / r];
     const [w3, h3] = cut(wide, high, 3 / 4);
-    const [w, h] = cut(w3, h3, ratio);
+    const [w, h] = cut(w3, h3, ratio).map(it => it / this.crop);
     return [(wide - w) / 2, (high - h) / 2, w, h];
+  }
+
+  /** The zoom of the camera keeps all points of the photo. Without it, the app cuts the picture. */
+  async setZoom(value) {
+    const track = this.stream?.getVideoTracks()[0], range = track?.getCapabilities?.().zoom, turn = this.turn;
+    let lens = 1;
+    if (range?.max > 1 && (range.min ?? 1) <= 1) {
+      try {
+        const want = Math.min(value, range.max);
+        await track.applyConstraints({ advanced: [{ zoom: want }] });
+        // Some phones accept the value and do nothing.
+        if (Math.abs((track.getSettings().zoom ?? 1) - want) < 0.05) lens = want;
+      } catch { /* The app cuts the picture. */ }
+    }
+    if (turn === this.turn) this.crop = value / lens;
   }
 
   /** A small 3:4 copy for the detector, as the camera sees it, without the mirror. */
@@ -112,7 +130,7 @@ export class Camera {
   }
 
   /** Takes the photo in full size. A selfie is the same as on the screen. */
-  async photo(ratio) {
+  async photo(ratio, finish) {
     if (!this.running || !this.video.videoWidth) throw new Error('No picture');
     const [x, y, w, h] = this.part(ratio);
     const canvas = document.createElement('canvas');
@@ -122,6 +140,7 @@ export class Camera {
     if (!pen) throw new Error('No memory');
     if (this.mirror) { pen.translate(canvas.width, 0); pen.scale(-1, 1); }
     pen.drawImage(this.video, x, y, w, h, 0, 0, canvas.width, canvas.height);
+    finish?.(pen, canvas.width, canvas.height);
     const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.95));
     const size = [canvas.width, canvas.height];
     // An iPhone gives the memory back only when the canvas is empty.
