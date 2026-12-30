@@ -424,6 +424,8 @@ function stopCount() {
 
 let tuner = null, readFrom = 0;
 const studio = new Studio($('grade'), $('video'));
+// A thin line between before and after, while the new light comes in.
+studio.edge = part => { $('edge').hidden = part >= 1; $('edge').style.left = `${(camera.mirror ? 1 - part : part) * 100}%`; };
 const pill = new Pill($('tune'), $('desk'), (what, it) => {
   if (what === 'before') { studio.before = it; return; }
   if (!tuner) return;
@@ -442,14 +444,13 @@ function newTuner() {
   pill.hide();
   readFrom = 0;
   studio.start();
-  showSun(null);
   showLook();
 }
 
 /** The live picture has the same look as the photo. */
-function showLook() {
+function showLook(show) {
   const look = tuner?.look || { ...USUAL, shape };
-  studio.set(look.light);
+  studio.set(look.light, show);
   if (look.shape !== shape) { shape = look.shape; controls(); steps(); layout(); }
   const mine = tuner;
   camera.setZoom(look.zoom).then(() => { if (mine === tuner) $('view').style.setProperty('--crop', camera.crop); });
@@ -459,17 +460,13 @@ function assist(image, faces, body, holding) {
   if (!tuner) return;
   const now = performance.now(), reading = readLight(image, faces);
   follow(faces);
-  direct(reading, faces[0], now);
+  direct(reading, now);
   if (!pill.free) return;
-  if (!readFrom && tuner.off.has('light')) readFrom = -1;
-  if (!readFrom) { readFrom = now; $('sweep').classList.remove('on'); void $('sweep').offsetWidth; $('sweep').classList.add('on'); }
-  if (readFrom > 0) {
-    pill.read(reading);
-    // The detector can need a moment. The light of a photo is the light on the face, so the app waits for it.
-    if (now - readFrom < (eyes.state === 'ready' || eyes.state === 'failed' ? 1300 : 6000)) return;
-  }
+  // The detector can need a moment. The light of a photo is the light on the face, so the app waits for it.
+  if (!readFrom) readFrom = now;
+  if (now - readFrom < (eyes.state === 'ready' || eyes.state === 'failed' ? 700 : 6000)) return;
   const change = tuner.update({ reading, faces, body }, now, holding);
-  if (change) { readFrom = -1; pill.show(change); showLook(); } else if (readFrom > 0 && now - readFrom > 7500) { readFrom = -1; pill.fold(); }
+  if (change) { pill.show(change); showLook(change.kind === 'light'); }
 }
 
 /** The faces are parts of the 3:4 picture. The light needs their place in the full picture of the camera. */
@@ -478,38 +475,17 @@ function follow(faces) {
   studio.follow(faces.map(it => ({ x: (x + it.x * w) / wide, y: (y + it.y * h) / high, height: it.height * h / high })));
 }
 
-/** Shows where the light comes from, and says what the person can do. A better place is always better than a correction. */
+/** Says what the person can do. A better place is always better than a correction. */
 let told = null, toldAt = 0, seenKind = null, seenAt = 0;
-function direct(reading, face, now) {
-  const kind = kindOf(reading), [title, ask] = WORDS[kind](reading);
+function direct(reading, now) {
+  const kind = kindOf(reading), [, ask] = WORDS[kind](reading);
   if (kind !== seenKind) { seenKind = kind; seenAt = now; }
   if (now - seenAt < 700) return;
   if (kind !== told) { told = kind; toldAt = now; }
-  // A good light needs no long talk.
-  const shows = now - toldAt < 5000 || pill.state === 'light' || (ask && now - toldAt < 14000);
-  showSun(shows ? reading : null, face, kind);
+  const shows = ask && now - toldAt < 14000;
   if (guide) return;
-  $('panel').hidden = !shows || !ask;
+  $('panel').hidden = !shows;
   if (ask && $('words').textContent !== ask) { $('words').textContent = ask; $('panelIcon').innerHTML = icon('sun', 24); $('panelIcon').dataset.name = 'sun'; $('next').hidden = true; }
-}
-
-function showSun(reading, face, kind) {
-  const sun = $('sun'), flip = camera.mirror ? -1 : 1;
-  let x = null, y = null;
-  if (reading && kind === 'behind' && reading.spot) { x = camera.mirror ? 1 - reading.spot.x : reading.spot.x; y = reading.spot.y; }
-  else if (reading && face && (Math.abs(reading.side) > 0.06 || reading.up > 0.1)) {
-    // On a circle around the head, on the side of the light.
-    const way = Math.atan2(Math.max(0.05, reading.up + 0.12), reading.side * flip), fx = camera.mirror ? 1 - face.x : face.x;
-    const away = Math.max(face.height * 0.95, 0.15);
-    x = fx + Math.cos(way) * away / 0.75; y = face.y - Math.sin(way) * away;
-    sun.style.setProperty('--way', `${Math.atan2(face.y - y, (fx - x) * 0.75)}rad`);
-  }
-  sun.classList.toggle('on', x != null);
-  sun.classList.toggle('behind', kind === 'behind');
-  if (x == null) return;
-  if (!sun.firstChild) sun.innerHTML = `${icon('sun', 30)}<i></i><i></i><i></i>`;
-  sun.style.left = `${Math.min(94, Math.max(6, x * 100))}%`;
-  sun.style.top = `${Math.min(80, Math.max(12, y * 100))}%`;
 }
 
 /** Looks at the picture about eight times each second, and guides. In the photo mode it is slower. */

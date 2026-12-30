@@ -18,8 +18,18 @@
 The owner asked for it on 2026-12-30: suggestions before the photo, with a movement that shows the work.
 
 - The owner changed the plan on 2026-12-30: the light is the main thing, "the job of a professional photographer". The pictures are only a reference library, with no outline on the live picture. The outline is a setting (`shape3d`, off).
-- iPhone: `js/light.js` has all of the light. `readLight` measures, `kindOf` names the light, `planLight` gives the settings, and `Studio` draws them with WebGL. The live picture and the photo use the same shader, so they are the same. A browser on an iPhone has no control of the real exposure. `js/tune.js` selects one change at a time. `js/tunepill.js` is the sign and the light desk.
-- Never decide from the brightness of the skin alone. Compare a face with itself and with its background.
+- iPhone: `js/light.js` has all of the light. `readLight` measures in stops, `planLight` finds the smallest setting that brings the picture into the range, and `measure` checks the result. `grade` (JavaScript) and the shader in `Studio` do the same work. Keep them the same. The live picture and the photo use the same shader.
+- The owner did not like the first version (2026-12-30): a sun on the picture, moving controls, and a small change on each photo. Do not add these again. Good light gets no change. The only movement is the real new picture that replaces the real old one.
+
+### The rules of the light
+
+The numbers are in `RULES` in `js/light.js`.
+- Exposure is for the face. Zones IV to VI are for faces, from dark to light skin ([DSLR Cinema, chapter 3](https://www.oreilly.com/library/view/dslr-cinema/9780240815510/xhtml/ch03.xhtml), from a search result; read it before you change the rule).
+- A dark face with bright points on the skin has good light, and stays as it is. This rule is ours, not from a source. It protects dark skin.
+- The exposure stops when 1 % more of the picture becomes pure white. The face gets the rest, as with a reflector, up to 0.8 stop.
+- Between the two sides of a face, 2:1 to 4:1 is a usual portrait ([Digital Photography School](https://digital-photography-school.com/lighting-ratios-to-make-or-break-your-portrait/)). [Google Portrait Light](https://research.google/blog/portrait-light-enhancing-portrait-lighting-with-machine-learning/) uses about 2:1. The app acts from 3.5:1.
+- Three stops from dark to bright is flat, and four is normal ([Neil van Niekerk](https://neilvn.com/tangents/?p=1709)).
+- Safari gives a web page zoom, white balance lock and torch, but no exposure (WebKit `MediaTrackCapabilities.idl`, read on 2026-12-30). So the exposure is a change of the pixels, 1.3 stops at most. `ImageCapture.takePhoto` could give a better photo than a video frame. Nobody has tried it on a real iPhone.
 - Android does not have `light.js` yet. It has the older assistant: exposure, zoom, shape, flash.
 - Android: `ui/Tuned.kt` is the sign. `CameraScreen.tune` adds a change, and writes it in the log (tag `Tune`). `poseZoom` in `ui/Tips.kt` is the zoom for a pose, the same rule as `zoomFor` on the iPhone. It is on the branch `qa/live-tune`. Release it only when the owner says "send".
 - All numbers are real. Do not add a graph or a "work" animation without real data.
