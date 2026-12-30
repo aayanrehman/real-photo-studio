@@ -195,7 +195,7 @@ def report(net, bad, score):
 
 def save(net):
     net.eval(); parts = {k: v.numpy().astype('<f4') for k, v in net.state_dict().items()}
-    out = {'about': 'Settings for a photo. Trained with tools/look/train.py on the Unsplash Lite Dataset.', 'keys': KEYS, 'low': LOW.tolist(), 'high': HIGH.tolist(),
+    out = {'about': 'Settings for a photo. Trained with tools/look/train.py on the Unsplash Lite Dataset.', 'oneWay': True, 'keys': KEYS, 'low': LOW.tolist(), 'high': HIGH.tolist(),
            'shapes': {k: list(v.shape) for k, v in parts.items()}, 'order': list(parts), 'data': base64.b64encode(b''.join(v.astype('<f2').tobytes() for v in parts.values())).decode()}
     json.dump(out, open('look.json', 'w'))
     # Made pictures, not photos, to check that JavaScript gives the same answers.
