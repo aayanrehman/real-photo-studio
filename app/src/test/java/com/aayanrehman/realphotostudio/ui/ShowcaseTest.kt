@@ -246,8 +246,8 @@ class ShowcaseTest {
         compose.onNode(hasText("Body") and isSelectable()).performClick()
         assertEquals(1, next)
         assertEquals(GuideStep.BODY, to)
-        compose.onNode(hasContentDescription("The photo to copy")).performClick()
-        shoot("step-hands-large")
+        // The user sees the reference photo before the camera, not on it.
+        compose.onNode(hasContentDescription("The photo to copy")).assertDoesNotExist()
     }
     @Test fun stepFix() = step("step-fix", GuideStep.HANDS, Cue.LEFT_ARM, instruct = false, reading = FrameReading(
         listOf(face(0.505f, 0.21f, 0.2f)), LightReading(118f, 110f),
