@@ -205,7 +205,6 @@ fun CameraContent(
     /** What the app does now, for example during a burst. */
     busy: String? = null,
     /** The live light graph, while the app reads the place. */
-    bars: List<Float>? = null,
     /** The app read the place, and no change was necessary. */
     allGood: Boolean = false,
     /** What the app changed before this photo. */
@@ -296,7 +295,6 @@ fun CameraContent(
         Box(Modifier.align(Alignment.TopCenter).offset(y = previewTop).size(previewWidth, previewHeight).clip(PanelShape)) {
             viewfinder(Modifier.fillMaxSize().hazeSource(glass))
             TouchLayer(settings, limits, onSettings, onFocus, onLock, onFlip = { if (canSwitch) onSwitch() })
-            if (bars != null) Sweep()
             if (settings.grid && mode != CameraMode.GUIDED) Grid()
             if (app.level && tilt != null && mode != CameraMode.GUIDED) LevelLine(tilt)
             if (tall) {
@@ -344,7 +342,7 @@ fun CameraContent(
                 if (settings.locked && scan == null && busy == null) LockChip(language, glass, lockPlace)
                 if (scan == null && busy == null && idea == null && countdown == 0 && recording == null && !more && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
                     val below = if (dark || (settings.locked && (guide != null || reference != null))) 68.dp else 12.dp
-                    TuneSign(bars, allGood, tuned, language, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = below, end = if (guide != null || reference != null) 102.dp else 12.dp), startWithTuned, onUndo)
+                    TuneSign(allGood, tuned, language, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = below, end = if (guide != null || reference != null) 102.dp else 12.dp), startWithTuned, onUndo)
                 }
                 if (idea != null && scan == null) {
                     QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)

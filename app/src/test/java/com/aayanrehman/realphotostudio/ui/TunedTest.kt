@@ -1,7 +1,6 @@
 package com.aayanrehman.realphotostudio.ui
 
 import com.aayanrehman.realphotostudio.camera.CameraLimits
-import com.aayanrehman.realphotostudio.camera.LumaGrid
 import com.aayanrehman.realphotostudio.camera.colorStrength
 import com.aayanrehman.realphotostudio.director.BodyReading
 import com.aayanrehman.realphotostudio.director.FaceReading
@@ -54,14 +53,10 @@ class TunedTest {
         assertFalse("usual light has nothing to undo", back.last().active)
     }
 
-    @Test fun measuresRealColorsAndLight() {
+    @Test fun measuresRealColors() {
         assertEquals(0f, colorStrength(120, 128, 128)!!, 0.01f)
         assertTrue(colorStrength(120, 90, 190)!! > 0.5f)
         assertNull("black has no color", colorStrength(10, 90, 190))
-        val bars = LumaGrid(10, 10, IntArray(100) { if (it < 75) 10 else 250 }).bars()
-        assertEquals(1f, bars.first(), 0f)
-        assertEquals(1f / 3, bars.last(), 0.01f)
-        assertEquals(0f, bars[4], 0f)
     }
 
     @Test fun asksAboutColorLast() {

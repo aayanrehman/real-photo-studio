@@ -83,6 +83,9 @@ check "2-photo" 19
 BACK=$(camera_now)
 adb shell input keyevent KEYCODE_VOLUME_UP
 check "3-photo-taken" 10
+# The trained model must measure the live picture and the photo.
+adb logcat -d -s Tune | tail -n 12
+adb logcat -d -s Tune | grep -q "PHOTO \[" || { echo "Wrong light: the model did not measure the photo"; exit 1; }
 
 # The saved photo must have the shape that the button shows. The button is at the same place on this phone.
 newest() { adb shell "ls -t /sdcard/Pictures/Real\\ Photo\\ Studio/*.jpg" | head -1 | tr -d "\r"; }

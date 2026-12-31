@@ -3,6 +3,8 @@ package com.aayanrehman.realphotostudio.proof
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.exifinterface.media.ExifInterface
+import com.aayanrehman.realphotostudio.camera.LIGHT_NOTE
 import com.aayanrehman.realphotostudio.shoot.Crop
 import com.aayanrehman.realphotostudio.shoot.Edits
 import java.io.File
@@ -40,11 +42,13 @@ val Edits.honest: Boolean
     get() = layers.isEmpty() && !slow && !mirror && vignette == 0f && abs(brightness) <= 0.4f && abs(contrast) <= 0.4f && abs(warmth) <= 0.3f && abs(color) <= 0.3f
 
 /** What the signature says about the photo. With [edits], the photo comes from an older signed photo. */
-fun manifest(app: String, version: String, source: Source, edits: Edits? = null): String {
+fun manifest(app: String, version: String, source: Source, edits: Edits? = null, /** The app set the light and the color of the photo. */ lit: Boolean = false): String {
     val actions = JSONArray()
     fun add(name: String) = JSONObject().put("action", name).also(actions::put)
     if (edits == null) {
         add("c2pa.created").put("digitalSourceType", "http://cv.iptc.org/newscodes/digitalsourcetype/${source.id}")
+        // A person who checks the photo can see that the app changed the light.
+        if (lit) add("c2pa.color_adjustments")
     } else {
         if (edits.brightness != 0f || edits.contrast != 0f || edits.warmth != 0f || edits.color != 0f) add("c2pa.color_adjustments")
         if (edits.crop != Crop.ORIGINAL) add("c2pa.cropped")
@@ -113,8 +117,9 @@ class CapturedReal(private val context: Context) {
         return try {
             val app = context.applicationInfo.loadLabel(context.packageManager).toString()
             val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+            val lit = ExifInterface(photo).getAttribute(ExifInterface.TAG_USER_COMMENT)?.startsWith(LIGHT_NOTE) == true
             KeyStoreSigner.createSigner(SigningAlgorithm.ES256, chain(), KEY).use { signer ->
-                Builder.fromJson(manifest(app, version, source, edits)).use { builder ->
+                Builder.fromJson(manifest(app, version, source, edits, lit)).use { builder ->
                     // The library adds the "opened" step and the link to the original.
                     if (original != null) builder.setIntent(BuilderIntent.Edit)
                     if (original != null) FileStream(original, FileStream.Mode.READ).use { builder.addIngredient(parentJson(), TYPE, it) }

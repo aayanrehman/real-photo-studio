@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
+import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.LightKind
 import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProSettings
 import com.aayanrehman.realphotostudio.camera.moonSettings
@@ -165,7 +167,7 @@ class ShowcaseTest {
         onAutoPhoto: (Boolean) -> Unit = {}, onScan: (ScanAction) -> Unit = {}, onSettings: (CameraSettings) -> Unit = {}, onTip: (Boolean) -> Unit = {}, onSkip: () -> Unit = {},
         reading: FrameReading? = null, guide: String? = null, step: GuideStep? = null, instruct: Boolean = false, onStep: (GuideStep) -> Unit = {}, onNext: () -> Unit = {},
         occasion: Occasion? = null, canPose: Boolean = false, onPose: (Suggestion) -> Unit = {},
-        bars: List<Float>? = null, tuned: List<Tuned> = emptyList(), openTuned: Boolean = false, onUndo: (TuneKind) -> Unit = {}, countdown: Int = 0,
+        tuned: List<Tuned> = emptyList(), openTuned: Boolean = false, onUndo: (TuneKind) -> Unit = {}, countdown: Int = 0,
     ) {
         compose.setContent {
             CameraTheme {
@@ -176,7 +178,7 @@ class ShowcaseTest {
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
                     app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
                     onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
-                    bars = bars, tuned = tuned, startWithTuned = openTuned, onUndo = onUndo, countdown = countdown,
+                    tuned = tuned, startWithTuned = openTuned, onUndo = onUndo, countdown = countdown,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop, colorFilter = if (dark) ColorFilter.tint(Color(0xFF5A5650), BlendMode.Modulate) else null) }
             }
         }
@@ -401,12 +403,13 @@ class ShowcaseTest {
         assertEquals(listOf(3), times)
     }
 
-    private val graph = listOf(0.3f, 0.8f, 1f, 0.7f, 0.5f, 0.45f, 0.3f, 0.2f, 0.1f)
     private val lightUp = Tuned(TuneKind.LIGHT, 0f, 0.7f, Txt("The light is behind you", "रोशनी आपके पीछे है"), 0)
     private val nearer = Tuned(TuneKind.ZOOM, 1f, 1.6f, Txt("You look small in the frame", "आप फ़्रेम में छोटे दिख रहे हैं"), 1)
     private val taller = Tuned(TuneKind.SHAPE, 0f, 1f, Txt("Room for the whole body", "पूरे शरीर के लिए जगह"), 2)
 
-    @Test fun tuneReading() = camera("tune-reading", CameraMode.PHOTO, "s_cross", bars = graph)
+    private val lit = Tuned(TuneKind.LOOK, 0f, 1f, LightKind.DARK.title, 3, Grade(1.3, 0.55, 0.25, 0.0, 0.1, 0.8, 0.0))
+    @Test fun tuneLook() = camera("tune-look", CameraMode.PHOTO, "s_cross", tuned = listOf(lit))
+    @Test fun tuneLookList() = camera("tune-look-list", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, tuned = listOf(nearer, lit), openTuned = true)
     @Test fun tuneLight() = camera("tune-light", CameraMode.PHOTO, "s_cross", tuned = listOf(lightUp))
     @Test fun tuneZoom() = camera("tune-zoom", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, tuned = listOf(nearer))
     @Test fun tuneShapeHindi() = camera("tune-shape-hindi", CameraMode.PHOTO, "s_cross", language = Language.HINDI, tuned = listOf(taller), settings = CameraSettings(shape = PhotoShape.TALL))
@@ -416,7 +419,7 @@ class ShowcaseTest {
         compose.onNode(hasContentDescription("Undo Zoom")).performClick()
         assertEquals(listOf(TuneKind.ZOOM), undone)
         compose.onNode(hasContentDescription("Close the list")).performClick()
-        compose.onNode(hasContentDescription("What the camera changed: Light +0.7, Zoom 1.6×, Shape 9:16")).assertExists()
+        compose.onNode(hasContentDescription("What the camera changed: Camera brightness +0.7, Zoom 1.6×, Shape 9:16")).assertExists()
         shoot("tune-folded")
     }
 

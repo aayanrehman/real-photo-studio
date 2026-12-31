@@ -4,7 +4,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -38,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -52,6 +49,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.words
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.Txt
 import com.composables.icons.lucide.R as Lucide
@@ -61,19 +60,21 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 enum class TuneKind(val title: Txt) {
-    LIGHT(Txt("Light", "रोशनी")), ZOOM(Txt("Zoom", "ज़ूम")), SHAPE(Txt("Shape", "आकार")), FLASH(Txt("Flash", "फ़्लैश")), COLOR(Txt("Color", "रंग"))
+    LIGHT(Txt("Camera brightness", "कैमरे की चमक")), ZOOM(Txt("Zoom", "ज़ूम")), SHAPE(Txt("Shape", "आकार")), FLASH(Txt("Flash", "फ़्लैश")), COLOR(Txt("Color", "रंग")),
+    /** The settings of the trained model, all together. */
+    LOOK(Txt("Light", "रोशनी"))
 }
 
 /** One change that the app made to the camera. [from] and [to] are the real values of the camera: EV, zoom, or the number of the shape. */
-data class Tuned(val kind: TuneKind, val from: Float, val to: Float, val why: Txt, val id: Int) {
+data class Tuned(val kind: TuneKind, val from: Float, val to: Float, val why: Txt, val id: Int, val look: Grade? = null) {
     /** False when the camera is at its usual value again. Then there is nothing to undo. */
-    val active: Boolean get() = when (kind) { TuneKind.LIGHT -> abs(to) > 0.05f; TuneKind.ZOOM -> abs(to - 1f) > 0.05f; else -> true }
+    val active: Boolean get() = when (kind) { TuneKind.LIGHT -> abs(to) > 0.05f; TuneKind.ZOOM -> abs(to - 1f) > 0.05f; TuneKind.LOOK -> look?.plain == false; else -> true }
 }
 
 /** Adds a change. A new step of the light soon after the last one continues the same movement. */
-fun List<Tuned>.with(kind: TuneKind, from: Float, to: Float, why: Txt, id: Int, sameMove: Boolean = false): List<Tuned> {
+fun List<Tuned>.with(kind: TuneKind, from: Float, to: Float, why: Txt, id: Int, sameMove: Boolean = false, look: Grade? = null): List<Tuned> {
     val old = find { it.kind == kind }
-    return if (old != null && sameMove) map { if (it == old) old.copy(to = to, why = why) else it } else filter { it != old } + Tuned(kind, from, to, why, id)
+    return if (old != null && sameMove) map { if (it == old) old.copy(to = to, why = why) else it } else filter { it != old } + Tuned(kind, from, to, why, id, look)
 }
 
 private fun Tuned.text(value: Float, language: Language): String = when (kind) {
@@ -82,17 +83,17 @@ private fun Tuned.text(value: Float, language: Language): String = when (kind) {
     TuneKind.SHAPE -> PhotoShape.entries[value.toInt()].title
     TuneKind.FLASH -> language.pick("Auto", "ऑटो")
     TuneKind.COLOR -> language.pick("Rich", "गहरा")
+    TuneKind.LOOK -> look?.words { it.title.of(language) }?.joinToString(" · ")?.ifEmpty { null } ?: language.pick("No change", "कोई बदलाव नहीं")
 }
 
 private const val SHOW_MS = 2_600L
 private const val MOVE_MS = 900
 
 /**
- * Shows what the app does before the photo. First the live light graph, then each change with its movement, then a small button.
- * All values are real. The graph is the light of the picture that the camera sees now.
+ * Shows what the app does before the photo: each change with its real values, then a small button.
  */
 @Composable
-internal fun TuneSign(bars: List<Float>?, good: Boolean, tuned: List<Tuned>, language: Language, glass: HazeState, modifier: Modifier = Modifier, startOpen: Boolean = false, onUndo: (TuneKind) -> Unit) {
+internal fun TuneSign(good: Boolean, tuned: List<Tuned>, language: Language, glass: HazeState, modifier: Modifier = Modifier, startOpen: Boolean = false, onUndo: (TuneKind) -> Unit) {
     /** The last change that the user saw. The changes wait for each other. */
     var seen by remember { mutableIntStateOf(if (startOpen) Int.MAX_VALUE else -1) }
     var open by remember { mutableStateOf(startOpen) }
@@ -105,7 +106,7 @@ internal fun TuneSign(bars: List<Float>?, good: Boolean, tuned: List<Tuned>, lan
         }
     }
     val active = tuned.filter { it.active }
-    if (next == null && bars == null && !good && active.isEmpty()) return
+    if (next == null && !good && active.isEmpty()) return
     val arrive = remember { Animatable(0.85f) }
     LaunchedEffect(Unit) { arrive.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
     Box(
@@ -116,10 +117,9 @@ internal fun TuneSign(bars: List<Float>?, good: Boolean, tuned: List<Tuned>, lan
         when {
             next != null -> ChangeRow(next, language)
             open && active.isNotEmpty() -> TuneList(active, language, { open = false }, onUndo)
-            bars != null -> SignRow({ LightGraph(bars) }, language.pick("Reading the light", "रोशनी देख रहे हैं"))
             good && active.isEmpty() -> SignRow(
                 { Icon(painterResource(Lucide.drawable.lucide_ic_check), null, Modifier.size(22.dp), MaterialTheme.colorScheme.secondary) },
-                language.pick("Light and frame are good", "रोशनी और फ़्रेम अच्छे हैं"),
+                language.pick("The light is good. No change", "रोशनी अच्छी है। कोई बदलाव नहीं"),
             )
             active.isNotEmpty() -> {
                 val label = language.pick("What the camera changed: ", "कैमरे ने क्या बदला: ") + active.joinToString { "${it.kind.title.of(language)} ${it.text(it.to, language)}" }
@@ -152,6 +152,10 @@ private fun ChangeRow(it: Tuned, language: Language) {
     Row(Modifier.heightIn(min = 52.dp).padding(start = 8.dp, top = 5.dp, end = 14.dp, bottom = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val color = MaterialTheme.colorScheme.primary
         Canvas(Modifier.size(36.dp)) { glyph(it, value.value, color) }
+        if (it.kind == TuneKind.LOOK) return@Row Column(Modifier.weight(1f, fill = false)) {
+            Text(it.why.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text(it.text(it.to, language), style = MaterialTheme.typography.bodySmall, color = color)
+        }
         Column(Modifier.weight(1f, fill = false)) {
             Text(it.kind.title.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
             Text(it.why.of(language), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
@@ -186,6 +190,11 @@ private fun DrawScope.glyph(it: Tuned, value: Float, color: Color) {
             val box = Size(high * ratio, high)
             drawRoundRect(color, Offset(center.x - box.width / 2, center.y - high / 2), box, CornerRadius(4.5f * unit), line)
         }
+        // A picture before (left) and after (right).
+        TuneKind.LOOK -> {
+            drawCircle(quiet, 13 * unit)
+            drawArc(color, -90f, 180f, true, Offset(5 * unit, 5 * unit), Size(26 * unit, 26 * unit))
+        }
         TuneKind.FLASH, TuneKind.COLOR -> {
             val colors = if (it.kind == TuneKind.FLASH) listOf(color) else listOf(Color(0xFFE4572E), Color(0xFF3FA66B), Color(0xFF3B7DD8))
             colors.forEachIndexed { index, one -> drawCircle(one, 7 * unit, Offset(center.x + (index - (colors.size - 1) / 2f) * 9 * unit, center.y)) }
@@ -203,20 +212,6 @@ private fun DrawScope.corners(side: Float, arm: Float, color: Color, line: Strok
     }
 }
 
-/** How much of the picture is dark (left) and bright (right). */
-@Composable
-private fun LightGraph(bars: List<Float>) {
-    val color = MaterialTheme.colorScheme.primary
-    val heights = bars.map { animateFloatAsState(it.coerceIn(0.08f, 1f), tween(200), label = "bar") }
-    Canvas(Modifier.size(30.dp, 28.dp)) {
-        val step = size.width / heights.size
-        heights.forEachIndexed { index, bar ->
-            val high = size.height * bar.value
-            drawRoundRect(color, Offset(index * step, size.height - high), Size(step * 0.64f, high), CornerRadius(step * 0.3f))
-        }
-    }
-}
-
 @Composable
 private fun TuneList(active: List<Tuned>, language: Language, onClose: () -> Unit, onUndo: (TuneKind) -> Unit) {
     Column(Modifier.width(256.dp).padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
@@ -229,7 +224,7 @@ private fun TuneList(active: List<Tuned>, language: Language, onClose: () -> Uni
         active.forEach {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("${it.kind.title.of(language)} ${it.text(it.to, language)}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text("${it.kind.title.of(language)} ${it.text(it.to, language)}", style = if (it.kind == TuneKind.LOOK) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, color = Color.White)
                     Text(it.why.of(language), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                 }
                 val label = language.pick("Undo ${it.kind.title.of(language)}", "${it.kind.title.of(language)} वापस करें")
@@ -238,20 +233,5 @@ private fun TuneList(active: List<Tuned>, language: Language, onClose: () -> Uni
                 }
             }
         }
-    }
-}
-
-/** One line of light goes over the picture while the app reads it. */
-@Composable
-internal fun Sweep() {
-    val place = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { place.animateTo(1f, tween(1_500, easing = FastOutSlowInEasing)) }
-    if (place.value >= 1f) return
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxSize()) {
-        val high = size.height * 0.34f
-        val top = -high + (size.height + high) * place.value
-        val fade = ((1f - place.value) / 0.15f).coerceAtMost(1f)
-        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.92f to color.copy(alpha = 0.2f * fade), 1f to color.copy(alpha = 0.8f * fade), startY = top, endY = top + high), Offset(0f, top), Size(size.width, high))
     }
 }

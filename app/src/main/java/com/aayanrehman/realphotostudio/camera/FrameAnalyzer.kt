@@ -1,5 +1,6 @@
 package com.aayanrehman.realphotostudio.camera
 
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -35,6 +36,8 @@ class FrameAnalyzer(
     withBody: Boolean,
     /** The light that the camera measures now, in exposure values. */
     private val ev: () -> Float?,
+    /** The shape of the photo (width divided by height, upright) when the app wants to measure its light. Null: not now. */
+    private val shape: () -> Float? = { null },
     private val onReading: (FrameReading) -> Unit,
 ) : FrameReader {
     private val faces = FaceDetection.getClient(
@@ -60,6 +63,7 @@ class FrameAnalyzer(
     /** The last frame had a face. Then the app does not look for an object. */
     private var person = false
     private var frame = 0
+    private var pictureAt = 0L
     private var body: BodyReading? = null
     /** The things in the last two looks. One look can miss a thing. */
     private var things: Pair<Set<Thing>, Set<Thing>> = emptySet<Thing>() to emptySet()
@@ -102,13 +106,19 @@ class FrameAnalyzer(
             Region(it.left.toFloat() / width, it.top.toFloat() / height, it.right.toFloat() / width, it.bottom.toFloat() / height)
         }
         val box = boxes.firstOrNull()
+        val now = SystemClock.elapsedRealtime()
+        val wanted = shape()?.takeIf { now - pictureAt >= PICTURE_MS }
+        if (wanted != null) pictureAt = now
+        val kept = wanted?.let { centered(width.toFloat() / height, if (width > height) 1 / it else it) } ?: Region.FULL
         return FrameReading(
             faces = found.map { it.toReading(width, height) },
-            light = lightOf(grid, box, ev(), boxes).copy(bars = grid.bars(), color = proxy.colorStrength()),
+            light = lightOf(grid, box, ev(), boxes).copy(color = proxy.colorStrength()),
             body = body,
             scene = sceneOf(grid, box) { a, b -> proxy.colorDifference(a.toBuffer(rotation), b.toBuffer(rotation)) },
             around = Around(things = things.first + things.second),
             main = main,
+            picture = if (wanted == null) null else proxy.pixels(kept, rotation),
+            kept = kept,
         )
     }
 
@@ -118,6 +128,41 @@ class FrameAnalyzer(
         finder?.close()
         objects?.close()
     }
+
+    private companion object {
+        const val PICTURE_MS = 280L
+    }
+}
+
+/** A small upright copy with color. [area] is a part of the upright frame. */
+private fun ImageProxy.pixels(area: Region, rotation: Int, rows: Int = 240): Pixels? {
+    if (planes.size < 3) return null
+    val lying = rotation % 180 != 0
+    val wide = (if (lying) height else width) * (area.right - area.left)
+    val high = (if (lying) width else height) * (area.bottom - area.top)
+    val columns = (rows * wide / high).toInt().coerceAtLeast(60)
+    val (light, blue, red) = planes
+    val colors = IntArray(columns * rows)
+    for (row in 0 until rows) for (column in 0 until columns) {
+        val u = area.left + (area.right - area.left) * (column + 0.5f) / columns
+        val v = area.top + (area.bottom - area.top) * (row + 0.5f) / rows
+        val fx = when (rotation) { 90 -> v; 180 -> 1 - u; 270 -> 1 - v; else -> u }
+        val fy = when (rotation) { 90 -> 1 - u; 180 -> 1 - v; 270 -> u; else -> v }
+        val x = (fx * width).toInt().coerceIn(0, width - 1)
+        val y = (fy * height).toInt().coerceIn(0, height - 1)
+        colors[row * columns + column] = rgb(
+            light.buffer.get(y * light.rowStride + x * light.pixelStride).toInt() and 255,
+            blue.buffer.get(y / 2 * blue.rowStride + x / 2 * blue.pixelStride).toInt() and 255,
+            red.buffer.get(y / 2 * red.rowStride + x / 2 * red.pixelStride).toInt() and 255,
+        )
+    }
+    return Pixels(columns, rows, colors)
+}
+
+/** The color of one point, from the parts that the camera gives, as 0xRRGGBB. */
+internal fun rgb(y: Int, u: Int, v: Int): Int {
+    fun part(value: Float) = (value + 0.5f).toInt().coerceIn(0, 255)
+    return part(y + 1.402f * (v - 128)) shl 16 or (part(y - 0.344f * (u - 128) - 0.714f * (v - 128)) shl 8) or part(y + 1.772f * (u - 128))
 }
 
 /** The head with the hair. The rest of the picture above the chin is the background. */

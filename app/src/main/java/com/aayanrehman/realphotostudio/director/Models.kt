@@ -1,5 +1,7 @@
 package com.aayanrehman.realphotostudio.director
 
+import com.aayanrehman.realphotostudio.camera.Pixels
+import com.aayanrehman.realphotostudio.camera.Region
 import kotlin.math.log2
 
 /** All positions and sizes are fractions (0 to 1) of the upright camera frame. */
@@ -33,8 +35,6 @@ data class LightReading(
     val side: Float = 0f,
     /** The largest bright light in the background. */
     val spot: BrightSpot? = null,
-    /** The light graph of the picture, from dark to bright, 0 to 1. The screen shows it. */
-    val bars: List<Float> = emptyList(),
     /** How strong the colors are, 0 to 1. Null when the app did not measure it. */
     val color: Float? = null,
 ) {
@@ -60,6 +60,10 @@ data class FrameReading(
     val around: Around = Around(),
     /** The largest object. The app uses it when there is no person. */
     val main: MainThing? = null,
+    /** A small color copy of the part that the photo keeps. Only some frames have it. */
+    val picture: Pixels? = null,
+    /** The part of the frame that the photo keeps. */
+    val kept: Region = Region.FULL,
 )
 
 /** The target for one photo in the set. */

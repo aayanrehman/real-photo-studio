@@ -62,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -123,6 +124,21 @@ import com.aayanrehman.realphotostudio.director.isLate
 import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.placeScore
 import com.aayanrehman.realphotostudio.camera.Level
+import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.LightPlanner
+import com.aayanrehman.realphotostudio.camera.Region
+import com.aayanrehman.realphotostudio.camera.TrainedEye
+import com.aayanrehman.realphotostudio.camera.centered
+import com.aayanrehman.realphotostudio.camera.develop
+import com.aayanrehman.realphotostudio.camera.findFaces
+import com.aayanrehman.realphotostudio.camera.loadSmall
+import com.aayanrehman.realphotostudio.camera.plan
+import com.aayanrehman.realphotostudio.camera.readLight
+import com.aayanrehman.realphotostudio.camera.spotsIn
+import com.aayanrehman.realphotostudio.camera.toPixels
+import com.aayanrehman.realphotostudio.camera.toReading
+import com.aayanrehman.realphotostudio.camera.words
+import com.google.mlkit.common.MlKitException
 import com.aayanrehman.realphotostudio.camera.keepAsSeen
 import com.aayanrehman.realphotostudio.director.Subject
 import com.aayanrehman.realphotostudio.director.Tilt
@@ -193,7 +209,7 @@ private const val MOON_BURST = 20
 private const val NIGHT_BURST = 6
 private val PEOPLE = setOf(Subject.PERSON, Subject.COUPLE, Subject.GROUP)
 /** The automatic light does these in small steps, so it needs no card. */
-private val LIGHT_TIPS = setOf(TipKind.DARKER, TipKind.BRIGHTER)
+private val LIGHT_TIPS = setOf(TipKind.DARKER, TipKind.BRIGHTER, TipKind.COLOR)
 
 @Composable
 fun CameraScreen(
@@ -360,16 +376,19 @@ private fun LiveCamera(
     var tuned by remember(mode) { mutableStateOf(emptyList<Tuned>()) }
     var tunedAt by remember { mutableLongStateOf(0L) }
     var tunedId by remember { mutableIntStateOf(0) }
-    fun tune(kind: TuneKind, from: Float, to: Float, why: Txt) {
+    fun tune(kind: TuneKind, from: Float, to: Float, why: Txt, look: Grade? = null) {
         val now = SystemClock.elapsedRealtime()
         // The light moves in small steps. Together they are one change.
         val same = kind == TuneKind.LIGHT && tuned.lastOrNull()?.kind == kind && now - tunedAt < 2_000
         tunedAt = now
-        tuned = tuned.with(kind, from, to, why, tunedId++, same)
-        Log.i("Tune", "$kind $from to $to")
+        tuned = tuned.with(kind, from, to, why, tunedId++, same, look)
+        Log.i("Tune", if (look == null) "$kind $from to $to" else "$kind ${look.words { it.name }}")
     }
-    /** The live light graph, for the first moments of the camera. */
-    var bars by remember { mutableStateOf<List<Float>?>(null) }
+    /** The light and the color that the app selected for this place. The live picture and the photo use it. */
+    var look by remember(mode) { mutableStateOf(Grade.PLAIN) }
+    /** The user said no to it. */
+    var lookOff by remember(mode) { mutableStateOf(false) }
+    val eye = remember { runCatching { TrainedEye.load(context) }.onFailure { Log.w("Tune", "No trained model", it) }.getOrNull() }
     var allGood by remember { mutableStateOf(false) }
     /** The app changed the zoom, so the picture moves slowly to it. A zoom by the user is immediate. */
     var glide by remember { mutableStateOf<Float?>(null) }
@@ -445,6 +464,7 @@ private fun LiveCamera(
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
+    val liveLight = remember { LiveLight(previewView) }
     val shape = if (mode == CameraMode.VIDEO) Tall else FourByThree
     val raw = mode == CameraMode.PRO && settings.raw
     val capture = remember(shape, raw, mode == CameraMode.MOON, app.smallFiles) {
@@ -503,6 +523,30 @@ private fun LiveCamera(
         if (asSeen) withContext(Dispatchers.Default) { file.keepAsSeen() }
     }
 
+    /**
+     * Gives the light to new photos. It measures the photo itself, because the place can change at the moment of the press.
+     * All photos of one burst get the same light, so that the user can compare them.
+     */
+    suspend fun light(files: List<File>, best: Int = 0) {
+        if (eye == null || lookOff || currentApp.tips != TipMode.AUTO || raw) return
+        try {
+            val start = SystemClock.elapsedRealtime()
+            var wanted: Grade? = null
+            for (file in listOf(files[best]) + files.filterIndexed { i, _ -> i != best }) {
+                val small = withContext(Dispatchers.IO) { loadSmall(file) }
+                val spots = findFaces(small).map { it.toReading(small.width, small.height) }.spotsIn(Region.FULL)
+                withContext(Dispatchers.Default) {
+                    val use = wanted ?: eye.plan(readLight(small.toPixels(), spots)).look.let { if (it.farFrom(look)) it else look }.also { wanted = it }
+                    file.develop(use, spots, if (currentApp.smallFiles) 78 else 95)
+                }
+            }
+            Log.i("Tune", "PHOTO ${wanted?.words { it.name }} in ${SystemClock.elapsedRealtime() - start} ms")
+        } catch (error: MlKitException) {
+            // The photo stays as the camera took it.
+            Log.w("Tune", "No light for the photo", error)
+        }
+    }
+
     fun takePhoto() {
         if (taking || camera == null) return
         taking = true
@@ -548,7 +592,10 @@ private fun LiveCamera(
                         val files = List(if (shot.spec.subject == Subject.PERSON) GUIDED_BURST else GROUP_BURST) { File(drafts, "draft-$it.jpg") }
                         files.forEach { shootTo(it, details) }
                         busy = language.pick("Finding the best photo", "सबसे अच्छी फ़ोटो चुन रहे हैं")
-                        currentOnPhoto(Taken(takenIn, files, pickBest(files, shot.spec.wantsSmile)))
+                        val best = pickBest(files, shot.spec.wantsSmile)
+                        busy = language.pick("Setting the light", "रोशनी ठीक कर रहे हैं")
+                        light(files, best)
+                        currentOnPhoto(Taken(takenIn, files, best))
                     }
                     CameraMode.MOON -> {
                         val files = List(MOON_BURST) { File(drafts, "moon-$it.jpg") }
@@ -573,6 +620,7 @@ private fun LiveCamera(
                     else -> withContext(NonCancellable) {
                         val rawFile = if (raw) File(drafts, "draft.dng") else null
                         shootTo(draft, details, rawFile)
+                        if (takenIn == CameraMode.PHOTO) light(listOf(draft))
                         if (look != Look.REAL) withContext(Dispatchers.Default) { draft.repaint(Edits().with(look)) }
                         currentOnPhoto(Taken(takenIn, listOf(draft), raw = rawFile, filtered = look != Look.REAL))
                     }
@@ -597,6 +645,8 @@ private fun LiveCamera(
         val details = details()
         scope.launch {
             var count = 0
+            /** These photos wait for their light, so that the burst stays fast. */
+            val waiting = mutableListOf<File>()
             try {
                 while (bursting && count < HOLD_BURST) {
                     val file = File(drafts, "burst-$count.jpg")
@@ -604,7 +654,7 @@ private fun LiveCamera(
                     shootTo(file, details)
                     count++
                     busy = language.pick("$count photos", "$count फ़ोटो")
-                    currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
+                    if (look.plain) currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file))) else waiting += file
                 }
             } catch (_: ImageCaptureException) {
                 problem = language.pick("The photo did not save. Try again.", "फ़ोटो सेव नहीं हुई। फिर कोशिश कीजिए।")
@@ -614,6 +664,14 @@ private fun LiveCamera(
                 attempt++
             } finally {
                 bursting = false
+                // Keep all photos also when the user closes the camera now.
+                withContext(NonCancellable) {
+                    waiting.forEachIndexed { index, file ->
+                        busy = language.pick("Setting the light: ${index + 1} of ${waiting.size}", "रोशनी ठीक कर रहे हैं: ${waiting.size} में से ${index + 1}")
+                        try { light(listOf(file)) } catch (error: IOException) { Log.w("Tune", "No light for the photo", error) }
+                        currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
+                    }
+                }
                 busy = null
                 taking = false
             }
@@ -668,6 +726,11 @@ private fun LiveCamera(
                 picker.finish(TipKind.FLASH)
             }
             TuneKind.COLOR -> settings = settings.copy(look = Look.REAL)
+            TuneKind.LOOK -> {
+                lookOff = true
+                look = Grade.PLAIN
+                liveLight.set(Grade.PLAIN, show = false, nowMs = SystemClock.elapsedRealtime())
+            }
         }
     }
 
@@ -836,6 +899,9 @@ private fun LiveCamera(
         var analyzer: FrameReader? = null
         moonByHand = false
         lightByHand = false
+        lookOff = false
+        look = Grade.PLAIN
+        liveLight.set(Grade.PLAIN, show = false, nowMs = SystemClock.elapsedRealtime())
         meter.now = null
         val light = { meter.now?.ev }
         fun complete(reading: FrameReading) =
@@ -857,21 +923,50 @@ private fun LiveCamera(
             tune(TuneKind.LIGHT, settings.exposure * limits.exposureStep, next * limits.exposureStep, why)
             settings = settings.copy(exposure = next)
         }
-        var firstLook = 0L
-        fun showLook(reading: FrameReading) {
-            if (!active || firstLook < 0) return
-            val now = SystemClock.elapsedRealtime()
-            if (firstLook == 0L) firstLook = now
-            when {
-                currentApp.tips != TipMode.AUTO || taking || currentScan != null || tunedAt > firstLook || now - firstLook > 3_800 -> {
-                    bars = null
-                    allGood = false
-                    firstLook = -1
+        val planner = eye?.let(::LightPlanner)
+        var reading = false
+        /** The shape of the photo, when the app must measure its light now. */
+        val measured = {
+            if (active && planner != null && !reading && !taking && !lookOff && !currentNight && currentScan == null && currentApp.tips == TipMode.AUTO) settings.shape.ratio else null
+        }
+        /** Selects the light and the color for this place. It continues during the timer, because a lamp can go off. */
+        fun seeLight(seen: FrameReading) {
+            if (!active || planner == null) return
+            // The live picture is a mirror for a selfie. Sideways, the places on the screen are different, so a face gets no light of its own there.
+            val spots = if (sideways) emptyList() else seen.faces.spotsIn(centered(FRAME, settings.shape.ratio)).map { if (useFront) it.copy(x = 1 - it.x) else it }
+            liveLight.follow(spots)
+            if (currentNight || currentApp.tips != TipMode.AUTO) {
+                if (!look.plain) {
+                    look = Grade.PLAIN
+                    liveLight.set(look, show = false, nowMs = SystemClock.elapsedRealtime())
+                    tuned = tuned.filter { it.kind != TuneKind.LOOK }
                 }
-                now - firstLook < 2_000 -> bars = reading.light.bars.ifEmpty { null }
-                else -> {
-                    bars = null
-                    allGood = tip == null
+                return
+            }
+            val picture = seen.picture ?: return
+            reading = true
+            scope.launch {
+                val change = try {
+                    withContext(Dispatchers.Default) { planner.update(readLight(picture, seen.faces.spotsIn(seen.kept)), SystemClock.elapsedRealtime()) }
+                } finally {
+                    reading = false
+                }
+                if (change == null || !active || lookOff || taking) return@launch
+                val before = look
+                look = change.look
+                liveLight.set(look, show = !change.quiet, nowMs = SystemClock.elapsedRealtime())
+                if (look.plain) {
+                    tuned = tuned.filter { it.kind != TuneKind.LOOK }
+                    allGood = !change.quiet && tuned.none { it.active }
+                    if (allGood) {
+                        delay(1_800)
+                        allGood = false
+                    }
+                } else if (change.quiet && !before.plain) {
+                    // The same problem with a different amount: only the numbers change.
+                    tuned = tuned.map { if (it.kind == TuneKind.LOOK) it.copy(look = look) else it }
+                } else {
+                    tune(TuneKind.LOOK, 0f, 1f, change.title, look)
                 }
             }
         }
@@ -888,7 +983,7 @@ private fun LiveCamera(
             settings = settings.copy(zoom = wanted)
         }
         fun offerTip(raw: FrameReading) {
-            if (mode == CameraMode.PHOTO) showLook(raw)
+            if (mode == CameraMode.PHOTO) seeLight(raw)
             if (mode == CameraMode.PHOTO) adjustLight(raw)
             // During the timer the picture stays the same.
             if (!active || taking || countdown > 0 || changed != null || currentScan != null) return
@@ -931,7 +1026,7 @@ private fun LiveCamera(
             director = guide
             var spoken: Txt? = null
             var spokenAt = 0L
-            analyzer = FrameAnalyzer(withBody = true, light) { reading ->
+            analyzer = FrameAnalyzer(withBody = true, light, measured) { reading ->
                 val now = SystemClock.elapsedRealtime()
                 if (active && !taking && countdown == 0 && currentScan == null) {
                     if (placing) {
@@ -948,7 +1043,7 @@ private fun LiveCamera(
                     } else {
                         val full = complete(reading)
                         last = full
-                        showLook(full)
+                        seeLight(reading)
                         adjustLight(full)
                         state = guide.update(full, now)
                         guideZoom(full)
@@ -975,9 +1070,9 @@ private fun LiveCamera(
             }
         } else if (mode == CameraMode.PHOTO) {
             val codes = QrAnalyzer { if (active) code = it }
-            analyzer = if (app.suggestions) SharedAnalyzer(codes, FrameAnalyzer(withBody = true, light, ::offerTip)) else codes
+            analyzer = if (app.suggestions) SharedAnalyzer(codes, FrameAnalyzer(withBody = true, light, measured, ::offerTip)) else codes
         } else if (mode == CameraMode.PRO && app.suggestions) {
-            analyzer = FrameAnalyzer(withBody = false, light, ::offerTip)
+            analyzer = FrameAnalyzer(withBody = false, light, onReading = ::offerTip)
         } else if (mode == CameraMode.MOON) {
             analyzer = MoonAnalyzer { moon ->
                 if (active && !taking) {
@@ -998,7 +1093,7 @@ private fun LiveCamera(
             limits = readLimits(bound)
             glide = null
             // The camera starts with its usual light and zoom.
-            tuned = tuned.filter { it.kind != TuneKind.LIGHT && it.kind != TuneKind.ZOOM }
+            tuned = tuned.filter { it.kind != TuneKind.LIGHT && it.kind != TuneKind.ZOOM && it.kind != TuneKind.LOOK }
             settings = settings.copy(
                 zoom = if (mode == CameraMode.MOON) limits.zoom.endInclusive.coerceAtMost(10f) else 1f.coerceIn(limits.zoom),
                 locked = false,
@@ -1029,7 +1124,6 @@ private fun LiveCamera(
             problem = language.pick("The camera did not start.", "कैमरा शुरू नहीं हुआ।")
         } finally {
             active = false
-            bars = null
             allGood = false
             code = null
             tip = null
@@ -1055,10 +1149,14 @@ private fun LiveCamera(
             delay(80)
         }
     }
-    LaunchedEffect(settings.look, mode) {
+    val filter = remember(settings.look, mode) { settings.look.takeIf { mode == CameraMode.PHOTO && it != Look.REAL }?.let { Edits().with(it).matrix() } }
+    LaunchedEffect(filter, liveLight.able) {
         // The filter is on the live picture too, so the user sees the result before the photo.
-        if (mode == CameraMode.PHOTO && settings.look != Look.REAL) {
-            previewView.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(Edits().with(settings.look).matrix()) })
+        if (liveLight.able) {
+            previewView.setLayerType(View.LAYER_TYPE_NONE, null)
+            while (true) withFrameMillis { liveLight.step(SystemClock.elapsedRealtime(), filter) }
+        } else if (filter != null) {
+            previewView.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = ColorMatrixColorFilter(filter) })
         } else {
             previewView.setLayerType(View.LAYER_TYPE_NONE, null)
         }
@@ -1178,7 +1276,6 @@ private fun LiveCamera(
         recording = recording?.let { RecordingState(seconds, paused) },
         code = code,
         busy = busy,
-        bars = bars.takeIf { camera != null },
         allGood = allGood,
         tuned = tuned,
         onUndo = ::undo,
@@ -1273,7 +1370,11 @@ private fun LiveCamera(
             if (settings.voice && !it.voice) voice.stop()
             // Ask for the microphone again when the user turns the sound on.
             if (it.mic && !settings.mic && !micGranted) micAsked = false
-            if (it.exposure != settings.exposure) lightByHand = true
+            if (it.exposure != settings.exposure) {
+                // The user sets the light. The app then leaves all of it alone.
+                lightByHand = true
+                undo(TuneKind.LOOK)
+            }
             if (it.zoom != settings.zoom) {
                 zoomByHand = true
                 picker.finish(TipKind.ZOOM)
@@ -1286,6 +1387,7 @@ private fun LiveCamera(
                     TuneKind.SHAPE -> it.shape == settings.shape
                     TuneKind.FLASH -> it.flash == settings.flash
                     TuneKind.COLOR -> it.look == settings.look
+                    TuneKind.LOOK -> true
                 }
             }
             if (it.shape != settings.shape) {
@@ -1406,6 +1508,9 @@ private fun openCode(context: Context, code: String) {
     }
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, code))
 }
+
+/** The shape of an upright camera frame. */
+private const val FRAME = 3f / 4f
 
 private val Tall = ResolutionSelector.Builder()
     .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_16_9, AspectRatioStrategy.FALLBACK_RULE_AUTO))
