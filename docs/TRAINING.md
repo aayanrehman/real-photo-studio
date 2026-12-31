@@ -5,7 +5,7 @@ Date: 2026-12-30. Model: version 2 (`look-2.json`). Android and iPhone use the s
 ## In short
 
 - The app looks at the picture, as a photographer does. It then selects seven settings together: exposure, face light, shadows, highlights, warmth, contrast and color.
-- It learned this from about 24,000 finished photos by photographers.
+- It learned this from about 21,000 finished photos by photographers. We tested it on 3,000 other photos.
 - It is small: 13,000 numbers, 35 KB. It runs on the phone. No photo leaves the phone.
 - Good photos stay as they are. The app then says "No change".
 

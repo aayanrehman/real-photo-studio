@@ -53,7 +53,7 @@ Date: 2026-12-30. Newest Android build: 30.
 - Each photo stays in the app at once. "Save to Photos" opens the menu of the iPhone. Then tap "Save Image". You can save many photos at one time.
 - The You tab has your name, your picture, your numbers and your photos.
 - **The photographer** (new on 2026-12-30). The app measures the light on your face. When the light is good, it changes nothing. When it is not, it says what is wrong, what you can do, and what it changed. You see the picture before and after.
-- The app learned from about 24,000 photos of photographers ([how](TRAINING.md)). It sets the exposure, the contrast, the shadows, the warmth and the color together. It does not repair a photo that is only too yellow or only faded.
+- The app learned from about 21,000 photos of photographers ([how](TRAINING.md)). It sets the exposure, the contrast, the shadows, the warmth and the color together. It does not repair a photo that is only too yellow or only faded.
 - The light can change when you press. The photo measures its own frame, so it gets the correct light.
 - **Ideas for good light** (new). The app says what kind of light the place has, and gives three full suggestions: exposure, contrast, shadows, warmth and color. Tap one to use it. The numbers are different in each place. Android has this too.
 - **Light desk.** Tap "Light set" to change each part. Hold "before" to compare.
