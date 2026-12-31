@@ -1,9 +1,9 @@
 # Start here in a new session
 
 
-## Now (2026-12-27)
+## Now (2026-12-31)
 
-1. Android: build 30 is public (18 more poses, recorded voices, real photo seal, more apps to share with, exact 3D outline of own poses). All tests passed on the virtual phone. The tester got the links by email on 2026-12-27. Wait for the answer. The 3D shape takes about 20 seconds on the virtual phone. The speed on a real phone is not known. Release the next build only when the owner says "send". The main folder can have changes of a different agent (agy) in `Voice.kt`, `TalkTest.kt` and the manifest, from before build 30. They are not in the release. Ask the owner before you use or remove them.
+1. Android: build 39 is the newest (the trained light, the light ideas, the timer in the Guided mode, no outline and no reference photo on the camera). The virtual phone also taps an idea and checks that the photo gets it. The tester gets the links by email. Wait for the answer. No real Android phone has run the trained light yet. On the virtual phone, the light of one photo takes 2 to 6 seconds. The 3D shape takes about 20 seconds on the virtual phone. The speed on a real phone is not known. Release the next build only when the owner says "send". The main folder can have changes of a different agent (agy) in `Voice.kt`, `TalkTest.kt` and the manifest, from before build 30. They are not in the release. Ask the owner before you use or remove them.
 2. iPhone: the web app, with the same new features, is online at https://aayanrehman.github.io/real-photo-studio/iphone/. The user tests it on their iPhone. Wait for the result, then repair. See "iPhone version" below.
 3. The name is open. The owner likes the feel of "Asli": a wide social app where things are real, against the wrong use of AI. The tester got a new list by email on 2026-12-26: Asli, Asliyat, Sachmuch, Hubahu, Sabut, Realsies, Unfaked, Ungenerated, Humanmade, Wasthere, Swearsies. Trademarks and domains are not checked. After the choice, change the app label, the share text, the README, the website and the pictures.
 4. The smeared photo from the tester: we never saw it. Ask for it again.

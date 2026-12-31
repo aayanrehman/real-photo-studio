@@ -540,7 +540,7 @@ private fun LiveCamera(
                 val small = withContext(Dispatchers.IO) { loadSmall(file) }
                 val spots = findFaces(small).map { it.toReading(small.width, small.height) }.spotsIn(Region.FULL)
                 withContext(Dispatchers.Default) {
-                    val use = wanted ?: lightIdea?.look ?: eye.plan(readLight(small.toPixels(), spots)).look.let { if (it.farFrom(look)) it else look }.also { wanted = it }
+                    val use = wanted ?: (lightIdea?.look ?: eye.plan(readLight(small.toPixels(), spots)).look.let { if (it.farFrom(look)) it else look }).also { wanted = it }
                     file.develop(use, spots, if (currentApp.smallFiles) 78 else 95)
                 }
             }
