@@ -53,12 +53,12 @@ Date: 2026-12-30. Newest Android build: 30.
 - Each photo stays in the app at once. "Save to Photos" opens the menu of the iPhone. Then tap "Save Image". You can save many photos at one time.
 - The You tab has your name, your picture, your numbers and your photos.
 - **The photographer** (new on 2026-12-30). The app measures the light on your face. When the light is good, it changes nothing. When it is not, it says what is wrong, what you can do, and what it changed. You see the picture before and after.
-- The app learned from 25,000 photos of photographers. It sets the exposure, the contrast, the shadows, the warmth and the color together. It does not repair a photo that is only too yellow or only faded.
+- The app learned from about 24,000 photos of photographers ([how](TRAINING.md)). It sets the exposure, the contrast, the shadows, the warmth and the color together. It does not repair a photo that is only too yellow or only faded.
 - The light can change when you press. The photo measures its own frame, so it gets the correct light.
 - **Light desk.** Tap "Light set" to change each part. Hold "before" to compare.
 - **Timer.** 3, 5 or 10 seconds, with a large countdown. Tap again to stop.
 - The poses are reference photos. The photo stays in the corner. The outline is off, but Settings can turn it on.
-- The Android app does not have this new light yet.
+- The Android app has the same light, but no Light desk with sliders.
 - Settings: voice, who speaks, automatic photo, outline, seal, seal sound, delete everything.
 - There is no account. All of it stays on the phone.
 
@@ -111,7 +111,7 @@ Date: 2026-12-30. Newest Android build: 30.
 
 ## Limits
 
-- The app file is 50 MB (before: 79 MB). Old 32-bit phones use a different file (46 MB). Most of it is the photo models and the signature library.
+- The app file is 69 MB. Old 32-bit phones use a different file (65 MB). Most of it is the photo models and the signature library.
 - The app knows about 25 types of things, such as a shelf, laundry, plants or stairs. It can miss one. It does not know a window: it sees strong light, and the hour tells if it is a window or a lamp.
 - Night mode needs a phone that you hold still for some seconds.
 - If a person moves in night mode, that part of the photo keeps more grain. It does not smear.

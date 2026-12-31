@@ -15,6 +15,8 @@
 | [Haze](https://github.com/chrisbanes/haze) | Glass blur | Apache-2.0 |
 | [Lucide](https://lucide.dev), Android package by Composables | Icons (shadcn/ui uses the same set) | ISC |
 | [Roborazzi](https://github.com/takahirom/roborazzi), Robolectric | Draw screens in tests | Apache-2.0, MIT |
+| [Unsplash Lite Dataset](https://github.com/unsplash/datasets) | The photos that trained the light model. No photo is in the app. See [TRAINING.md](TRAINING.md) | [Unsplash Dataset Terms](https://github.com/unsplash/datasets/blob/master/TERMS.md): training for business use is allowed |
+| [PyTorch](https://github.com/pytorch/pytorch) | Trained the light model on GitHub. It is not in the app | BSD-3-Clause |
 | Anek Devanagari | Font (English and Hindi) | OFL (files in `design/licenses`) |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Made the recordings of the guide (voices af_heart, am_michael, bf_emma). The model is not in the app | Apache-2.0 |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Checks the recordings on GitHub. It is not in the app | MIT |

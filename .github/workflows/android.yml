@@ -37,6 +37,7 @@ jobs:
             app/build/screens/joy
             app/build/screens/**/viewer*.png
             app/build/screens/**/review*.png
+            app/build/screens/**/tune*.png
           retention-days: 7
 
   apk:

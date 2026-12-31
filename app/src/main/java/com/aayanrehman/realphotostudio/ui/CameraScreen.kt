@@ -544,6 +544,8 @@ private fun LiveCamera(
         } catch (error: MlKitException) {
             // The photo stays as the camera took it.
             Log.w("Tune", "No light for the photo", error)
+        } catch (error: IOException) {
+            Log.w("Tune", "No light for the photo", error)
         }
     }
 
@@ -668,7 +670,7 @@ private fun LiveCamera(
                 withContext(NonCancellable) {
                     waiting.forEachIndexed { index, file ->
                         busy = language.pick("Setting the light: ${index + 1} of ${waiting.size}", "रोशनी ठीक कर रहे हैं: ${waiting.size} में से ${index + 1}")
-                        try { light(listOf(file)) } catch (error: IOException) { Log.w("Tune", "No light for the photo", error) }
+                        light(listOf(file))
                         currentOnPhoto(Taken(CameraMode.PHOTO, listOf(file)))
                     }
                 }
@@ -923,7 +925,7 @@ private fun LiveCamera(
             tune(TuneKind.LIGHT, settings.exposure * limits.exposureStep, next * limits.exposureStep, why)
             settings = settings.copy(exposure = next)
         }
-        val planner = eye?.let(::LightPlanner)
+        var planner = eye?.let(::LightPlanner)
         var reading = false
         /** The shape of the photo, when the app must measure its light now. */
         val measured = {
@@ -931,11 +933,14 @@ private fun LiveCamera(
         }
         /** Selects the light and the color for this place. It continues during the timer, because a lamp can go off. */
         fun seeLight(seen: FrameReading) {
-            if (!active || planner == null) return
+            val plans = planner
+            if (!active || eye == null || plans == null) return
             // The live picture is a mirror for a selfie. Sideways, the places on the screen are different, so a face gets no light of its own there.
             val spots = if (sideways) emptyList() else seen.faces.spotsIn(centered(FRAME, settings.shape.ratio)).map { if (useFront) it.copy(x = 1 - it.x) else it }
             liveLight.follow(spots)
             if (currentNight || currentApp.tips != TipMode.AUTO) {
+                // When the light is on again, the app looks at the place from the start.
+                planner = LightPlanner(eye)
                 if (!look.plain) {
                     look = Grade.PLAIN
                     liveLight.set(look, show = false, nowMs = SystemClock.elapsedRealtime())
@@ -947,11 +952,16 @@ private fun LiveCamera(
             reading = true
             scope.launch {
                 val change = try {
-                    withContext(Dispatchers.Default) { planner.update(readLight(picture, seen.faces.spotsIn(seen.kept)), SystemClock.elapsedRealtime()) }
+                    withContext(Dispatchers.Default) { plans.update(readLight(picture, seen.faces.spotsIn(seen.kept)), SystemClock.elapsedRealtime()) }
                 } finally {
                     reading = false
                 }
-                if (change == null || !active || lookOff || taking) return@launch
+                if (change == null || !active || lookOff) return@launch
+                if (taking || currentNight) {
+                    // The screen did not show this light, so find it again after the photo.
+                    planner = LightPlanner(eye)
+                    return@launch
+                }
                 val before = look
                 look = change.look
                 liveLight.set(look, show = !change.quiet, nowMs = SystemClock.elapsedRealtime())

@@ -25,8 +25,10 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 
 ### The trained model
 
+All facts about the training, the scores and the limits are in [TRAINING.md](TRAINING.md).
+
 `js/look.js` runs a small model (13,000 numbers, 35 KB, about 10 ms). It gives exposure, face light, shadows, highlights, warmth, contrast and color together. `planTrained` in `js/light.js` then stops each change that goes too far, with the rules below. Without the model, the rules work alone.
-- It learned from finished photos in the Unsplash Lite Dataset. The owner accepted the terms on 2026-12-30. Never publish the photos. The training is on the branch `train/look` (`tools/look/train.py`, workflow "Look model"). Do not merge that branch into `main` without care: a change outside `docs` makes a new Android app.
+- It learned from finished photos in the Unsplash Lite Dataset. The owner accepted the terms on 2026-12-30. Never publish the photos. The training is in `tools/look/train.py`. It runs when you push the branch `train/look` (workflow "Look model"). A change outside `docs` on `main` makes a new Android app.
 - Version 1, on 3,064 photos of photographers that it never saw: the error of spoiled photos goes from 26.8 to 14.7 (0 to 255). A usual "auto" button gives 27.8. Good photos change by 3.9. It used exposure and contrast, and almost no color.
 - Version 2 is live (`js/look-2.json`). It also uses face light, shadows, warmth and color. On 31 example photos, version 1 and version 2 leave these errors: dark 28.2 and 23.7, flat 19.4 and 18.9, too blue 11.8 and 7.8, dark and faded 12.5 and 10.5. All 31 good photos stay as they are.
 - Version 2 does not repair a photo that is only too yellow, only faded, only too strong in color, or much too bright. It almost never uses highlights.
@@ -43,11 +45,21 @@ The numbers are in `RULES` in `js/light.js`.
 - Between the two sides of a face, 2:1 to 4:1 is a usual portrait ([Digital Photography School](https://digital-photography-school.com/lighting-ratios-to-make-or-break-your-portrait/)). [Google Portrait Light](https://research.google/blog/portrait-light-enhancing-portrait-lighting-with-machine-learning/) uses about 2:1. The app acts from 3.5:1.
 - Three stops from dark to bright is flat, and four is normal ([Neil van Niekerk](https://neilvn.com/tangents/?p=1709)).
 - Safari gives a web page zoom, white balance lock and torch, but no exposure (WebKit `MediaTrackCapabilities.idl`, read on 2026-12-30). So the exposure is a change of the pixels, 1.3 stops at most. `ImageCapture.takePhoto` could give a better photo than a video frame. Nobody has tried it on a real iPhone.
-- Android does not have `light.js` yet. It has the older assistant: exposure, zoom, shape, flash.
-- Android: `ui/Tuned.kt` is the sign. `CameraScreen.tune` adds a change, and writes it in the log (tag `Tune`). `poseZoom` in `ui/Tips.kt` is the zoom for a pose, the same rule as `zoomFor` on the iPhone. It is on the branch `qa/live-tune`. Release it only when the owner says "send".
+- Android has the same light: see "The light on Android" below. `ui/Tuned.kt` is the sign. `CameraScreen.tune` adds a change, and writes it in the log (tag `Tune`). `poseZoom` in `ui/Tips.kt` is the zoom for a pose, the same rule as `zoomFor` on the iPhone.
 - All numbers are real. Do not add a graph or a "work" animation without real data.
-- iPhone: all changes are automatic, and the user can undo each one. Android: color asks first, because an edited photo gets no seal.
+- All changes are automatic, and the user can undo each one.
 - What the user undoes or sets by hand stays as it is until the camera closes.
+
+### The light on Android
+
+- `FrameAnalyzer` gives a small color picture about three times in one second. `LightPlanner` in `camera/Light.kt` selects the light when the picture is calm, and again in about one second when the place changes. It works also during the timer.
+- `AutoLight` still sets the exposure of the camera itself (light behind, white face). The model then measures the picture that comes from the camera. So the two do not work against each other.
+- The photo has the last word. `light()` in `CameraScreen` finds the faces in the new photo, measures it, and `Develop.kt` changes all points with tables. In a guided burst, all photos get the same light. A long-press burst gets its light after the finger goes up.
+- The live picture needs Android 13 (`RuntimeShader`). Older phones show the usual picture, and the photo gets the light.
+- No model light: night mode, Pro, moon, video, "Ask me" and "Off", and after the user moves the brightness or taps "Undo".
+- The settings are in the photo file (EXIF user comment, `LIGHT_NOTE`), and the C2PA signature says `c2pa.color_adjustments`. So the seal stays honest.
+- There is no Light desk with sliders on Android. The user can undo the light, or use the editor.
+- The scan line and the light graph are gone. The owner called them fake animation.
 
 ## Voices, poses and the seal
 
