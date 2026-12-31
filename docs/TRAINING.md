@@ -37,6 +37,18 @@ The model gives a wish. Then the app measures the result, and stops a change tha
 - A face with good light does not become brighter. So dark skin stays dark skin.
 - Neon and an evening keep their color.
 
+## The ideas for good light
+
+The trained model repairs. When nothing is wrong, it changes nothing. A photographer still has ideas for the place, so the app suggests three (since 2026-12-30). Rules make these ideas, not the training.
+
+1. The app measures the place: evening, warm, strong light and shadow, colorful, gray, bright, or even.
+2. Each kind of place has three ideas that fit, for example "Warm glow" first in gray light.
+3. Each idea has a goal that the app can measure. "Deep and moody": 0.4 stop darker, 0.6 stop more distance from dark to bright, calmer color.
+4. The app looks for the smallest settings that reach the goal. So the numbers are different in each place.
+5. The limits stay: no white holes, no face that is too dark, exposure +1.3 at most. When the sky stops the exposure, only the face gets the rest.
+
+The user taps an idea to use it, and taps again to go back. The goals are our own choice. We looked at them on 29 example photos, but no photographer tested them.
+
 ## The scores
 
 The numbers show how far a photo is from the version of the photographer, from 0 to 255. Lower is better.
@@ -80,6 +92,7 @@ The two tests are different, so do not compare the columns.
 | Model | `docs/iphone/js/look-2.json` | `app/src/main/assets/look-2.json` (the same file) |
 | Runs the model | `js/look.js` | `camera/TrainedEye.kt` |
 | Measures and limits | `js/light.js` | `camera/Light.kt` |
+| Ideas for good light | `js/ideas.js` | `camera/Ideas.kt` |
 | Live picture | `Studio` in `js/light.js` | `ui/LiveLight.kt` (Android 13 or newer) |
 | Photo | the same shader | `camera/Develop.kt` |
 

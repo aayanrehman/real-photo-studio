@@ -88,6 +88,27 @@ adb logcat -d -s Tune | tail -n 12
 adb logcat -d -s Tune | grep -q "PHOTO \[" || { echo "Wrong light: the model did not measure the photo"; exit 1; }
 adb logcat -d -s Tune | grep -q "IDEAS " || { echo "Wrong light: no ideas for this place"; exit 1; }
 
+# Uses one of the light ideas. The live picture and the photo must get its settings.
+adb shell am force-stop $APP
+adb logcat -b main -c || true
+adb shell am start -W -a android.media.action.STILL_IMAGE_CAMERA -n "$APP/.MainActivity" > /dev/null
+for _ in $(seq 40); do adb logcat -d -s Tune | grep -q "IDEAS " && break; sleep 0.5; done
+sleep 1
+look "3-ideas"
+# The list is above the zoom buttons. Its place is a little different when an idea has more settings.
+for y in 1420 1340 1240; do
+    adb shell input tap 300 $y
+    sleep 1
+    adb logcat -d -s Tune | grep -q "LOOK \[" && break
+done
+adb logcat -d -s Tune | grep -q "LOOK \[" || { echo "Wrong light: nobody can tap an idea"; look "missing"; exit 1; }
+check "3-idea-live" 3
+adb shell input keyevent KEYCODE_VOLUME_UP
+check "3-idea-photo" 10
+adb logcat -d -s Tune | tail -n 6
+adb logcat -d -s Tune | grep -qE "PHOTO \[[A-Z]" || { echo "Wrong light: the photo did not get the idea"; exit 1; }
+adb pull "$(adb shell "ls -t /sdcard/Pictures/Real\\ Photo\\ Studio/*.jpg" | head -1 | tr -d "\r")" "$OUT/photo-idea.jpg" > /dev/null || { echo "No saved photo: idea"; exit 1; }
+
 # The saved photo must have the shape that the button shows. The button is at the same place on this phone.
 newest() { adb shell "ls -t /sdcard/Pictures/Real\\ Photo\\ Studio/*.jpg" | head -1 | tr -d "\r"; }
 shape() {

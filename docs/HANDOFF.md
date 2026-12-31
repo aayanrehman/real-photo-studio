@@ -23,6 +23,13 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 
 - The place can change at any moment. The photo freezes the frame of the press, measures that frame, and gets its own light (`develop` in `js/app.js`, `Tuner.final`). The live picture follows a new place in about one second. During the timer the light follows too, but the frame stays. A light set by hand is for one place, and a clearly different light ends it. "Reset" and "Undo" stay.
 
+### The light ideas
+
+- The owner asked for it on 2026-12-30: good light must not only say "good". `ideasFor` (`js/ideas.js`, `camera/Ideas.kt`) gives three full sets of settings for the place. `LightTest` checks that both apps give the same numbers. The method is in [TRAINING.md](TRAINING.md).
+- An idea never starts alone. It stays until the user taps it again, or until the light is clearly different. The photo then uses exactly the settings of the idea.
+- The list is below the faces for 9 seconds. Then it is a small button, "Ideas".
+- There is no reference photo on the camera screen, in both apps (the owner, 2026-12-30). The user sees it on the page of the pose, before the camera.
+
 ### The trained model
 
 All facts about the training, the scores and the limits are in [TRAINING.md](TRAINING.md).

@@ -16,7 +16,7 @@ Date: 2026-12-30. Newest Android build: 30.
 - Select the occasion: city street, café, night out, travel, couple, friends, profile photo, weddings and festivals.
 - **Scan this place** recommends poses for that occasion and that place. It gives the reason: "I saw a seat here". It shows you where to turn.
 - Each pose has four steps: place, body, hands, face. The app says one step at a time.
-- The example photo stays in the corner. Tap it to make it large.
+- You see the example photo before the camera opens. The camera screen stays clean.
 - The live picture shows a 3D outline of the pose. Move into it. The outline becomes green when all is correct.
 - One yellow mark shows the part to correct.
 - "Next" goes to the next step.
@@ -55,9 +55,10 @@ Date: 2026-12-30. Newest Android build: 30.
 - **The photographer** (new on 2026-12-30). The app measures the light on your face. When the light is good, it changes nothing. When it is not, it says what is wrong, what you can do, and what it changed. You see the picture before and after.
 - The app learned from about 24,000 photos of photographers ([how](TRAINING.md)). It sets the exposure, the contrast, the shadows, the warmth and the color together. It does not repair a photo that is only too yellow or only faded.
 - The light can change when you press. The photo measures its own frame, so it gets the correct light.
+- **Ideas for good light** (new). The app says what kind of light the place has, and gives three full suggestions: exposure, contrast, shadows, warmth and color. Tap one to use it. The numbers are different in each place. Android has this too.
 - **Light desk.** Tap "Light set" to change each part. Hold "before" to compare.
 - **Timer.** 3, 5 or 10 seconds, with a large countdown. Tap again to stop.
-- The poses are reference photos. The photo stays in the corner. The outline is off, but Settings can turn it on.
+- The poses are reference photos. You see the photo before the camera, and the camera screen stays clean. The outline is off, but Settings can turn it on.
 - The Android app has the same light, but no Light desk with sliders.
 - Settings: voice, who speaks, automatic photo, outline, seal, seal sound, delete everything.
 - There is no account. All of it stays on the phone.

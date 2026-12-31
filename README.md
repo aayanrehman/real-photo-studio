@@ -60,7 +60,7 @@ Each pose has a photo, a 3D outline, and its own steps for the place, the body, 
 | **Voice** | English has three natural voices, a different one for each pose. Hindi uses the voice of your phone. It says one thing at a time. |
 | **Place scan** | Turn around once. The app reads the light, the background and the things around you. |
 | **8 types of photo** | One person, two people, group, child, pet, food, product, view. Each has its own rules. |
-| **The photographer** | A small model that learned from 24,000 photos of photographers. It sets exposure, face light, shadows, warmth, contrast and color together. Good photos stay as they are. [How we trained it](docs/TRAINING.md). |
+| **The photographer** | A small model that learned from 24,000 photos of photographers. It sets exposure, face light, shadows, warmth, contrast and color together. Good photos stay as they are, and you get three ideas for the light of the place. [How we trained it](docs/TRAINING.md). |
 | **Automatic settings** | It also sets the zoom and the shape for the pose. You can undo each change. |
 | **Full camera** | Night, video up to 4K, Pro with RAW, Moon, filters, QR codes, paper scanner. |
 | **Editor** | New background, looks, text, stickers, light and crop. It does not change your face. |

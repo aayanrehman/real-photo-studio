@@ -2,6 +2,7 @@
 
 The newest change is first. Each line starts with the commit. The dates are 2026-12-22, if the line does not show another date.
 
+- Next build (2026-12-30), Android and iPhone. **Light ideas.** In good light, the app names the light of the place and suggests three full sets of settings, for example "Warm glow: Exposure +0.2, Contrast +15, Warmth +35". One tap uses it, one tap goes back. The reference photo is no longer on the camera screen.
 - Next build (2026-12-30), Android. **The photographer.** A small model that learned from about 24,000 photos of photographers sets exposure, face light, shadows, warmth, contrast and color together. You see it on the live picture (Android 13 or newer) and in the photo. Good light gets "No change". The photo measures itself, so a lamp that goes off at the press is no problem. One tap undoes it. The file and the signature say what the app changed. The scan line and the light graph are gone. See `docs/TRAINING.md`.
 - 2026-12-30, iPhone version. The second model also sets the face light, the shadows, the warmth and the color. It repairs photos that are too blue.
 - 2026-12-30, iPhone version. A small model that learned from photos of professional photographers now sets the exposure and the contrast together. It runs on the phone. Good photos stay as they are.
