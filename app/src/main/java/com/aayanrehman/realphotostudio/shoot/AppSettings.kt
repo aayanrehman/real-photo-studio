@@ -27,7 +27,7 @@ data class AppSettings(
     val seal: Boolean = true,
     val moonAlert: Boolean = false,
     val goldenAlert: Boolean = false,
-    /** The outline and the marks on the live picture, in the Guided mode. The photo in the corner is the usual reference. */
+    /** The outline and the marks on the live picture, in the Guided mode. The user sees the reference photo before the camera opens. */
     val stencil: Boolean = false,
     val grid: Boolean = false,
     /** A line that shows if the phone is level. */

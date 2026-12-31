@@ -62,6 +62,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -92,6 +95,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
+import com.aayanrehman.realphotostudio.camera.LightIdea
+import com.aayanrehman.realphotostudio.camera.LightIdeas
 import com.aayanrehman.realphotostudio.camera.CodeKind
 import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProControl
@@ -193,7 +198,6 @@ fun CameraContent(
     problem: String? = null,
     countdown: Int = 0,
     idea: Idea? = null,
-    reference: File? = null,
     /** The shape of a pose that the user added. */
     outline: File? = null,
     lastPhoto: File? = null,
@@ -204,12 +208,15 @@ fun CameraContent(
     code: String? = null,
     /** What the app does now, for example during a burst. */
     busy: String? = null,
-    /** The live light graph, while the app reads the place. */
     /** The app read the place, and no change was necessary. */
     allGood: Boolean = false,
     /** What the app changed before this photo. */
     tuned: List<Tuned> = emptyList(),
     startWithTuned: Boolean = false,
+    /** What a photographer would try with the light of this place, and what the user selected. */
+    lightIdeas: LightIdeas? = null,
+    lightIdea: LightIdea? = null,
+    onLightIdea: (LightIdea) -> Unit = {},
     onUndo: (TuneKind) -> Unit = {},
     tip: Tip? = null,
     /** True when the app already used the tip. The user can then undo it. */
@@ -331,25 +338,27 @@ fun CameraContent(
                 TopTools(mode, settings, limits, suggestions, canScan, scan != null || place != null, language, more, { more = !more }, onSettings, onSuggestions, { if (canScan) onScan(ScanAction.START) else onPlace(it) }, onClose)
             }
             Box(if (tall) Modifier.weight(1f).fillMaxWidth() else shape) {
-                if ((reference != null || guide != null) && scan == null) Example(reference, guide, language, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 if (dark && scan == null && busy == null && idea == null && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
                     NightChip(settings.night && settings.flash != Flash.ON, language, glass, Modifier.align(Alignment.TopStart).padding(12.dp)) {
                         onSettings(settings.copy(night = it, flash = if (it && settings.flash == Flash.ON) Flash.OFF else settings.flash))
                     }
                 }
-                // The example picture is in the corner on the right.
-                val lockPlace = if (guide != null || reference != null) Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 68.dp) else Modifier.align(Alignment.TopEnd).padding(12.dp)
+                val lockPlace = Modifier.align(Alignment.TopEnd).padding(12.dp)
                 if (settings.locked && scan == null && busy == null) LockChip(language, glass, lockPlace)
+                /** The height of the panels at the bottom. The list of light ideas is above them. */
+                var panels by remember { mutableIntStateOf(0) }
+                var largeSign by remember { mutableStateOf(false) }
                 if (scan == null && busy == null && idea == null && countdown == 0 && recording == null && !more && (mode == CameraMode.PHOTO || mode == CameraMode.GUIDED)) {
-                    val below = if (dark || (settings.locked && (guide != null || reference != null))) 68.dp else 12.dp
-                    TuneSign(allGood, tuned, language, glass, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = below, end = if (guide != null || reference != null) 102.dp else 12.dp), startWithTuned, onUndo)
+                    val below = if (dark) 68.dp else 12.dp
+                    val place = if (largeSign) Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = with(LocalDensity.current) { panels.toDp() } + 22.dp) else Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = below, end = 12.dp)
+                    TuneSign(allGood, tuned, language, glass, place, startWithTuned, lightIdeas, lightIdea, onLightIdea, { largeSign = it }, onUndo)
                 }
                 if (idea != null && scan == null) {
-                    QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, if (reference != null) 108 else 12)
+                    QuickIdea(idea, language, glass, onIdea, onIdeaClose, { onSuggestions(false) }, 12)
                 }
                 if (countdown > 0) Countdown(countdown, settings.timer, Modifier.align(Alignment.Center))
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp).onSizeChanged { panels = it.height },
                     Arrangement.spacedBy(10.dp),
                     Alignment.CenterHorizontally,
                 ) {
@@ -629,19 +638,6 @@ private fun CuePanel(cue: Cue, words: String, spec: ShotSpec, language: Language
             }
         }
     }
-}
-
-/** The photo to copy, small in the corner. A tap makes it large, and small again. */
-@Composable
-private fun Example(reference: File?, guide: PoseGuide?, language: Language, modifier: Modifier) {
-    var large by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (large) 210.dp else 84.dp, label = "example")
-    val name = language.pick("The photo to copy", "जिस फ़ोटो जैसा पोज़ चाहिए")
-    val shape = RoundedCornerShape(14.dp)
-    val frame = modifier.width(width).aspectRatio(0.75f).clip(shape).border(2.dp, Color.White, shape)
-        .clickable(onClickLabel = if (large) language.pick("Make it small", "छोटा कीजिए") else language.pick("Make it large", "बड़ा कीजिए"), role = Role.Button) { large = !large }
-    if (guide != null) Image(painterResource(guide.example), name, frame, contentScale = ContentScale.Crop)
-    else if (reference != null) Photo(reference, name, 4, ContentScale.Crop, frame)
 }
 
 /** The instruction of this step, or one correction with the instruction below it. */

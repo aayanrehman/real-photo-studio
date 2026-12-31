@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.RuntimeShader
 import androidx.exifinterface.media.ExifInterface
+import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.ui.LIGHT_SHADER
 import java.io.File
 import kotlin.math.abs
@@ -69,6 +70,25 @@ class LightTest {
             list("settings").forEachIndexed { k, value -> assertEquals("$i ${Part.entries[k]}", value.toDouble(), look[Part.entries[k]], 0.002) }
         }
         assertEquals("one model for both apps", File("../docs/iphone/js/${TrainedEye.FILE}").readText(), RuntimeEnvironment.getApplication().assets.open(TrainedEye.FILE).use { it.readBytes().decodeToString() })
+    }
+
+    private fun checkIdeas(title: String, picture: Pixels, faces: List<FaceSpot>, vararg expected: Pair<String, Grade>) {
+        val reading = readLight(picture, faces)
+        val ideas = ideasFor(reading, eye.plan(reading).look)
+        assertEquals(title, ideas.title.of(Language.ENGLISH))
+        assertEquals(expected.map { it.first }, ideas.list.map { it.key })
+        expected.forEachIndexed { i, (key, look) -> for (part in Part.entries) assertEquals("$title $key $part", look[part], ideas.list[i].look[part], 0.051) }
+    }
+
+    /** The numbers are from docs/iphone/js/ideas.js, for the same pictures. */
+    @Test fun givesTheSameIdeasAsTheWebApp() {
+        checkIdeas("A colorful place", scene(1.0), face, "vivid" to Grade(-0.1, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0), "bright" to Grade(0.2, 0.0, 0.5, 0.0, 0.0, 0.05, 0.0), "moody" to Grade(-0.45, 0.0, 0.0, 0.0, 0.0, 0.8, -0.3))
+        checkIdeas("Warm light", scene(0.35), face, "golden" to Grade(1.3, 0.7, 0.25, 0.0, 0.15, 1.0, 0.05), "bright" to Grade(1.3, 0.7, 0.75, 0.0, 0.1, 0.7, 0.0), "moody" to Grade(0.95, 0.55, 0.25, 0.0, 0.1, 1.0, -0.25))
+        checkIdeas("A bright place", scene(0.5, c = 60.0), face, "bright" to Grade(0.3, 0.0, 0.5, 0.0, 0.0, 0.55, 0.35), "clean" to Grade(0.2, 0.0, 0.0, 0.0, -0.2, 1.0, 0.25), "golden" to Grade(0.1, 0.0, 0.0, 0.0, 0.25, 1.0, 0.4))
+        checkIdeas("A colorful place", scene(0.8, 1.5), face, "vivid" to Grade(-0.05, 0.0, 0.0, 0.0, 0.0, 1.0, 0.35), "bright" to Grade(0.25, 0.0, 0.5, 0.0, 0.0, 0.65, 0.25), "moody" to Grade(-0.35, 0.0, 0.0, 0.0, 0.0, 1.0, -0.05))
+        checkIdeas("Warm light", scene(0.3, 0.6), face, "golden" to Grade(1.3, 1.0, 0.35, 0.0, 0.0, 0.95, 0.1), "bright" to Grade(1.3, 0.85, 0.85, 0.0, 0.0, 0.55, 0.0), "moody" to Grade(1.25, 0.8, 0.35, 0.0, 0.0, 1.0, -0.3))
+        checkIdeas("Strong light and shadow", scene(1.0, side = true), face, "moody" to Grade(0.0, 0.0, 0.0, 0.0, 0.0, 0.5, -0.3), "bright" to Grade(0.05, 0.0, 0.5, 0.0, 0.0, -0.25, 0.0), "vivid" to Grade(0.2, 0.0, 0.0, 0.0, 0.0, 0.5, 0.35))
+        checkIdeas("Warm light", scene(0.3), emptyList(), "golden" to Grade(1.3, 0.2, 0.35, 0.0, 0.05, 1.0, 0.05), "bright" to Grade(1.3, 0.2, 0.85, 0.0, 0.0, 0.55, 0.0), "moody" to Grade(1.05, 0.2, 0.35, 0.0, 0.0, 1.0, -0.3))
     }
 
     private val strong = Grade(1.1, 0.7, 0.4, -0.5, 0.3, 0.6, 0.35)

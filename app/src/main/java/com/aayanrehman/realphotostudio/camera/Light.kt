@@ -138,7 +138,7 @@ class FaceLight(val level: Double, val shine: Double, val ratio: Double, val bur
 class Measure(val face: FaceLight?, val range: Double, val top: Double, val level: Double, val burned: Double, val bright: Double)
 
 /** What the app knows about the light of one picture. */
-class Reading internal constructor(private val dots: List<Dot>, private val skins: List<List<Dot>>, val frame: Double, val cast: Double, val strength: Double, val small: SmallPicture) {
+class Reading internal constructor(internal val dots: List<Dot>, internal val skins: List<List<Dot>>, val frame: Double, val cast: Double, val strength: Double, val small: SmallPicture) {
     val plain: Measure = measure(Grade.PLAIN)
 
     fun measure(look: Grade): Measure {

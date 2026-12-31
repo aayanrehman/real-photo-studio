@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.aayanrehman.realphotostudio.camera.CameraLimits
 import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.LightIdea
+import com.aayanrehman.realphotostudio.camera.LightIdeas
 import com.aayanrehman.realphotostudio.camera.LightKind
 import com.aayanrehman.realphotostudio.camera.MoonStep
 import com.aayanrehman.realphotostudio.camera.ProSettings
@@ -158,7 +160,7 @@ class ShowcaseTest {
 
     private fun camera(
         name: String, mode: CameraMode, picture: String, shot: Shot = Shots.portrait, cue: Cue = Cue.FIND_FACE, hold: Float = 0f,
-        language: Language = en, idea: Idea? = null, reference: String? = null,
+        language: Language = en, idea: Idea? = null,
         settings: CameraSettings = CameraSettings(), able: CameraLimits = limits,
         suggestions: Boolean = true, recording: RecordingState? = null, code: String? = null, busy: String? = null, tip: Tip? = null, tipDone: Boolean = false,
         friend: Boolean = false, place: PlaceScore? = null, moon: MoonStep = MoonStep.READY,
@@ -168,22 +170,23 @@ class ShowcaseTest {
         reading: FrameReading? = null, guide: String? = null, step: GuideStep? = null, instruct: Boolean = false, onStep: (GuideStep) -> Unit = {}, onNext: () -> Unit = {},
         occasion: Occasion? = null, canPose: Boolean = false, onPose: (Suggestion) -> Unit = {},
         tuned: List<Tuned> = emptyList(), openTuned: Boolean = false, onUndo: (TuneKind) -> Unit = {}, countdown: Int = 0,
+        allGood: Boolean = false, lightIdeas: LightIdeas? = null, lightIdea: LightIdea? = null, onLightIdea: (LightIdea) -> Unit = {},
     ) {
         compose.setContent {
             CameraTheme {
                 CameraContent(
                     mode, guideOf(guide)?.shot ?: shot, (listOf(shot) + Shots.all).distinctBy { it.id }.sortedBy { Shots.all.indexOf(it) }, DirectorState(cue, hold, speak = false, capture = false, step = step, instruct = instruct), settings, able, language,
-                    reading = reading ?: seen(picture, mode, shot), guide = guideOf(guide), onStep = onStep, onNext = onNext, occasion = occasion, canPose = canPose, onPose = onPose, idea = idea, reference = reference?.let(::art), lastPhoto = art("s_cup"),
+                    reading = reading ?: seen(picture, mode, shot), guide = guideOf(guide), onStep = onStep, onNext = onNext, occasion = occasion, canPose = canPose, onPose = onPose, idea = idea, lastPhoto = art("s_cup"),
                     suggestions = suggestions, recording = recording, code = code, busy = busy, tip = tip, tipDone = tipDone,
                     friend = friend, place = place, bestPlace = 91, moon = moon, cueText = cueText, autoPhoto = autoPhoto, dark = dark, mark = mark, scan = scan,
                     app = app, tilt = tilt, startWithMore = more, onApp = onApp, onSnapshot = onSnapshot,
                     onAutoPhoto = onAutoPhoto, onScan = onScan, onSettings = onSettings, onTip = onTip, onSkip = onSkip,
                     tuned = tuned, startWithTuned = openTuned, onUndo = onUndo, countdown = countdown,
+                    allGood = allGood, lightIdeas = lightIdeas, lightIdea = lightIdea, onLightIdea = onLightIdea,
                 ) { modifier -> Image(BitmapFactory.decodeFile(art(picture).path).asImageBitmap(), null, modifier, contentScale = ContentScale.Crop, colorFilter = if (dark) ColorFilter.tint(Color(0xFF5A5650), BlendMode.Modulate) else null) }
             }
         }
         if (recording == null) waitForPhoto(language.pick("Open the last photo", "पिछली फ़ोटो खोलें"))
-        if (reference != null) waitForPhoto("The photo to copy")
         shoot(name)
     }
 
@@ -227,7 +230,7 @@ class ShowcaseTest {
     @Test fun guidedReady() = camera("guided-ready", CameraMode.GUIDED, "s_head", Shots.headshot, Cue.HOLD, hold = 0.65f)
     @Test fun guidedIdea() =
         camera("guided-idea", CameraMode.GUIDED, "s_shades", Shots.candid, Cue.TURN_SLIGHTLY, idea = IDEAS.first { it.id == "laugh-away" })
-    @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "s_head", copied, Cue.STEP_BACK, reference = "s_shades")
+    @Test fun copyPhoto() = camera("copy", CameraMode.GUIDED, "s_head", copied, Cue.STEP_BACK)
     @Test fun stencilStart() = camera("stencil-start", CameraMode.GUIDED, "s_cross", Shots.traditional, Cue.FIND_FACE, reading = FrameReading(emptyList(), LightReading(118f, null)))
     @Test fun stencilMove() = camera("stencil-move", CameraMode.GUIDED, "s_cup", Shots.casual, Cue.CENTER, reading = FrameReading(listOf(face(0.24f, 0.3f, 0.2f)), LightReading(118f, 110f)))
     /** The four steps of one pose, as the user sees them. */
@@ -410,6 +413,20 @@ class ShowcaseTest {
     private val lit = Tuned(TuneKind.LOOK, 0f, 1f, LightKind.DARK.title, 3, Grade(1.3, 0.55, 0.25, 0.0, 0.1, 0.8, 0.0))
     @Test fun tuneLook() = camera("tune-look", CameraMode.PHOTO, "s_cross", tuned = listOf(lit))
     @Test fun tuneLookList() = camera("tune-look-list", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, tuned = listOf(nearer, lit), openTuned = true)
+    private val ideas = LightIdeas(Txt("Soft, gray light", "हल्की, धूसर रोशनी"), listOf(
+        LightIdea("golden", Txt("Warm glow", "गर्म चमक"), Grade(0.15, 0.0, 0.0, 0.0, 0.35, 0.15, 0.1)),
+        LightIdea("clean", Txt("Cool and clean", "ठंडा और साफ़"), Grade(0.25, 0.0, 0.0, 0.0, -0.25, 0.2, -0.2)),
+        LightIdea("moody", Txt("Deep and moody", "गहरा मूड"), Grade(-0.35, 0.0, 0.0, 0.0, 0.0, 0.5, -0.3)),
+    ))
+    @Test fun tuneIdeas() {
+        val used = mutableListOf<String>()
+        camera("tune-ideas", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, allGood = true, lightIdeas = ideas, onLightIdea = { used += it.key })
+        compose.onNodeWithText("Deep and moody").performClick()
+        assertEquals(listOf("moody"), used)
+    }
+    @Test fun tuneIdeasHindi() = camera("tune-ideas-hindi", CameraMode.PHOTO, "s_cross", language = Language.HINDI, allGood = true, lightIdeas = ideas)
+    @Test fun tuneIdeasSmall() = camera("tune-ideas-small", CameraMode.PHOTO, "s_cross", lightIdeas = ideas)
+    @Test fun tuneIdeaChosen() = camera("tune-idea-chosen", CameraMode.PHOTO, "s_cross", tuned = listOf(Tuned(TuneKind.LOOK, 0f, 1f, ideas.list[0].name, 3, ideas.list[0].look)), openTuned = true, lightIdeas = ideas, lightIdea = ideas.list[0])
     @Test fun tuneLight() = camera("tune-light", CameraMode.PHOTO, "s_cross", tuned = listOf(lightUp))
     @Test fun tuneZoom() = camera("tune-zoom", CameraMode.GUIDED, "s_lapels", guide = "pose-lapels", step = GuideStep.BODY, tuned = listOf(nearer))
     @Test fun tuneShapeHindi() = camera("tune-shape-hindi", CameraMode.PHOTO, "s_cross", language = Language.HINDI, tuned = listOf(taller), settings = CameraSettings(shape = PhotoShape.TALL))

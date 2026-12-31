@@ -564,7 +564,6 @@ private fun App(asked: CameraMode?, onAsked: () -> Unit, shared: Uri?, onShared:
                             shot = shot,
                             shots = current.pack?.shots ?: (listOfNotNull(mine?.shot) + Shots.all),
                             firstIdea = IDEAS.find { it.id == current.ideaId },
-                            reference = mine?.picture,
                             outline = mine?.outline,
                             lastPhoto = store.photos.firstOrNull()?.file,
                             drafts = store.drafts,

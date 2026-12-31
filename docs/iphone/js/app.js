@@ -6,6 +6,7 @@ import { Tuner, USUAL } from './tune.js';
 import * as look from './look.js';
 import { PLAIN, Studio, WORDS, kindOf, readLight } from './light.js';
 import { Pill } from './tunepill.js';
+import { ideasFor } from './ideas.js';
 import * as eyes from './eyes.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
@@ -269,12 +270,11 @@ function openCamera(id) {
   if (coach) coach.auto = store.setting('auto');
   finishedSteps = 0;
   if (guide) voice.change(store.setting('speaker'));
-  $('outline').hidden = $('example').hidden = $('panel').hidden = !guide;
-  // The photo in the corner is the reference. The outline is only for people who turn it on.
+  $('outline').hidden = $('panel').hidden = !guide;
+  // No reference photo on the camera: the user sees it before. The outline is only for people who turn it on.
   drawn = !!store.setting('shape3d');
   if (!drawn) $('outline').hidden = true;
-  $('example').classList.remove('large');
-  if (guide) { $('outline').src = guide.outlineUrl; $('example').firstChild.src = guide.thumb || guide.image; }
+  if (guide) { $('outline').src = guide.outlineUrl; }
   else { $('outline').removeAttribute('src'); $('marks').innerHTML = ''; }
   $('ring').classList.remove('on');
   $('words').textContent = '';
@@ -338,7 +338,6 @@ function cameraState(state) {
   $('trouble').hidden = !TROUBLE[state];
   $('video').classList.toggle('mirror', !!camera.mirror);
   $('outline').classList.toggle('mirror', !!camera.mirror);
-  $('example').classList.toggle('mirror', !!camera.mirror);
   if (TROUBLE[state]) {
     session++;
     voice.stop();
@@ -364,7 +363,6 @@ $('camera').addEventListener('click', async event => {
   }
 });
 $('next').onclick = () => coach?.next();
-$('example').onclick = () => $('example').classList.toggle('large');
 $('auto').onclick = () => { store.set('auto', !store.setting('auto')); coach.auto = store.setting('auto'); coach.holdAt = null; $('auto').setAttribute('aria-checked', coach.auto); };
 $('flip').onclick = () => {
   const front = !camera.front;
@@ -423,13 +421,17 @@ function stopCount() {
 
 // The camera assistant.
 
-let tuner = null, readFrom = 0;
+let tuner = null, readFrom = 0, seenLight = null;
 const studio = new Studio($('grade'), $('video'));
 // A thin line between before and after, while the new light comes in.
 studio.edge = part => { $('edge').hidden = part >= 1; $('edge').style.left = `${(camera.mirror ? 1 - part : part) * 100}%`; };
 const pill = new Pill($('tune'), $('desk'), (what, it) => {
   if (what === 'before') { studio.before = it; return; }
-  if (!tuner) return;
+  if (what === 'ideas') return tuner && seenLight ? ideasFor(seenLight, tuner.auto) : { title: '', list: [] };
+  if (!tuner) return PLAIN;
+  // Back to the light of the app.
+  if (what === 'auto') { tuner.off.delete('light'); tuner.use({ kind: 'light', to: tuner.auto }); showLook(); return tuner.auto; }
+  if (what === 'idea') { tuner.byHand('light', it); showLook(true); return; }
   if (what === 'undo') tuner.refuse(it);
   if (what === 'light') tuner.byHand('light', it);
   showLook();
@@ -462,6 +464,7 @@ function assist(image, faces, body, holding) {
   if (!tuner) return;
   const now = performance.now(), reading = readLight(image, faces);
   follow(faces);
+  seenLight = reading;
   if (!left) direct(reading, now);
   if (pill.state === 'desk') return;
   // The detector can need a moment. The light of a photo is the light on the face, so the app waits for it.
@@ -531,7 +534,7 @@ async function watch() {
 
 function guideNow(reading) {
   const state = coach.update(reading, performance.now()), { auto } = coach;
-  const words = talk.line(state, auto, late()) || (drawn ? 'Move into the outline' : 'Copy the photo in the corner');
+  const words = talk.line(state, auto, late()) || (drawn ? 'Move into the outline' : 'Get into the pose');
   if ($('words').textContent !== words) { $('words').textContent = words; $('words').classList.remove('new'); void $('words').offsetWidth; $('words').classList.add('new'); }
   const sign = state.cue === 'hold' ? 'check' : STEP_ICON[state.step];
   if ($('panelIcon').dataset.name !== sign) { $('panelIcon').dataset.name = sign; $('panelIcon').innerHTML = icon(sign, 24); }

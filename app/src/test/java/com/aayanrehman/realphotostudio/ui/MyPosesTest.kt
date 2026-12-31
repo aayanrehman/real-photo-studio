@@ -242,7 +242,7 @@ class MyPosesTest {
                 CameraContent(
                     CameraMode.GUIDED, pose.shot, listOf(pose.shot), DirectorState(Cue.HOLD, 0.6f, speak = false, capture = false), CameraSettings(),
                     CameraLimits(0.5f..10f, -12..12, true, 50..6400, 100_000L..1_000_000_000L, 10f), en, reading = FrameReading(listOf(face), light, body),
-                    reference = pose.picture, outline = pose.outline,
+                    outline = pose.outline,
                 ) { Image(picture, null, it, contentScale = ContentScale.Crop) }
             }
         }

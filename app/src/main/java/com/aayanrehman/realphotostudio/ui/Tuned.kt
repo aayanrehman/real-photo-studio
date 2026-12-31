@@ -6,6 +6,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,9 +50,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.LightIdea
+import com.aayanrehman.realphotostudio.camera.LightIdeas
 import com.aayanrehman.realphotostudio.camera.words
 import com.aayanrehman.realphotostudio.director.Language
 import com.aayanrehman.realphotostudio.shoot.Txt
@@ -91,9 +97,15 @@ private const val MOVE_MS = 900
 
 /**
  * Shows what the app does before the photo: each change with its real values, then a small button.
+ * In [good] light it changes nothing alone. It then says what a photographer would try in this place.
  */
 @Composable
-internal fun TuneSign(good: Boolean, tuned: List<Tuned>, language: Language, glass: HazeState, modifier: Modifier = Modifier, startOpen: Boolean = false, onUndo: (TuneKind) -> Unit) {
+internal fun TuneSign(
+    good: Boolean, tuned: List<Tuned>, language: Language, glass: HazeState, modifier: Modifier = Modifier, startOpen: Boolean = false,
+    ideas: LightIdeas? = null, chosen: LightIdea? = null, onIdea: (LightIdea) -> Unit = {},
+    /** True while the sign is the large list of ideas. The screen then moves it below the face. */
+    onLarge: (Boolean) -> Unit = {}, onUndo: (TuneKind) -> Unit,
+) {
     /** The last change that the user saw. The changes wait for each other. */
     var seen by remember { mutableIntStateOf(if (startOpen) Int.MAX_VALUE else -1) }
     var open by remember { mutableStateOf(startOpen) }
@@ -106,7 +118,11 @@ internal fun TuneSign(good: Boolean, tuned: List<Tuned>, language: Language, gla
         }
     }
     val active = tuned.filter { it.active }
-    if (next == null && !good && active.isEmpty()) return
+    val some = ideas?.takeIf { it.list.isNotEmpty() }
+    var dismissed by remember(good) { mutableStateOf(false) }
+    val large = next == null && some != null && (open || (good && !dismissed && active.isEmpty()))
+    SideEffect { onLarge(large) }
+    if (next == null && !good && active.isEmpty() && some == null) return
     val arrive = remember { Animatable(0.85f) }
     LaunchedEffect(Unit) { arrive.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) }
     Box(
@@ -116,19 +132,21 @@ internal fun TuneSign(good: Boolean, tuned: List<Tuned>, language: Language, gla
     ) {
         when {
             next != null -> ChangeRow(next, language)
-            open && active.isNotEmpty() -> TuneList(active, language, { open = false }, onUndo)
-            good && active.isEmpty() -> SignRow(
+            open && (active.isNotEmpty() || some != null) -> TuneList(active, some, chosen, language, { open = false }, onIdea, onUndo)
+            good && !dismissed && active.isEmpty() && some != null -> TuneList(active, some, chosen, language, { dismissed = true }, onIdea, onUndo)
+            good && active.isEmpty() && some == null -> SignRow(
                 { Icon(painterResource(Lucide.drawable.lucide_ic_check), null, Modifier.size(22.dp), MaterialTheme.colorScheme.secondary) },
                 language.pick("The light is good. No change", "रोशनी अच्छी है। कोई बदलाव नहीं"),
             )
-            active.isNotEmpty() -> {
-                val label = language.pick("What the camera changed: ", "कैमरे ने क्या बदला: ") + active.joinToString { "${it.kind.title.of(language)} ${it.text(it.to, language)}" }
+            else -> {
+                val label = if (active.isEmpty()) language.pick("Light ideas for this place", "इस जगह के लिए रोशनी के आइडिया")
+                else language.pick("What the camera changed: ", "कैमरे ने क्या बदला: ") + active.joinToString { "${it.kind.title.of(language)} ${it.text(it.to, language)}" }
                 Row(
                     Modifier.height(48.dp).clickable(role = Role.Button) { open = true }.padding(horizontal = 14.dp).semantics { contentDescription = label },
                     Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(Lucide.drawable.lucide_ic_sliders_horizontal), null, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
-                    Text("${active.size}", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text(chosen?.name?.of(language) ?: if (active.isEmpty()) language.pick("Ideas", "आइडिया") else "${active.size}", style = MaterialTheme.typography.labelLarge, color = Color.White)
                 }
             }
         }
@@ -213,10 +231,13 @@ private fun DrawScope.corners(side: Float, arm: Float, color: Color, line: Strok
 }
 
 @Composable
-private fun TuneList(active: List<Tuned>, language: Language, onClose: () -> Unit, onUndo: (TuneKind) -> Unit) {
-    Column(Modifier.width(256.dp).padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
+private fun TuneList(active: List<Tuned>, ideas: LightIdeas?, chosen: LightIdea?, language: Language, onClose: () -> Unit, onIdea: (LightIdea) -> Unit, onUndo: (TuneKind) -> Unit) {
+    Column(Modifier.width(if (ideas == null) 256.dp else 290.dp).padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(language.pick("Set for this photo", "इस फ़ोटो के लिए"), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+            if (active.isEmpty() && ideas != null) Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                Text(ideas.title.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text(language.pick("No fix needed. Try one of these:", "सुधार की ज़रूरत नहीं। इनमें से एक आज़माइए:"), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            } else Text(language.pick("Set for this photo", "इस फ़ोटो के लिए"), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose), Alignment.Center) {
                 Icon(painterResource(Lucide.drawable.lucide_ic_x), language.pick("Close the list", "सूची बंद करें"), Modifier.size(18.dp), Color.White)
             }
@@ -230,6 +251,19 @@ private fun TuneList(active: List<Tuned>, language: Language, onClose: () -> Uni
                 val label = language.pick("Undo ${it.kind.title.of(language)}", "${it.kind.title.of(language)} वापस करें")
                 Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { onUndo(it.kind) }.padding(horizontal = 12.dp).semantics { contentDescription = label }, Alignment.Center) {
                     Text(language.pick("Undo", "वापस"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (ideas != null) Column(Modifier.padding(top = 4.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+            ideas.list.forEach {
+                val on = it.key == chosen?.key
+                val shape = RoundedCornerShape(14.dp)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(Color.White.copy(alpha = if (on) 0.26f else 0.11f))
+                        .clickable(role = Role.Button) { onIdea(it) }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(it.name.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    Text(it.look.words { part -> part.title.of(language) }.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

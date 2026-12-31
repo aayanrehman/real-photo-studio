@@ -38,6 +38,8 @@ export class Tuner {
   rest = 0;
   setAt = null;
   kind = null;
+  /** The light that the app selected. The ideas start from it. */
+  auto = PLAIN;
 
   constructor(spec, selfie) { this.spec = spec; this.selfie = selfie; }
 
@@ -70,7 +72,7 @@ export class Tuner {
     // The same problem with a different amount needs no new card.
     next.quiet = next.again && (!next.news || now < this.rest);
     if (!next.quiet) this.rest = now + REST_MS;
-    if (next.kind === 'light') { this.setAt = { frame: reading.frame, face: reading.face, cast: reading.cast, strength: reading.strength }; this.kind = next.why; }
+    if (next.kind === 'light') { this.setAt = { frame: reading.frame, face: reading.face, cast: reading.cast, strength: reading.strength }; this.kind = next.why; this.auto = next.to; }
     this.use(next);
     delete this.since[next.kind];
     return next;

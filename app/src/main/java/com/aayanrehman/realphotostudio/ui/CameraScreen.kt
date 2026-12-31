@@ -125,6 +125,9 @@ import com.aayanrehman.realphotostudio.director.lines
 import com.aayanrehman.realphotostudio.director.placeScore
 import com.aayanrehman.realphotostudio.camera.Level
 import com.aayanrehman.realphotostudio.camera.Grade
+import com.aayanrehman.realphotostudio.camera.LightIdea
+import com.aayanrehman.realphotostudio.camera.LightIdeas
+import com.aayanrehman.realphotostudio.camera.ideasFor
 import com.aayanrehman.realphotostudio.camera.LightPlanner
 import com.aayanrehman.realphotostudio.camera.Region
 import com.aayanrehman.realphotostudio.camera.TrainedEye
@@ -217,7 +220,6 @@ fun CameraScreen(
     shot: Shot,
     shots: List<Shot>,
     firstIdea: Idea?,
-    reference: File?,
     /** The shape of a pose that the user added. */
     outline: File?,
     lastPhoto: File?,
@@ -254,7 +256,7 @@ fun CameraScreen(
     }
 
     if (granted) {
-        LiveCamera(mode, shot, shots, firstIdea, reference, outline, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, canPose, occasion, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
+        LiveCamera(mode, shot, shots, firstIdea, outline, lastPhoto, drafts, app, memory, startWithPlace, fixedShot, canPose, occasion, onApp, onMode, onShot, onClose, onLastPhoto, onPhoto, onVideo)
         return
     }
 
@@ -300,7 +302,6 @@ private fun LiveCamera(
     shot: Shot,
     shots: List<Shot>,
     firstIdea: Idea?,
-    reference: File?,
     /** The shape of a pose that the user added. */
     outline: File?,
     lastPhoto: File?,
@@ -388,6 +389,9 @@ private fun LiveCamera(
     var look by remember(mode) { mutableStateOf(Grade.PLAIN) }
     /** The user said no to it. */
     var lookOff by remember(mode) { mutableStateOf(false) }
+    /** What a photographer would try in this place. The user selects one, or none. */
+    var lightIdeas by remember(mode) { mutableStateOf<LightIdeas?>(null) }
+    var lightIdea by remember(mode) { mutableStateOf<LightIdea?>(null) }
     val eye = remember { runCatching { TrainedEye.load(context) }.onFailure { Log.w("Tune", "No trained model", it) }.getOrNull() }
     var allGood by remember { mutableStateOf(false) }
     /** The app changed the zoom, so the picture moves slowly to it. A zoom by the user is immediate. */
@@ -536,7 +540,7 @@ private fun LiveCamera(
                 val small = withContext(Dispatchers.IO) { loadSmall(file) }
                 val spots = findFaces(small).map { it.toReading(small.width, small.height) }.spotsIn(Region.FULL)
                 withContext(Dispatchers.Default) {
-                    val use = wanted ?: eye.plan(readLight(small.toPixels(), spots)).look.let { if (it.farFrom(look)) it else look }.also { wanted = it }
+                    val use = wanted ?: lightIdea?.look ?: eye.plan(readLight(small.toPixels(), spots)).look.let { if (it.farFrom(look)) it else look }.also { wanted = it }
                     file.develop(use, spots, if (currentApp.smallFiles) 78 else 95)
                 }
             }
@@ -729,11 +733,28 @@ private fun LiveCamera(
             }
             TuneKind.COLOR -> settings = settings.copy(look = Look.REAL)
             TuneKind.LOOK -> {
-                lookOff = true
+                // Without the idea, the app looks at the light again. Without the light of the app, it stays off.
+                if (lightIdea != null) lightIdea = null else {
+                    lookOff = true
+                    lightIdeas = null
+                }
                 look = Grade.PLAIN
                 liveLight.set(Grade.PLAIN, show = false, nowMs = SystemClock.elapsedRealtime())
             }
         }
+    }
+
+    fun useLight(idea: LightIdea) {
+        if (lightIdea?.key == idea.key) {
+            undo(TuneKind.LOOK)
+            tuned = tuned.filter { it.kind != TuneKind.LOOK }
+            return
+        }
+        lightIdea = idea
+        look = idea.look
+        allGood = false
+        tune(TuneKind.LOOK, 0f, 1f, idea.name, idea.look)
+        liveLight.set(look, show = true, nowMs = SystemClock.elapsedRealtime())
     }
 
     fun useTip(new: Tip, autoApplied: Boolean = false) {
@@ -903,6 +924,8 @@ private fun LiveCamera(
         lightByHand = false
         lookOff = false
         look = Grade.PLAIN
+        lightIdeas = null
+        lightIdea = null
         liveLight.set(Grade.PLAIN, show = false, nowMs = SystemClock.elapsedRealtime())
         meter.now = null
         val light = { meter.now?.ev }
@@ -927,6 +950,9 @@ private fun LiveCamera(
         }
         var planner = eye?.let(::LightPlanner)
         var reading = false
+        /** The place where the user selected an idea. The idea stays until the light is clearly different. */
+        var ideaPlace: Double? = null
+        var leftAt = 0L
         /** The shape of the photo, when the app must measure its light now. */
         val measured = {
             if (active && planner != null && !reading && !taking && !lookOff && !currentNight && currentScan == null && currentApp.tips == TipMode.AUTO) settings.shape.ratio else null
@@ -941,6 +967,8 @@ private fun LiveCamera(
             if (currentNight || currentApp.tips != TipMode.AUTO) {
                 // When the light is on again, the app looks at the place from the start.
                 planner = LightPlanner(eye)
+                lightIdeas = null
+                lightIdea = null
                 if (!look.plain) {
                     look = Grade.PLAIN
                     liveLight.set(look, show = false, nowMs = SystemClock.elapsedRealtime())
@@ -951,10 +979,24 @@ private fun LiveCamera(
             val picture = seen.picture ?: return
             reading = true
             scope.launch {
-                val change = try {
-                    withContext(Dispatchers.Default) { plans.update(readLight(picture, seen.faces.spotsIn(seen.kept)), SystemClock.elapsedRealtime()) }
+                val (light, change) = try {
+                    withContext(Dispatchers.Default) { readLight(picture, seen.faces.spotsIn(seen.kept)).let { it to if (lightIdea == null && ideaPlace == null) plans.update(it, SystemClock.elapsedRealtime()) else null } }
                 } finally {
                     reading = false
+                }
+                if (lightIdea != null) {
+                    val now = SystemClock.elapsedRealtime()
+                    val place = ideaPlace ?: light.frame.also { ideaPlace = it }
+                    if (abs(light.frame - place) < 40) leftAt = 0L else if (leftAt == 0L) leftAt = now
+                    if (leftAt == 0L || now - leftAt < 900) return@launch
+                    lightIdea = null
+                }
+                if (ideaPlace != null) {
+                    // The idea ended. The app looks at the place from the start.
+                    ideaPlace = null
+                    leftAt = 0L
+                    planner = LightPlanner(eye)
+                    return@launch
                 }
                 if (change == null || !active || lookOff) return@launch
                 if (taking || currentNight) {
@@ -964,12 +1006,19 @@ private fun LiveCamera(
                 }
                 val before = look
                 look = change.look
+                if (!change.quiet || lightIdeas == null) {
+                    val found = withContext(Dispatchers.Default) { ideasFor(light, change.look) }
+                    // The user can select an idea during this work.
+                    if (lightIdea != null || lookOff) return@launch
+                    lightIdeas = found
+                    Log.i("Tune", "IDEAS ${found.title.of(Language.ENGLISH)}: " + found.list.joinToString { "${it.key} ${it.look.words { part -> part.name }}" })
+                }
                 liveLight.set(look, show = !change.quiet, nowMs = SystemClock.elapsedRealtime())
                 if (look.plain) {
                     tuned = tuned.filter { it.kind != TuneKind.LOOK }
                     allGood = !change.quiet && tuned.none { it.active }
                     if (allGood) {
-                        delay(1_800)
+                        delay(if (lightIdeas?.list.isNullOrEmpty()) 1_800 else 9_000)
                         allGood = false
                     }
                 } else if (change.quiet && !before.plain) {
@@ -1278,7 +1327,6 @@ private fun LiveCamera(
         problem = problem,
         countdown = countdown,
         idea = idea.takeIf { pose == null && app.suggestions && (mode == CameraMode.GUIDED || mode == CameraMode.PHOTO) },
-        reference = reference.takeIf { mode == CameraMode.GUIDED },
         outline = outline.takeIf { mode == CameraMode.GUIDED },
         lastPhoto = lastPhoto,
         canSwitch = canSwitch,
@@ -1288,6 +1336,9 @@ private fun LiveCamera(
         busy = busy,
         allGood = allGood,
         tuned = tuned,
+        lightIdeas = lightIdeas,
+        lightIdea = lightIdea,
+        onLightIdea = ::useLight,
         onUndo = ::undo,
         // In the photo mode the sign shows an automatic change. The other modes use the card.
         tip = if (changed != null) changed?.first.takeIf { mode != CameraMode.PHOTO } else tip.takeIf { code == null },
@@ -1383,6 +1434,7 @@ private fun LiveCamera(
             if (it.exposure != settings.exposure) {
                 // The user sets the light. The app then leaves all of it alone.
                 lightByHand = true
+                lightIdea = null
                 undo(TuneKind.LOOK)
             }
             if (it.zoom != settings.zoom) {

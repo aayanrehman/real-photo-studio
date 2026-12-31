@@ -137,10 +137,7 @@ dialog .button + .button, dialog input + .button { margin-top: 10px; }
 #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #flash.on { animation: flash .35s; }
 @keyframes flash { from { opacity: .9; } }
-#example { position: absolute; z-index: 1; right: 12px; top: 12px; width: 78px; aspect-ratio: .75; border: 2px solid #fff; border-radius: 14px; overflow: hidden; transition: width .25s; }
-#example.large { width: 200px; }
-#example img { width: 100%; height: 100%; object-fit: cover; }
-#signs { position: absolute; z-index: 1; left: 12px; top: 12px; max-width: calc(100% - 114px); display: grid; justify-items: start; gap: 8px; }
+#signs { position: absolute; z-index: 1; left: 12px; top: 12px; max-width: calc(100% - 24px); display: grid; justify-items: start; gap: 8px; }
 #signs.low { top: auto; bottom: 86px; }
 #chip { padding: 8px 14px 6px; border-radius: 20px; background: rgba(11, 11, 12, .6); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); font-size: 13px; font-weight: 600; line-height: 1.3; }
 /* The photographer: the light sign, the light desk and the place of the light */
@@ -160,6 +157,15 @@ dialog .button + .button, dialog input + .button { margin-top: 10px; }
 #tune.light p { margin-top: 4px; font-size: 14px; line-height: 1.5; color: #dcdcdf; }
 #tune.light output { color: var(--gold); margin-left: 4px; }
 #tune.light small { display: block; margin-top: 4px; font-size: 13px; color: #cfcfd2; }
+#tune.light header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+#tune.light header button { width: 44px; height: 44px; margin: -10px -14px -10px 0; display: grid; place-items: center; flex: none; color: #dcdcdf; }
+#tune .ideas { display: grid; gap: 6px; margin-top: 10px; }
+#tune .ideas button { min-height: 48px; padding: 7px 12px; border-radius: 13px; background: rgba(255, 255, 255, .11); color: #fff; text-align: left; line-height: 1.3; }
+#tune .ideas b { display: block; font-size: 14px; }
+#tune .ideas small { margin: 0; font-size: 12.5px; color: var(--gold); }
+#desk .looks { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+#desk .looks button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .28); color: #fff; font-weight: 600; }
+#desk .looks [aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 #desk header { display: flex; align-items: center; gap: 8px; }
 #desk header svg, #tune.folded svg { color: var(--gold); flex: none; }
 #tune.folded button { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px 0 11px; color: #fff; }
@@ -296,6 +302,5 @@ dialog .button + .button, dialog input + .button { margin-top: 10px; }
 .button .i, .chip .i, #steps .i { position: relative; top: -2px; }
 .button.spare { background: none; color: inherit; }
 /* With the front camera, the small photo is a mirror too. So all three show the same side. */
-#example.mirror img { transform: scaleX(-1); }
 /* The tall photo lies behind the buttons. A dark part at the top and the bottom keeps them easy to read. */
 #camera.tall #view::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .5), transparent 14%, transparent 72%, rgba(0, 0, 0, .62)); }
