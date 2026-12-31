@@ -27,7 +27,7 @@ The owner asked for it on 2026-12-30: suggestions before the photo, with a movem
 
 - The owner asked for it on 2026-12-30: good light must not only say "good". `ideasFor` (`js/ideas.js`, `camera/Ideas.kt`) gives three full sets of settings for the place. `LightTest` checks that both apps give the same numbers. The method is in [TRAINING.md](TRAINING.md).
 - An idea never starts alone. It stays until the user taps it again, or until the light is clearly different. The photo then uses exactly the settings of the idea.
-- The list is below the faces for 9 seconds. Then it is a small button, "Ideas".
+- The ideas are in a low row at the bottom for 9 seconds, so that the face stays visible. Then it is a small button, "Ideas".
 - There is no reference photo on the camera screen, in both apps (the owner, 2026-12-30). The user sees it on the page of the pose, before the camera.
 
 ### The trained model

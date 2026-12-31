@@ -6,7 +6,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -89,7 +93,7 @@ private fun Tuned.text(value: Float, language: Language): String = when (kind) {
     TuneKind.SHAPE -> PhotoShape.entries[value.toInt()].title
     TuneKind.FLASH -> language.pick("Auto", "ऑटो")
     TuneKind.COLOR -> language.pick("Rich", "गहरा")
-    TuneKind.LOOK -> look?.words { it.title.of(language) }?.joinToString(" · ")?.ifEmpty { null } ?: language.pick("No change", "कोई बदलाव नहीं")
+    TuneKind.LOOK -> look?.words { it.title.of(language) }?.joinToString(", ")?.ifEmpty { null } ?: language.pick("No change", "कोई बदलाव नहीं")
 }
 
 private const val SHOW_MS = 2_600L
@@ -232,7 +236,7 @@ private fun DrawScope.corners(side: Float, arm: Float, color: Color, line: Strok
 
 @Composable
 private fun TuneList(active: List<Tuned>, ideas: LightIdeas?, chosen: LightIdea?, language: Language, onClose: () -> Unit, onIdea: (LightIdea) -> Unit, onUndo: (TuneKind) -> Unit) {
-    Column(Modifier.width(if (ideas == null) 256.dp else 290.dp).padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
+    Column((if (ideas == null) Modifier.width(256.dp) else Modifier.fillMaxWidth()).padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (active.isEmpty() && ideas != null) Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(ideas.title.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)
@@ -242,7 +246,8 @@ private fun TuneList(active: List<Tuned>, ideas: LightIdeas?, chosen: LightIdea?
                 Icon(painterResource(Lucide.drawable.lucide_ic_x), language.pick("Close the list", "सूची बंद करें"), Modifier.size(18.dp), Color.White)
             }
         }
-        active.forEach {
+        // The selected idea is in the row of ideas already.
+        active.filter { it.kind != TuneKind.LOOK || chosen == null }.forEach {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${it.kind.title.of(language)} ${it.text(it.to, language)}", style = if (it.kind == TuneKind.LOOK) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, color = Color.White)
@@ -254,12 +259,13 @@ private fun TuneList(active: List<Tuned>, ideas: LightIdeas?, chosen: LightIdea?
                 }
             }
         }
-        if (ideas != null) Column(Modifier.padding(top = 4.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+        // A low row, so that the user still sees the face.
+        if (ideas != null) Row(Modifier.padding(top = 4.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
             ideas.list.forEach {
                 val on = it.key == chosen?.key
                 val shape = RoundedCornerShape(14.dp)
                 Column(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(Color.White.copy(alpha = if (on) 0.26f else 0.11f))
+                    Modifier.width(158.dp).fillMaxHeight().heightIn(min = 48.dp).clip(shape).background(Color.White.copy(alpha = if (on) 0.26f else 0.11f))
                         .clickable(role = Role.Button) { onIdea(it) }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
                     Text(it.name.of(language), style = MaterialTheme.typography.labelLarge, color = Color.White)

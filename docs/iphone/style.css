@@ -159,8 +159,11 @@ dialog .button + .button, dialog input + .button { margin-top: 10px; }
 #tune.light small { display: block; margin-top: 4px; font-size: 13px; color: #cfcfd2; }
 #tune.light header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 #tune.light header button { width: 44px; height: 44px; margin: -10px -14px -10px 0; display: grid; place-items: center; flex: none; color: #dcdcdf; }
-#tune .ideas { display: grid; gap: 6px; margin-top: 10px; }
-#tune .ideas button { min-height: 48px; padding: 7px 12px; border-radius: 13px; background: rgba(255, 255, 255, .11); color: #fff; text-align: left; line-height: 1.3; }
+#signs:has(.wide) { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr); }
+#tune.wide { width: 100%; padding: 10px 0 10px; }
+#tune.wide header { padding: 0 16px 0 14px; }
+#tune .ideas { display: flex; gap: 6px; margin-top: 6px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+#tune .ideas button { flex: none; width: 152px; align-content: start; min-height: 48px; padding: 7px 12px; border-radius: 13px; background: rgba(255, 255, 255, .11); color: #fff; text-align: left; line-height: 1.3; }
 #tune .ideas b { display: block; font-size: 14px; }
 #tune .ideas small { margin: 0; font-size: 12.5px; color: var(--gold); }
 #desk .looks { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }

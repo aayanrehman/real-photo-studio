@@ -106,7 +106,10 @@ export class Pill {
     this.ideas = ideas;
     if (!ideas.length) return false;
     this.put('light', `<header><span><b>${title}</b><small>No fix needed. Try one of these:</small></span><button data-tune="fold" aria-label="Close the ideas">${icon('x', 18)}</button></header><div class="ideas">${this.rows()}</div>`);
+    this.root.classList.add('wide');
     this.timer = setTimeout(() => this.fold(), IDEAS_MS);
+    // The user can need more time while the row moves.
+    this.root.querySelector('.ideas').onscroll = () => { clearTimeout(this.timer); this.timer = setTimeout(() => this.fold(), IDEAS_MS); };
     return true;
   }
 
